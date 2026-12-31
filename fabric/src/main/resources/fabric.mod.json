@@ -3,7 +3,7 @@
   "id": "tfc",
   "version": "${version}",
   "name": "LuxorFirmaCraft",
-  "description": "Experimental Fabric port of TerraFirmaCraft. Modified by Luxorium on 2026-12-30. Use a separate test world.",
+  "description": "Experimental Fabric port of TerraFirmaCraft. Modified by Luxorium on 2026-12-31. Use a separate test world.",
   "authors": ["Luxorium"],
   "contributors": [
     "TerraFirmaCraft contributors",

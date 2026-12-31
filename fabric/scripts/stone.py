@@ -28,8 +28,7 @@ def loot_node(node):
         return [loot_node(x) for x in node]
     if not isinstance(node, dict):
         return node
-    if node.get('condition') == 'minecraft:match_tool':
-        assert 'minecraft:silk_touch' in str(node)
+    if node.get('condition') == 'minecraft:match_tool' and 'minecraft:silk_touch' in str(node):
         return 'minecraft:tool/can_silk_touch'
     if node.get('condition') == 'minecraft:block_state_property':
         return {'type': 'minecraft:match_block', 'blocks': node['block'], 'state': node['properties']}
@@ -41,8 +40,8 @@ def loot_node(node):
         if key == '__comment__' or (key == 'name' and value == 'loot_pool'):
             continue
         if key == 'conditions':
-            assert len(value) == 1
-            out['condition'] = loot_node(value[0])
+            out['condition'] = loot_node(value[0]) if len(value) == 1 else {
+                'type': 'minecraft:all_of', 'terms': loot_node(value)}
         else:
             out[{'functions': 'modifier', 'function': 'type', 'condition': 'type'}.get(key, key)] = loot_node(value)
     return out

@@ -29,14 +29,16 @@ final class WoodSawing extends CustomRecipe
     private static final WoodSawing INSTANCE = new WoodSawing();
     private static final RecipeSerializer<WoodSawing> SERIALIZER = new RecipeSerializer<>(MapCodec.unit(INSTANCE), StreamCodec.unit(INSTANCE));
     private static final TagKey<Item> SAW = TagKey.create(Registries.ITEM, Identifier.parse("c:tools/saw"));
-    private static final Map<Item, ItemStack> RECIPES = new IdentityHashMap<>();
+    // Item components are bound after registration in 26.4.1.
+    private record Output(Item item, int count) {}
+    private static final Map<Item, Output> RECIPES = new IdentityHashMap<>();
 
     static void register()
     {
         Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, LFC.id("sawing"), SERIALIZER);
         Geology.template("sawing").entrySet().forEach(entry -> {
             final var result = entry.getValue().getAsJsonObject();
-            RECIPES.put(LFC.item(entry.getKey()), new ItemStack(LFC.item(Identifier.parse(result.get("id").getAsString()).getPath()),
+            RECIPES.put(LFC.item(entry.getKey()), new Output(LFC.item(Identifier.parse(result.get("id").getAsString()).getPath()),
                 result.get("count").getAsInt()));
         });
     }
@@ -53,8 +55,8 @@ final class WoodSawing extends CustomRecipe
     {
         for (ItemStack stack : input.items())
         {
-            final ItemStack result = RECIPES.get(stack.getItem());
-            if (result != null) return result.copy();
+            final Output result = RECIPES.get(stack.getItem());
+            if (result != null) return new ItemStack(result.item, result.count);
         }
         return ItemStack.EMPTY;
     }

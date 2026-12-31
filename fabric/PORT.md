@@ -11,6 +11,10 @@ The source of truth is the original `../src` tree. Keep the `tfc` namespace. Nev
 - Implemented subsets include regional terrain, rocks and ores, panning, tools, knapping, pottery, quern, kiln, casting, heat, food, thirst, calendar and climate. Device logic and native screens are incomplete.
 - Agriculture, animals, wood, machinery, progression, physics, rendering and integrations still need work. Use fresh worlds only. There is no save migration.
 
+## Alpha 5.1 changes
+
+Use this build instead of Alpha 5. It fixes a startup crash by creating lumber stacks when the saw recipe is crafted, after Minecraft binds item components. It also fixes missing twig and lumber textures and converts loot conditions for tools, crop maturity and double plants to the 26.4.1 format. A local check reached the menu and spawned in a new LuxorFirmaCraft survival world using software OpenGL.
+
 ## Alpha 5 changes
 
 Start a fresh LuxorFirmaCraft world to see the new forests, grasses and clay deposits. The generator uses upstream climate ranges, 56 tree configurations and 20 wood species. Six kinds of indicator plants can mark nearby clay. Look for wild crops and collect seeds. The 27 varieties mature from June through October on the local hemisphere’s calendar.

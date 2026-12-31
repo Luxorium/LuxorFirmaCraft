@@ -1,6 +1,6 @@
 # LuxorFirmaCraft
 
-An independent Fabric port of [TerraFirmaCraft 1.21.x](https://github.com/TerraFirmaCraft/TerraFirmaCraft/tree/ac809dfdbd605512de50f1aa87aba7b023930a6e), modified by Luxorium on December 30, 2026.
+An independent Fabric port of [TerraFirmaCraft 1.21.x](https://github.com/TerraFirmaCraft/TerraFirmaCraft/tree/ac809dfdbd605512de50f1aa87aba7b023930a6e), modified by Luxorium on December 30–31, 2026.
 
 **Experimental build for Minecraft 26.4.1.** Use a fresh test world. The port is incomplete and its save format can change. It keeps the `tfc` namespace. Never load both mods together or use this build to upgrade an existing world.
 

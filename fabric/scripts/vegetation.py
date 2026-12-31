@@ -6,6 +6,8 @@ from pathlib import Path
 import shutil
 import sys
 
+from stone import loot_node
+
 FABRIC = Path(__file__).resolve().parents[1]
 MAIN = FABRIC.parent / 'src/main/resources'
 WORLD = MAIN / 'data/tfc/worldgen'
@@ -54,7 +56,9 @@ def generate(output):
     def block(path):
         blocks.add(path)
         table = Path('loot_table/blocks/' + path + '.json')
-        store(data / table, read(MAIN / 'data/tfc' / table))
+        loot = loot_node(read(MAIN / 'data/tfc' / table))
+        loot['random_sequence'] = 'tfc:blocks/' + path
+        store(data / table, loot)
 
     def wood(kind):
         return ['tfc:wood/' + kind + '/' + name for name in species]
@@ -69,8 +73,18 @@ def generate(output):
     atlas = read(MAIN / 'assets/minecraft/atlases/blocks.json')
     palette = next(s for s in atlas['sources'] if 'tfc:item/wood/twig' in s.get('textures', []))
     palette['textures'] = ['tfc:item/wood/twig', 'tfc:item/wood/lumber']
+    # The palette loader now resolves IDs under textures/palettes, separate from base sprites.
+    def copy_palette(key):
+        path = key.removeprefix('tfc:color_palettes/')
+        target = output / 'assets/tfc/textures/palettes' / (path + '.png')
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ASSETS / 'textures/color_palettes' / (path + '.png'), target)
+        return 'tfc:' + path
+
+    palette['palette_key'] = copy_palette(palette['palette_key'])
+    palette['permutations'] = {name: copy_palette(key) for name, key in palette['permutations'].items()}
     store(output / 'assets/minecraft/atlases/items.json', {'sources': [palette]})
-    for texture in [palette['palette_key'], *palette['textures'], *palette['permutations'].values()]:
+    for texture in palette['textures']:
         relative = Path('textures') / (texture[4:] + '.png')
         target = output / 'assets/tfc' / relative
         target.parent.mkdir(parents=True, exist_ok=True)

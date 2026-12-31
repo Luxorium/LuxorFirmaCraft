@@ -4,6 +4,8 @@ from pathlib import Path
 import shutil
 import sys
 
+from stone import loot_node
+
 
 FABRIC = Path(__file__).resolve().parents[1]
 SRC = FABRIC.parent / 'src'
@@ -57,7 +59,7 @@ def generate(output):
         write(data / path, recipe)
     for name in ('bellows', 'firepit'):
         path = Path('loot_table/blocks') / (name + '.json')
-        write(data / path, read(MAIN / 'data/tfc' / path))
+        write(data / path, loot_node(read(MAIN / 'data/tfc' / path)))
 
     sounds = assets / 'sounds.json'
     events = read(sounds) if sounds.exists() else {}
