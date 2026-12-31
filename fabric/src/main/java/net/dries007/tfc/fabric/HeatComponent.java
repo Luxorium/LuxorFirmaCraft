@@ -14,6 +14,7 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
@@ -43,13 +44,35 @@ record HeatComponent(float heatCapacity, float lastTemperature, long lastTick)
 
     static void setTemperature(ItemStack stack, Level level, float temperature)
     {
+        final HeatComponent previous = stack.get(TYPE);
         final Metals.Heat definition = Metals.heat(stack);
-        if (temperature <= 0 || definition == null) stack.remove(TYPE);
-        else stack.set(TYPE, new HeatComponent(definition.capacity(), temperature, level.getGameTime()));
+        if (previous == null && definition == null) return;
+        final float capacity = previous == null ? 0f : previous.heatCapacity;
+        final long now = level instanceof ServerLevel server ? CalendarSystem.playerTicks(server) : level.getGameTime();
+        stack.set(TYPE, temperature <= 0 ? new HeatComponent(capacity, 0f, 0L) : new HeatComponent(capacity, temperature, now));
     }
 
-    float temperature(long now)
+    float capacity(ItemStack stack)
     {
-        return heatCapacity > 0 ? HeatCapability.adjustTemp(lastTemperature, heatCapacity, now - lastTick) : lastTemperature;
+        if (heatCapacity == -1f) return Float.POSITIVE_INFINITY;
+        if (heatCapacity != 0f) return heatCapacity;
+        final Metals.Heat definition = Metals.heat(stack);
+        return definition == null || definition.capacity() <= 0 ? Float.POSITIVE_INFINITY : definition.capacity();
+    }
+
+    float temperature(ItemStack stack, long now)
+    {
+        if (lastTick == -1) return lastTemperature;
+        final float capacity = capacity(stack);
+        return capacity > 0 ? HeatCapability.adjustTemp(lastTemperature, capacity, now - lastTick) : lastTemperature;
+    }
+
+    /** Resolve the upstream "now" sentinel and retain the heat component when it cools. */
+    void update(ItemStack stack, long now)
+    {
+        if (lastTick == -1)
+            stack.set(TYPE, new HeatComponent(heatCapacity, lastTemperature, now));
+        else if (lastTemperature > 0 && temperature(stack, now) <= 0)
+            stack.set(TYPE, new HeatComponent(heatCapacity, 0f, 0L));
     }
 }

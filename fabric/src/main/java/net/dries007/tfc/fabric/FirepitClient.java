@@ -30,7 +30,6 @@ final class FirepitClient extends AbstractContainerScreen<FirepitMenu>
     {
         super(menu, inventory, title, 176, 186);
         inventoryLabelY = 92;
-        titleLabelX = 48;
     }
 
     @Override
@@ -43,12 +42,17 @@ final class FirepitClient extends AbstractContainerScreen<FirepitMenu>
     }
 
     @Override
-    protected void extractLabels(GuiGraphicsExtractor graphics)
+    public void extractContents(GuiGraphicsExtractor graphics)
     {
-        super.extractLabels(graphics);
-        final int heat = menu.meters.get(0);
-        graphics.text(font, heat + "°C", 117, 29, heat > 0 ? 0xff903818 : 0xff534839, false);
-        graphics.text(font, menu.meters.get(1) + " s", 117, 42, 0xff534839, false);
-        if (menu.meters.get(2) > 0) graphics.text(font, "+" + menu.meters.get(2) + " s", 117, 55, 0xff245c75, false);
+        super.extractContents(graphics);
+        final int mouseX = graphics.mouseX(), mouseY = graphics.mouseY();
+        final int temperature = menu.meters.get(0);
+        if (temperature > 0 && mouseX >= leftPos + 30 && mouseX < leftPos + 45
+            && mouseY >= topPos + 25 && mouseY < topPos + 76)
+        {
+            final Component tooltip = FieldGuideBook.heatTemperature(temperature, false);
+            graphics.setTooltipForNextFrame(font, tooltip.copy().withStyle(FieldGuideBook.heat(temperature).getStyle()), mouseX, mouseY);
+        }
     }
+
 }

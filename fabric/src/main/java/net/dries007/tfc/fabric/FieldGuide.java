@@ -31,7 +31,8 @@ public final class FieldGuide extends Item
             final AttachmentTarget data = (AttachmentTarget) handler.player;
             if (!data.getAttachedOrElse(issued, false))
             {
-                handler.player.getInventory().placeItemBackInInventory(new ItemStack(book), Prediction.SERVER_ONLY);
+                if (handler.player.getInventory().countItem(book) == 0)
+                    handler.player.getInventory().placeItemBackInInventory(new ItemStack(book), Prediction.SERVER_ONLY);
                 data.setAttached(issued, true);
             }
         });

@@ -13,6 +13,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -42,7 +43,7 @@ final class FirepitMenu extends AbstractContainerMenu
         player.openMenu(new ExtendedMenuProvider<BlockPos>()
         {
             @Override public BlockPos getScreenOpeningData(ServerPlayer viewer) { return pit.getBlockPos(); }
-            @Override public Component getDisplayName() { return Component.translatable("block.tfc.firepit"); }
+            @Override public Component getDisplayName() { return pit.displayName(); }
             @Override public FirepitMenu createMenu(int id, Inventory inventory, Player viewer)
             {
                 return new FirepitMenu(id, inventory, pit.getBlockPos(), pit);
@@ -64,29 +65,37 @@ final class FirepitMenu extends AbstractContainerMenu
         meters = pit == null ? new SimpleContainerData(3) : pit.meters;
         addDataSlots(meters);
         for (int i = 0; i < INPUT; ++i)
+        {
+            final int slot = i;
             addSlot(new Slot(items, i, 8, 70 - 18 * i, Slot.Section.FUEL)
             {
-                @Override public boolean mayPlace(ItemStack stack) { return Fuel.get(stack) != null; }
+                @Override public boolean mayPlace(ItemStack stack) { return slot == 3 && (pit == null || !pit.reserved(slot)) && Fuel.get(stack) != null && stack.is(Firepit.FUEL); }
                 @Override public int getMaxStackSize() { return 1; }
             });
+        }
         addSlot(new Slot(items, INPUT, 80, 29, Slot.Section.INPUT)
         {
             @Override public boolean mayPlace(ItemStack stack)
             {
-                return Metals.heat(stack) != null || Casting.canFire(stack) || Pottery.firing(stack) != null
+                if (pit != null && pit.reserved(INPUT)) return false;
+                return Metals.heat(stack) != null || (inventory.player.level() instanceof ServerLevel server && server.recipeAccess().getRecipeFor(FirepitHeatingRecipe.TYPE,
+                    new FirepitHeatingRecipe.Input(stack), server).isPresent()) || inventory.player.level().isClientSide() || Casting.canFire(stack) || Pottery.firing(stack) != null
                     || Metals.melt(stack) != null || Float.isFinite(Survival.cookingTemperature(stack));
             }
             @Override public int getMaxStackSize() { return 1; }
         });
         for (int i = FIRST_OUTPUT; i < SIZE; ++i)
+        {
+            final int slot = i;
             addSlot(new Slot(items, i, 71 + (i - FIRST_OUTPUT) * 18, 57, Slot.Section.RESULT)
             {
-                @Override public boolean mayPlace(ItemStack stack)
+                @Override public boolean mayPlace(ItemStack stack) { return pit == null || !pit.reserved(slot); }
+                @Override public int getMaxStackSize(ItemStack stack)
                 {
-                    return Casting.isVessel(stack) || stack.getItem() instanceof MoldItem;
+                    return Casting.isVessel(stack) || stack.getItem() instanceof MoldItem ? 1 : super.getMaxStackSize(stack);
                 }
-                @Override public int getMaxStackSize(ItemStack stack) { return mayPlace(stack) ? 1 : super.getMaxStackSize(stack); }
             });
+        }
         addStandardInventorySlots(inventory, 8, 104);
     }
 
@@ -108,11 +117,11 @@ final class FirepitMenu extends AbstractContainerMenu
         {
             if (!moveItemStackTo(stack, SIZE, slots.size(), true)) return ItemStack.EMPTY;
         }
-        else if (getSlot(0).mayPlace(stack))
+        else if (getSlot(3).mayPlace(stack))
         {
-            if (!moveItemStackTo(stack, 0, INPUT, false)) return ItemStack.EMPTY;
+            if (!moveItemStackTo(stack, 3, INPUT, false)) return ItemStack.EMPTY;
         }
-        else if (getSlot(FIRST_OUTPUT).mayPlace(stack) && !Casting.canFire(stack))
+        else if ((Casting.isVessel(stack) || stack.getItem() instanceof MoldItem) && !Casting.canFire(stack))
         {
             if (!moveItemStackTo(stack, FIRST_OUTPUT, SIZE, false)) return ItemStack.EMPTY;
         }

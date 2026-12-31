@@ -72,6 +72,8 @@ def publication(number):
 def reports(items, history, evidence):
     version = next(reversed(history))
     state = history[version]
+    developing = f"version = '0.1.0-alpha.{version}-dev'" in (ROOT / 'build.gradle').read_text(encoding='utf-8')
+    phase = 'in development' if developing else 'review'
     done, partial, opened, score = summary(state)
     table = io.StringIO()
     writer = csv.writer(table, lineterminator='\n')
@@ -81,7 +83,7 @@ def reports(items, history, evidence):
         writer.writerow([key, groups[history['6'][key]], state[key], row['priority'], row['domain'], row['area'],
                          row['change'], row['source_url'], *evidence.get(key, ('6', 'No credit assigned'))])
     lines = [f'# LuxorFirmaCraft · {score} checklist coverage', '',
-             f'Alpha {version} review · **{done} implemented** · **{partial} partial** · **{opened} open**',
+             f'Alpha {version} {phase} · **{done} implemented** · **{partial} partial** · **{opened} open**',
              '', '[All 617 tasks](checklist.csv) · [Change history](milestones.csv) · [Source audit](port-plan.csv)', '',
              'Each finding earns one point for an implemented change, half for a working subset and zero otherwise. '
              'Reviews measure code coverage of the checklist. The findings overlap and vary in size. '
@@ -102,6 +104,8 @@ def reports(items, history, evidence):
         lines.append('| ' + domain + ' | ' + ' | '.join(map(str, summary(values))) + ' |')
     lines += ['', '## Release history', '', '| Tag | Implemented | Partial | Open | Coverage |', '|---|---:|---:|---:|---:|']
     for number, values in reversed(history.items()):
+        if developing and number == version:
+            continue
         tag = f'v0.1.0-alpha.{number}'
         lines.append(f'| [{tag}]({REPO}/releases/tag/{tag}) | ' + ' | '.join(map(str, summary(values))) + ' |')
     lines += ['', 'Alpha 4 had a world creation crash. Alpha 5 failed at startup. Both have hotfixes. '

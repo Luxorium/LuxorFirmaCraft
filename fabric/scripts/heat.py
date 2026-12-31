@@ -20,7 +20,8 @@ methods.append(addition)
 code = heat[:heat.index('package ')] + 'package net.dries007.tfc.fabric;\n\nfinal class HeatCapability\n{\n'
 code += '\n\n'.join(methods) + '\n}\n'
 for name in ('itemCoolingModifier', 'deviceHeatingModifier', 'itemHeatingModifier'):
-    default = re.search(r'\.define\("' + name + '", ([0-9.]+),', config)[1]
-    code = code.replace(f'TFCConfig.SERVER.{name}.get().floatValue()', default + 'f')
-    code = code.replace(f'TFCConfig.SERVER.{name}.get()', default)
+    if not re.search(r'\.define\("' + name + '", ([0-9.]+),', config):
+        raise ValueError('Missing upstream heat setting ' + name)
+    code = code.replace(f'TFCConfig.SERVER.{name}.get().floatValue()', f'((float) HeatConfig.get().{name}())')
+    code = code.replace(f'TFCConfig.SERVER.{name}.get()', f'HeatConfig.get().{name}()')
 (target / 'HeatCapability.java').write_text(code)

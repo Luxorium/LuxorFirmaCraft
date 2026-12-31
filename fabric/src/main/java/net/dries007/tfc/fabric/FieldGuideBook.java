@@ -27,6 +27,7 @@ import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 final class FieldGuideBook
@@ -36,12 +37,14 @@ final class FieldGuideBook
     private static final int ACCENT = 0x8e4326;
     private static final int LINK = 0x1f5e55;
     private final ResourceManager resources;
-    private final Map<String, String> settings = new HashMap<>();
+    private final Map<String, Component> settings = new HashMap<>();
     private final Map<String, String> keys = new HashMap<>();
     final List<Chapter> chapters = new ArrayList<>();
     final Map<String, Chapter> entries = new LinkedHashMap<>();
+    private Map<Identifier, ItemLink> recipeLinks;
 
     record Chapter(String id, String name, String category, int order, JsonObject data) {}
+    record ItemLink(Chapter chapter, int page) {}
 
     FieldGuideBook(ResourceManager resources, String language, KeyMapping[] mappings)
     {
@@ -54,7 +57,7 @@ final class FieldGuideBook
         for (String key : defaults.keySet())
         {
             ComponentSerialization.CODEC.parse(JsonOps.INSTANCE, defaults.get(key)).result()
-                .ifPresent(value -> settings.put(key, value.getString()));
+                .ifPresent(value -> settings.put(key, value));
         }
         final Map<String, Chapter> contents = new HashMap<>();
         load("en_us", contents);
@@ -123,29 +126,238 @@ final class FieldGuideBook
                 case "bold" -> style = style.withBold(true);
                 case "italic" -> style = style.withItalic(true);
                 case "thing", "item" -> style = style.withColor(ACCENT);
+                case "t" -> style = style.withHoverEvent(new net.minecraft.network.chat.HoverEvent.ShowText(Component.literal(value)));
                 case "l" -> {
-                    if (entries.containsKey(value.split("#", 2)[0]))
-                    {
+                    final String entry = value.split("#", 2)[0].replaceFirst("^tfc:", "");
+                    if (entries.containsKey(entry) || value.startsWith("https://") || value.startsWith("http://"))
                         style = style.withInsertion(value).withUnderlined(true).withColor(LINK);
-                    }
                 }
                 case "k" -> out.append(Component.literal(keys.getOrDefault(value, I18n.get(value))).setStyle(style));
                 case "cfg" -> {
-                    final String setting = value.startsWith("temperature:") || value.startsWith("heat:")
-                        ? I18n.get("tfc.tooltip.temperature_celsius", value.substring(value.indexOf(':') + 1))
-                        : settings.getOrDefault(value, "—");
-                    out.append(Component.literal(setting).setStyle(style));
+                    final Component setting = config(value);
+                    out.append(setting.copy().setStyle(setting.getStyle().applyTo(style)));
                 }
-                default -> { if (token.length() == 1 || token.startsWith("#")) style = style.withColor(ACCENT); }
+                default -> {
+                    if (token.length() == 1)
+                    {
+                        final var color = net.minecraft.ChatFormatting.getByCode(token.charAt(0));
+                        if (color != null) style = style.withColor(color);
+                    }
+                    else if (token.startsWith("#"))
+                    {
+                        try { style = style.withColor(Integer.parseInt(token.substring(1), 16)); }
+                        catch (NumberFormatException ignored) { }
+                    }
+                }
             }
         }
         return out.append(Component.literal(input.substring(last)).setStyle(style));
     }
 
+    private Component config(String key)
+    {
+        if (key.equals("jugCapacity"))
+            return Component.translatable("tfc.tooltip.fluid_units", JugConfig.get().jugCapacity());
+        if (key.equals("pitKilnTicks")) return duration(PotteryKiln.burnTimeTicks());
+        if (key.equals("pitKilnTemperature")) return heatTemperature(PotteryKiln.maxTemperature(), true);
+        if (key.equals("pitKilnHeat")) return heat(PotteryKiln.maxTemperature());
+        final String trait = switch (key)
+        {
+            case "traitPreservedModifier" -> "preserved";
+            case "traitWoodGrilledModifier" -> "wood_grilled";
+            case "traitCharcoalGrilledModifier" -> "charcoal_grilled";
+            default -> null;
+        };
+        if (trait != null)
+        {
+            final var player = net.minecraft.client.Minecraft.getInstance().player;
+            final float modifier = FoodDecayConfig.trait(LFC.id(trait), player == null ? FoodDecayConfig.current() : FoodDecayConfig.forPlayer(player));
+            if (modifier == 0) return Component.literal("∞");
+            if (Float.isFinite(modifier) && modifier > 0)
+            {
+                final double factor = 1d / modifier;
+                return Component.literal(Math.abs(factor - Math.rint(factor)) < 0.000001 ? Long.toString(Math.round(factor))
+                    : String.format(java.util.Locale.ROOT, "%.2f", factor).replaceAll("0+$", ""));
+            }
+        }
+        if (key.startsWith("temperature:") || key.startsWith("heat:"))
+        {
+            final String number = key.substring(key.indexOf(':') + 1);
+            try
+            {
+                final float value = Float.parseFloat(number);
+                if (!Float.isFinite(value)) throw new NumberFormatException(number);
+                return key.startsWith("heat:") ? heatTemperature(value, true) : SurvivalInventoryTabs.temperature(value);
+            }
+            catch (NumberFormatException ignored) { return Component.literal("[UNKNOWN CONFIG: " + key + "]"); }
+        }
+        if (key.startsWith("climate."))
+        {
+            final String[] parts = key.split("\\.");
+            if (parts.length == 3)
+            {
+                final var manager = net.dries007.tfc.fabric.util.climate.ClimateRange.MANAGER;
+                var range = manager.get(LFC.id("crop/" + parts[1]));
+                if (range == null) range = manager.get(LFC.id("plant/" + parts[1] + "_tree"));
+                if (range == null) range = manager.get(LFC.id("plant/" + parts[1] + "_bush"));
+                if (range != null)
+                {
+                    if (parts[2].equals("temperature"))
+                        return Component.translatable("tfc.field_guide.range",
+                            SurvivalInventoryTabs.temperature(range.getMinTemperature(false)),
+                            SurvivalInventoryTabs.temperature(range.getMaxTemperature(false)));
+                    if (parts[2].equals("hydration"))
+                        return Component.translatable("tfc.field_guide.range", range.getMinHydration(false), range.getMaxHydration(false));
+                }
+            }
+        }
+        final Component fallback = settings.get(key);
+        return fallback == null ? Component.literal("[UNKNOWN CONFIG: " + key + "]") : fallback;
+    }
+
+    private static Component duration(long ticks)
+    {
+        if (ticks <= 0) return Component.translatable("tfc.field_guide.indefinitely");
+        final var client = net.minecraft.client.Minecraft.getInstance();
+        float rate = 1;
+        if (client.level != null)
+        {
+            final var clock = client.level.clockManager().getInstance(client.level.registryAccess().getOrThrow(net.minecraft.world.clock.WorldClocks.OVERWORLD));
+            if (Float.isFinite(clock.rate()) && clock.rate() > 0) rate = clock.rate();
+        }
+        final double calendarTicks = ticks * (double) rate;
+        return calendarTicks >= CalendarDate.DAY ? Component.translatable("tfc.tooltip.time_delta_days", Math.round(calendarTicks / CalendarDate.DAY))
+            : Component.translatable("tfc.field_guide.hours", Math.round(calendarTicks / CalendarDate.HOUR));
+    }
+
+    static Component heatTemperature(float temperature, boolean numericForColor)
+    {
+        if (SurvivalHudConfig.heat == SurvivalHudConfig.HeatStyle.COLOR && !numericForColor) return heat(temperature);
+        final var style = SurvivalHudConfig.heat;
+        final float converted = switch (style)
+        {
+            case COLOR, CELSIUS -> temperature;
+            case FAHRENHEIT -> temperature * 1.8f + 32f;
+            case KELVIN -> temperature + 273.15f;
+            case RANKINE -> temperature * 1.8f + 491.67f;
+        };
+        final String unit = style == SurvivalHudConfig.HeatStyle.COLOR ? "celsius" : style.name().toLowerCase(java.util.Locale.ROOT);
+        return Component.translatable("tfc.tooltip.temperature_" + unit, String.format(java.util.Locale.ROOT, "%.0f", converted));
+    }
+
+    static Component heat(float temperature)
+    {
+        if (!(temperature > 0)) return Component.empty();
+        final float[] bounds = {0, 80, 210, 480, 580, 730, 930, 1100, 1300, 1400, 1500, 1600};
+        final String[] names = {"warming", "hot", "very_hot", "faint_red", "dark_red", "bright_red", "orange", "yellow", "yellow_white", "white", "brilliant_white"};
+        final net.minecraft.ChatFormatting[] colors = {net.minecraft.ChatFormatting.GRAY, net.minecraft.ChatFormatting.GRAY,
+            net.minecraft.ChatFormatting.GRAY, net.minecraft.ChatFormatting.DARK_RED, net.minecraft.ChatFormatting.DARK_RED,
+            net.minecraft.ChatFormatting.RED, net.minecraft.ChatFormatting.GOLD, net.minecraft.ChatFormatting.YELLOW,
+            net.minecraft.ChatFormatting.YELLOW, net.minecraft.ChatFormatting.WHITE, net.minecraft.ChatFormatting.WHITE};
+        int index = 0;
+        while (index < names.length - 1 && temperature >= bounds[index + 1]) index++;
+        final MutableComponent result = Component.translatable("tfc.enum.heat." + names[index]).withStyle(colors[index]);
+        if (index < names.length - 1)
+            for (int i = 1; i <= 4; i++)
+                if (temperature > bounds[index] + i * 0.2f * (bounds[index + 1] - bounds[index])) result.append("\u066D");
+        return result;
+    }
+
+    ItemLink itemLink(net.minecraft.world.item.ItemStack stack)
+    {
+        if (stack.isEmpty()) return null;
+        Identifier id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+        final Identifier model = stack.get(net.minecraft.core.component.DataComponents.ITEM_MODEL);
+        if (model != null && model.getNamespace().equals("tfc") && model.getPath().startsWith("field_guide/"))
+            id = LFC.id(model.getPath().substring("field_guide/".length()));
+        for (Chapter entry : entries.values())
+        {
+            if (!entry.data().has("extra_recipe_mappings")) continue;
+            for (var mapping : entry.data().getAsJsonObject("extra_recipe_mappings").entrySet())
+            {
+                final String key = mapping.getKey();
+                final Identifier match = Identifier.tryParse(key.startsWith("tag:") ? key.substring(4) : key.split("\\[", 2)[0]);
+                if (match == null) continue;
+                final boolean matches = key.startsWith("tag:")
+                    ? stack.is(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, match))
+                    : match.equals(id);
+                if (matches && mapping.getValue().isJsonPrimitive()) return new ItemLink(entry, mapping.getValue().getAsInt());
+            }
+        }
+        for (Chapter entry : entries.values())
+        {
+            final var pages = entry.data().getAsJsonArray("pages");
+            for (int i = 0; i < pages.size(); i++)
+            {
+                final JsonObject page = pages.get(i).getAsJsonObject();
+                if (!page.has("link_recipes") || !page.get("link_recipes").getAsBoolean()) continue;
+                for (ItemStack candidate : FieldGuidePages.spotlightStacks(text(page, "item")))
+                {
+                    Identifier match = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(candidate.getItem());
+                    final Identifier candidateModel = candidate.get(net.minecraft.core.component.DataComponents.ITEM_MODEL);
+                    if (candidateModel != null && candidateModel.getNamespace().equals("tfc") && candidateModel.getPath().startsWith("field_guide/"))
+                        match = LFC.id(candidateModel.getPath().substring("field_guide/".length()));
+                    if (id.equals(match)) return new ItemLink(entry, i);
+                }
+            }
+        }
+        if (recipeLinks == null) buildRecipeLinks();
+        return recipeLinks.get(id);
+    }
+
+    private void buildRecipeLinks()
+    {
+        recipeLinks = new HashMap<>();
+        for (Chapter entry : entries.values())
+        {
+            final var pages = entry.data().getAsJsonArray("pages");
+            for (int index = 0; index < pages.size(); index++)
+            {
+                final JsonObject page = pages.get(index).getAsJsonObject();
+                final List<String> names = new ArrayList<>();
+                for (String key : List.of("recipe", "recipe2")) if (page.has(key)) names.add(text(page, key));
+                if (page.has("recipes")) for (JsonElement value : page.getAsJsonArray("recipes"))
+                    if (value.isJsonPrimitive()) names.add(value.getAsString());
+                for (String name : names)
+                {
+                    final JsonObject data = recipe(name);
+                    for (String key : List.of("result", "result_item", "output_item"))
+                    {
+                        if (!data.has(key)) continue;
+                        for (var result : FieldGuidePages.ingredientStacks(data.get(key)))
+                        {
+                            Identifier id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(result.getItem());
+                            final Identifier model = result.get(net.minecraft.core.component.DataComponents.ITEM_MODEL);
+                            if (model != null && model.getNamespace().equals("tfc") && model.getPath().startsWith("field_guide/"))
+                                id = LFC.id(model.getPath().substring("field_guide/".length()));
+                            recipeLinks.putIfAbsent(id, new ItemLink(entry, index));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     JsonObject recipe(String name)
     {
         final Identifier id = Identifier.tryParse(name);
-        if (id == null || !id.getNamespace().equals("tfc")) return new JsonObject();
+        if (id == null) return new JsonObject();
+        if (id.getNamespace().equals("minecraft"))
+        {
+            final var source = net.minecraft.client.Minecraft.getInstance().getVanillaPackResources().fullResources()
+                .getResource(net.minecraft.server.packs.PackType.SERVER_DATA, Identifier.withDefaultNamespace("recipe/" + id.getPath() + ".json"));
+            if (source == null) return new JsonObject();
+            try (var reader = new java.io.InputStreamReader(source.get(), java.nio.charset.StandardCharsets.UTF_8))
+            {
+                return JsonParser.parseReader(reader).getAsJsonObject();
+            }
+            catch (IOException | RuntimeException e)
+            {
+                System.getLogger("LuxorFirmaCraft").log(System.Logger.Level.WARNING, "Unable to read vanilla guide recipe " + id, e);
+                return new JsonObject();
+            }
+        }
+        if (!id.getNamespace().equals("tfc")) return new JsonObject();
         final Identifier file = LFC.id("field_guide/recipe/" + id.getPath() + ".json");
         return resources.getResource(file).isPresent() ? read(file) : new JsonObject();
     }

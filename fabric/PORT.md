@@ -7,17 +7,26 @@ The Fabric port is based on TerraFirmaCraft 1.21.x at ac809dfdb. It needs JDK 25
 The source of truth is the original `../src` tree. Keep the `tfc` namespace. Never install both mods together. `build.gradle` includes selected files unchanged. The deterministic scripts under `scripts/` adapt additional upstream classes in the Gradle build directory. Edit those scripts or the loader adapters under `src/main/java`. Do not hand-edit generated files.
 
 - The native Field Guide reads original book data without Patchouli. Some pages describe features pending implementation.
-- All 15 data managers have source adapters. The JAR includes 933 definition files. Thirteen managers have client sync codecs. Some references remain optional until the rest of the content is registered.
-- Implemented subsets include regional terrain, rocks and ores, panning, tools, knapping, pottery, quern, kiln, casting, heat, food, thirst, calendar and climate. Device logic and native screens are incomplete.
-- Agriculture, animals, wood, machinery, progression, physics, rendering and integrations still need work. Use fresh worlds only. There is no save migration.
+- All 15 data managers load, reload and sync. `python3 scripts/validate_assets.py MINECRAFT_JAR` checks every model and texture reference after a build.
+- Generated terrain, features and carvers run through the port's own code, so their upstream datapack entries are not registered. Add-ons that edit them need changes.
+- Use fresh worlds for play. The 1.21.1 importer is experimental and can lose unsupported data. Never open an original save with this build.
 
-## Alpha 6 changes
+## Alpha 7 changes
 
-The survival HUD now uses TFC’s original health, hunger and thirst bars. The server sends the heat contribution to thirst. The native Field Guide has a two-page layout, category icons, descriptions, item illustrations and previews of supported structures. Unavailable items can have guide icons before they are playable. Some diagrams still use layer plans. Page breaks, entity previews and controls can differ from upstream.
+This alpha finishes all 156 items that Alpha 6 had only started.
 
-Climate sampling now follows the upstream chunk interpolation order. Workers reuse immutable climate layers. For eight seeds, 2,048 RNG samples and 45,056 samples from 44 terrain noise functions matched the reference source. A separate 8,192-case check matched climate interpolation with fixed inputs. Full worlds still differ, including caves, fluids, surfaces and vegetation.
+- **Progression.** The 195 vanilla recipes TFC disables are off and the 66 it replaces are replaced, so vanilla crafting no longer skips TFC's stages. All 115 advancements work.
+- **World.** Terrain, caves, rivers, volcanoes, ores, trees, crops, reefs and ground cover follow upstream generation. Climate, wind, snow, ice, weathering and plant seasons are active, with TFC's sky, rain, fog and leaf effects.
+- **Animals.** Livestock, horses, pets, predators, prey, pests, fish and sea life have their upstream behavior, products and familiarity.
+- **Workshop.** Metalworking, glass, pottery, barrels, looms, sewing, scribing, composters, kegs, boats, minecarts, signs and mechanical power work. Breaking an open barrel drops its contents and spills its fluid.
+- **Items.** Plant, egg, glass, food and heat tooltips, heat bars, armor trims, 3D javelins, filled molds and the two-handed pan match upstream.
 
-A disposable survival world on seed `129286` loaded on Vulkan with Sodium, Iris, Lithium, Distant Horizons and Complementary Unbound. The local check opened the guide, turned pages and knapped a stone axe head. Distant Horizons warns about the custom generator. Distant generation, mounted HUD, multiplayer and long sessions still need verification.
+Known differences:
+
+- The soundtrack stays out until its composer permits it. TFC's disc recipes are absent, and vanilla disc and jukebox recipes are untouched.
+- Vanilla recipes added after 1.21.1 are off when they belong to a family TFC disables, such as copper tools.
+- `enableForcedTFCGameRules` is off by default. Glow arrows are also tagged as arrows. Two advancements use corrected icons, because upstream's icons fail to load.
+- Some screens, block outlines, the world settings screen and Jade support are planned for Alpha 8.
 
 ## Release stages
 

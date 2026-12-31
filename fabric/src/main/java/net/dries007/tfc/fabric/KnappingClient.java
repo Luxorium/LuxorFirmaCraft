@@ -92,7 +92,7 @@ public final class KnappingClient extends AbstractContainerScreen<Knapping>
     {
         final double x = event.x() - leftPos - 12;
         final double y = event.y() - topPos - 12;
-        if (event.button() != 0 || x < 0 || y < 0 || x >= 80 || y >= 80 || !menu.getCarried().isEmpty()) return false;
+        if (!event.isLeftMouse() || x < 0 || y < 0 || x >= 80 || y >= 80 || !menu.getCarried().isEmpty()) return false;
         final int index = (int) x / 16 + 5 * ((int) y / 16);
         if (menu.pattern.get(index) && (clicked & 1 << index) == 0)
         {

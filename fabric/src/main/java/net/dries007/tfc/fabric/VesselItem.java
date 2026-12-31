@@ -7,6 +7,8 @@
 package net.dries007.tfc.fabric;
 
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
@@ -34,12 +36,63 @@ final class VesselItem extends Item
         super(properties);
     }
 
+    @Override
+    public void inventoryTick(ItemStack stack, ServerLevel level, net.minecraft.world.entity.Entity owner,
+        net.minecraft.world.entity.EquipmentSlot slot)
+    {
+        if (stack.has(PotteryLegacyComponents.VESSEL)) migrate(stack, level);
+    }
+
+    /** Convert only after the entire legacy composition is representable, retaining the original on failure. */
+    static boolean migrate(ItemStack stack, Level level)
+    {
+        final net.minecraft.nbt.CompoundTag encoded = stack.get(PotteryLegacyComponents.VESSEL);
+        if (encoded == null) return true;
+        if (!(level instanceof ServerLevel server)) return false;
+        final PotteryLegacyComponents.Vessel legacy = PotteryLegacyComponents.Vessel.CODEC
+            .parse(net.minecraft.resources.RegistryOps.create(net.minecraft.nbt.NbtOps.INSTANCE, server.registryAccess()), encoded).result().orElse(null);
+        if (legacy == null) return false;
+        if (stack.has(DataComponents.CONTAINER) || stack.has(Casting.METAL)) return false;
+        final Map<String, Double> components = new HashMap<>();
+        for (var entry : legacy.fluid().content().entrySet())
+        {
+            final var id = net.minecraft.resources.Identifier.tryParse(entry.getKey());
+            if (id == null) return false;
+            final String metal = MetalAlloy.fluidKey(id);
+            if (!Metals.exists(metal)) return false;
+            components.merge(metal, entry.getValue(), Double::sum);
+        }
+        final MetalAlloy alloy;
+        try { alloy = new MetalAlloy(legacy.fluid().amount(), components); }
+        catch (IllegalArgumentException invalid) { return false; }
+        // Older worlds may have used a larger configured capacity. Keep the
+        // excess so it can be drained; current capacity only limits new fills.
+        if (legacy.items().size() != Casting.SLOTS) return false;
+        final ItemContainerContents contents = ItemContainerContents.fromItems(legacy.items());
+        final HeatComponent oldHeat = stack.get(HeatComponent.TYPE);
+        final float temperature = oldHeat == null ? 0 : oldHeat.temperature(stack, CalendarSystem.playerTicks(server));
+        if (!contents.equals(ItemContainerContents.EMPTY)) stack.set(DataComponents.CONTAINER, contents);
+        if (alloy.amount() > 0) stack.set(Casting.METAL, new Casting.Charge(alloy, temperature, level.getGameTime()));
+        stack.remove(PotteryLegacyComponents.VESSEL);
+        return true;
+    }
+
+    /** Never truncate components written by a newer or unsupported container implementation. */
+    static boolean validContents(ItemStack stack)
+    { return stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).size() <= Casting.SLOTS; }
+
+    private static boolean inventoryMode(ItemStack stack, Player player)
+    {
+        if (!migrate(stack, player.level()) || !validContents(stack) || stack.has(Casting.METAL)) return false;
+        final HeatComponent heat = stack.get(HeatComponent.TYPE);
+        if (heat == null) return true;
+        final long now = player.level() instanceof ServerLevel server ? CalendarSystem.playerTicks(server) : player.level().getGameTime();
+        return heat.temperature(stack, now) <= 0;
+    }
+
     static boolean canContainItem(ItemStack stack)
     {
-        return !stack.isEmpty() && stack.getItem().canFitInsideContainerItems()
-            && !stack.has(Casting.METAL) && !stack.has(DataComponents.CONTAINER)
-            && !stack.has(DataComponents.BUNDLE_CONTENTS) && !stack.has(DataComponents.BLOCK_ENTITY_DATA)
-            && ItemSizeManager.get(stack).getSize(stack).isEqualOrSmallerThan(Size.SMALL);
+        return !stack.isEmpty() && ItemSizeManager.get(stack).getSize(stack).isEqualOrSmallerThan(Size.SMALL);
     }
 
     static void read(ItemStack stack, Player player, NonNullList<ItemStack> items)
@@ -75,7 +128,7 @@ final class VesselItem extends Item
     @Override
     public boolean overrideStackedOnOther(ItemStack stack, Slot slot, ClickAction action, Player player)
     {
-        if (!stack.has(Casting.METAL) && !player.isCreative() && action == ClickAction.SECONDARY)
+        if (inventoryMode(stack, player) && !player.isCreative() && action == ClickAction.SECONDARY)
         {
             final NonNullList<ItemStack> contents = NonNullList.withSize(Casting.SLOTS, ItemStack.EMPTY);
             read(stack, player, contents);
@@ -102,7 +155,7 @@ final class VesselItem extends Item
     @Override
     public boolean overrideOtherStackedOnMe(ItemStack stack, ItemStack carried, Slot slot, ClickAction action, Player player, SlotAccess carriedSlot)
     {
-        if (!stack.has(Casting.METAL) && !player.isCreative() && action == ClickAction.SECONDARY && slot.allowModification(player))
+        if (inventoryMode(stack, player) && !player.isCreative() && action == ClickAction.SECONDARY && slot.allowModification(player))
         {
             final NonNullList<ItemStack> contents = NonNullList.withSize(Casting.SLOTS, ItemStack.EMPTY);
             read(stack, player, contents);
@@ -140,14 +193,24 @@ final class VesselItem extends Item
     }
 
     @Override
+    public java.util.Optional<net.minecraft.world.inventory.tooltip.TooltipComponent> getTooltipImage(ItemStack stack)
+    { return VesselTooltip.forSmall(stack); }
+
+    @Override
     public InteractionResult use(Level level, Player player, InteractionHand hand)
     {
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         if (!player.isShiftKeyDown() && player instanceof ServerPlayer server)
         {
             final ItemStack stack = player.getItemInHand(hand);
+            if (!migrate(stack, level) || !validContents(stack))
+            {
+                player.sendOverlayMessage(Component.literal("This vessel contains unsupported saved data"));
+                return InteractionResult.CONSUME;
+            }
             final Casting.Charge alloy = stack.get(Casting.METAL);
-            if (alloy == null || alloy.molten(level.getGameTime(), true)) CastingMenu.open(server, stack);
+            if (alloy == null && !inventoryMode(stack, player)) player.sendOverlayMessage(Component.translatable("tfc.tooltip.small_vessel.inventory_too_hot"));
+            else if (alloy == null || alloy.molten(level, level.getGameTime(), true)) CastingMenu.open(server, stack);
             else player.sendOverlayMessage(Component.translatable("tfc.tooltip.small_vessel.alloy_solid"));
         }
         return InteractionResult.SUCCESS;

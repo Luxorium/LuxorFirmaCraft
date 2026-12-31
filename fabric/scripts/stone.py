@@ -110,3 +110,186 @@ def generate(directory):
 
 if __name__ == '__main__':
     generate(sys.argv[1])
+
+
+def finish(output, blocks, items):
+    """Import transformations whose referenced blocks and extra drops exist in this port."""
+    directory = Path(output) / 'data'
+    available_blocks = {'tfc:' + path for path in blocks}
+    available_items = {'tfc:' + path for path in items}
+
+    def known(identifier, available):
+        return identifier.startswith('minecraft:') or identifier in available
+
+    for family in ('chisel', 'collapse', 'landslide'):
+        for path in sorted((DATA / 'tfc/recipe' / family).rglob('*.json')):
+            recipe = read(path)
+            ingredients = recipe['ingredient']
+            result = recipe.get('result')
+            extra = recipe.get('item_output')
+            if not isinstance(ingredients, list) or not all(known(block, available_blocks) for block in ingredients):
+                continue
+            if result and not known(result if isinstance(result, str) else result['Name'], available_blocks):
+                continue
+            if extra and not known(extra['id'], available_items):
+                continue
+            write(directory / path.relative_to(DATA), recipe)
+
+    def members(tag, seen=None):
+        seen = set() if seen is None else seen
+        if tag in seen:
+            return set()
+        seen.add(tag)
+        namespace, name = tag.split(':', 1)
+        result = set()
+        for root in (DATA, UPSTREAM / 'main/resources/data'):
+            path = root / namespace / 'tags/block' / (name + '.json')
+            if not path.exists():
+                continue
+            for entry in read(path)['values']:
+                value = entry if isinstance(entry, str) else entry['id']
+                if value.startswith('#'):
+                    result.update(members(value[1:], seen))
+                elif known(value, available_blocks):
+                    result.add(value)
+        return result
+
+    for name in ('can_collapse', 'can_start_collapse', 'can_trigger_collapse', 'supports_landslide'):
+        write(directory / 'tfc/tags/block' / (name + '.json'), {'values': sorted(members('tfc:' + name))})
+
+
+
+def generate_advancements(output, blocks, items):
+    """Import advancement nodes only when their criteria, references and ancestry are supported.
+
+    Keep upstream paths, criterion keys and requirements so saved player progress remains valid.
+    """
+    data = Path(output) / 'data'
+    source = UPSTREAM / 'main/resources/data/tfc/advancement'
+    definitions = Path(output) / 'assets/tfc/items'
+    defined = {path.relative_to(definitions).with_suffix('').as_posix() for path in definitions.rglob('*.json')}
+    available = {'item': {'tfc:' + name for name in defined | set(items)}, 'block': {'tfc:' + name for name in blocks}}
+    # Upstream names two icons that were never registered, so it cannot load these advancements or their children.
+    icons = {'tfc:windmill_blade': 'tfc:windmill_blade/white', 'tfc:wood/planks/pine_loom': 'tfc:wood/loom/pine'}
+
+    def known(value, kind):
+        if not isinstance(value, str):
+            return False
+        if value.startswith('#'):
+            name = value[1:]
+            namespace, sep, path = name.partition(':')
+            if not sep:
+                return False
+            # Vanilla tags ship with Minecraft; mod and common tags must exist in generated data.
+            return namespace == 'minecraft' or (data / namespace / 'tags' / kind / (path + '.json')).is_file()
+        return value.startswith('minecraft:') or value in available[kind]
+
+    def item_predicate(predicate):
+        if not isinstance(predicate, dict) or not set(predicate) <= {'items', 'count'} or 'items' not in predicate:
+            return False
+        values = predicate['items'] if isinstance(predicate['items'], list) else [predicate['items']]
+        return bool(values) and all(known(value, 'item') for value in values)
+
+    def entity_type(value):
+        if value.startswith('#tfc:'):
+            return (data / 'tfc/tags/entity_type' / (value[5:] + '.json')).is_file()
+        return value.startswith('minecraft:') or (output_entities is None or value in output_entities)
+
+    output_entities = None  # Unknown entity types fail when the game loads the advancement.
+
+    def convert_criterion(criterion):
+        trigger, conditions = criterion.get('trigger'), criterion.get('conditions', {})
+        if trigger == 'minecraft:tick':
+            return criterion if not conditions else None
+        if trigger == 'minecraft:inventory_changed':
+            return criterion if set(conditions) == {'items'} and isinstance(conditions['items'], list) and all(
+                item_predicate(predicate) for predicate in conditions['items']) else None
+        if trigger == 'minecraft:consume_item':
+            return criterion if set(conditions) == {'item'} and item_predicate(conditions['item']) else None
+        if trigger == 'minecraft:location' and set(conditions) == {'player'}:
+            players = conditions['player']
+            if not isinstance(players, list) or len(players) != 1:
+                return None
+            player = players[0]
+            if set(player) != {'condition', 'entity', 'predicate'} or player['condition'] != 'minecraft:entity_properties' or player['entity'] != 'this':
+                return None
+            predicate = player['predicate']
+            if set(predicate) != {'location'} or not isinstance(predicate['location'], dict):
+                return None
+            location = predicate['location']
+            if set(location) == {'biomes'}:
+                biome = location['biomes']
+                if not isinstance(biome, str) or (biome.startswith('tfc:') and not (data / 'tfc/worldgen/biome' / (biome[4:] + '.json')).is_file()):
+                    return None
+            elif set(location) != {'position'}:
+                return None
+            # Vanilla 26.4 uses a single loot condition and namespaced entity sub-predicates.
+            return {'trigger': trigger, 'conditions': {'player': {'type': 'minecraft:entity_properties',
+                'entity': 'this', 'predicate': {'minecraft:location': location}}}}
+        if trigger == 'minecraft:player_killed_entity' and set(conditions) == {'entity'}:
+            entities = conditions['entity']
+            if not isinstance(entities, list) or len(entities) != 1:
+                return None
+            entity = entities[0]
+            if set(entity) != {'condition', 'entity', 'predicate'} or entity['condition'] != 'minecraft:entity_properties' or entity['entity'] != 'this':
+                return None
+            predicate = entity['predicate']
+            if set(predicate) != {'type'} or not entity_type(predicate['type']):
+                return None
+            return {'trigger': trigger, 'conditions': {'entity': {'type': 'minecraft:entity_properties',
+                'entity': 'this', 'predicate': {'minecraft:entity_type': predicate['type']}}}}
+        if trigger == 'tfc:fed_animal' and set(conditions) == {'entity'} and set(conditions['entity']) == {'type'}:
+            kind = conditions['entity']['type']
+            return {'trigger': trigger, 'conditions': {'entity': {'minecraft:entity_type': kind}}} if entity_type(kind) else None
+        if trigger in ('tfc:basin_pour', 'tfc:table_pour', 'tfc:present_day', 'tfc:full_nutrition', 'tfc:eat_rotten_food', 'tfc:full_fertilizer', 'tfc:perfectly_forged', 'tfc:lava_lamp',
+                       'tfc:max_windmill', 'tfc:full_powderkeg', 'tfc:rotten_compost_kill'):
+            return criterion if not conditions else None
+        if trigger in ('tfc:lit', 'tfc:chiseled', 'tfc:firepit_created', 'tfc:rock_anvil') and set(conditions) == {'ingredient'}:
+            ingredient = conditions['ingredient']
+            values = ingredient if isinstance(ingredient, list) else [ingredient]
+            return criterion if values and all(known(value, 'block') for value in values) else None
+        return None
+
+    candidates = {}
+    for path in source.rglob('*.json'):
+        name = path.relative_to(source).with_suffix('').as_posix()
+        advancement = read(path)
+        icon = advancement.get('display', {}).get('icon', {}).get('id')
+        if icon in icons:
+            icon = advancement['display']['icon']['id'] = icons[icon]
+        if name == 'world/full_nutrition' and icon and not known(icon, 'item') and known('tfc:food/rye_bread', 'item'):
+            # Sandwiches are not registered yet; the original trigger and criterion stay intact.
+            advancement['display']['icon'] = {'id': 'tfc:food/rye_bread'}
+            icon = 'tfc:food/rye_bread'
+        if name == 'world/full_fertilizer' and icon and not known(icon, 'item'):
+            # Bone meal is one of the supported fertilizer ingredients.
+            advancement['display']['icon'] = {'id': 'minecraft:bone_meal'}
+            icon = 'minecraft:bone_meal'
+        if icon and not known(icon, 'item'):
+            continue
+        if not advancement.get('criteria'):
+            continue
+        converted = {key: convert_criterion(criterion) for key, criterion in advancement['criteria'].items()}
+        if any(criterion is None for criterion in converted.values()):
+            continue
+        advancement['criteria'] = converted
+        candidates['tfc:' + name] = advancement
+
+    entity = {'tfc:world/fishing', 'tfc:world/advanced_fishing', 'tfc:world/greatest_hunter'}  # fishing_advancements.py
+    emitted = set()
+    while True:
+        ready = {name for name, advancement in candidates.items() if name not in emitted
+                 and ('parent' not in advancement or advancement['parent'] in emitted | entity)}
+        if not ready:
+            break
+        for name in sorted(ready):
+            advancement = candidates[name]
+            advancement.pop('__comment__', None)
+            if 'parent' in advancement:
+                advancement.get('display', {}).pop('background', None)
+            write(data / 'tfc/advancement' / (name[4:] + '.json'), advancement)
+        emitted.update(ready)
+    missing = {'tfc:' + path.relative_to(source).with_suffix('').as_posix() for path in source.rglob('*.json')} - emitted
+    if missing - entity:
+        raise ValueError(f'Advancements not converted: {sorted(missing - entity)}')
+    return emitted

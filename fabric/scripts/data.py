@@ -30,20 +30,123 @@ import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.util.ExtraCodecs;''')
     manager = manager.replace('import net.dries007.tfc.util.SelfTests;', '')
     manager = manager.replace('extends SimpleJsonResourceReloadListener', 'extends SimpleJsonResourceReloadListener<JsonElement>')
-    manager = manager.replace('private static final Gson GSON = new Gson();', '''private SharedState reloadState;
+    manager = manager.replace('private static final Gson GSON = new Gson();', '''private final Map<ResourceManager, net.minecraft.core.HolderLookup.Provider> reloadLookups = Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
     @Override
     public void prepareSharedState(SharedState state)
     {
-        reloadState = state;
+        reloadLookups.put(state.resourceManager(), state.get(ResourceLoader.REGISTRY_LOOKUP_KEY));
     }''')
     manager = manager.replace('super(GSON, domain.getNamespace() + "/" + domain.getPath());',
                               'super(ExtraCodecs.JSON, FileToIdConverter.json(domain.getNamespace() + "/" + domain.getPath()));')
-    manager = manager.replace('getRegistryLookup()', 'reloadState.get(ResourceLoader.REGISTRY_LOOKUP_KEY)')
-    manager = manager.replace('        for (Map.Entry<ResourceLocation, JsonElement>', '        reloadState = null;\n        for (Map.Entry<ResourceLocation, JsonElement>')
+    manager = manager.replace('getRegistryLookup()', 'Objects.requireNonNull(reloadLookups.remove(resourceManagerIn), \"Missing registry lookup for reload\")')
     manager = manager.replace('                SelfTests.reportExternalError();\n', '')
     manager = manager.replace('private Map<ResourceLocation, T> byKey', 'private volatile Map<ResourceLocation, T> byKey')
     manager = manager.replace('private Optional<T> value;', 'private volatile Optional<T> value;')
+    manager = manager.replace('private Map<T, ResourceLocation> toKey = Map.of();', 'private volatile Map<T, ResourceLocation> toKey = Map.of();\n    private final Map<ResourceManager, Map<ResourceLocation, T>> stagedValues = Collections.synchronizedMap(new java.util.WeakHashMap<>());')
+    manager = manager.replace('''        return references.computeIfAbsent(id, key -> new Reference<>(key, getOrThrow(id)));''', '''        synchronized (referencesLock)
+        {
+            final T value = getOrThrow(id);
+            return references.computeIfAbsent(id, key -> new Reference<>(key, value));
+        }''')
+    manager = manager.replace('''        byKey = builder.build();
+        updateReferences();
+
+        LOGGER.info("Loaded {} {}(s).", byKey.size(), registryName);''', '''        final Map<ResourceLocation, T> staged = builder.build();
+        if (registryName.equals("fluid_heat") && !staged.containsKey(net.dries007.tfc.LFC.id("unknown")))
+            throw new IllegalStateException("Missing required tfc:unknown fluid heat definition");
+        stagedValues.put(resourceManagerIn, staged);
+        LOGGER.info("Staged {} {}(s).", staged.size(), registryName);''')
+    manager = manager.replace('''    private void updateReferences()
+''', '''    public boolean hasStaged(ResourceManager resources)
+    {
+        return stagedValues.containsKey(resources);
+    }
+
+    public @Nullable T getStaged(ResourceManager resources, ResourceLocation id)
+    {
+        final Map<ResourceLocation, T> staged = stagedValues.get(resources);
+        return staged == null ? null : staged.get(id);
+    }
+
+    public void commitStaged(ResourceManager resources)
+    {
+        final Map<ResourceLocation, T> staged = stagedValues.remove(resources);
+        if (staged != null)
+        {
+            byKey = staged;
+            updateReferences();
+        }
+    }
+
+    public void discardStaged()
+    {
+        stagedValues.clear();
+        reloadLookups.clear();
+    }
+
+    public void clearValues()
+    {
+        synchronized (referencesLock)
+        {
+            byKey = Map.of();
+            toKey = Map.of();
+            references.values().forEach(reference -> reference.value = Optional.empty());
+        }
+    }
+
+    private void updateReferences()
+''')
+    # Publish one manager's values and its references under the same lock.
+    manager = manager.replace('new Reference<>(key, byKey.get(key))', 'new Reference<>(key, byKey.get(key), referencesLock)')
+    manager = manager.replace('new Reference<>(key, value)', 'new Reference<>(key, value, referencesLock)')
+    manager = manager.replace('''        byKey = ImmutableMap.copyOf(elements);
+        updateReferences();''', '''        synchronized (referencesLock)
+        {
+            byKey = ImmutableMap.copyOf(elements);
+            updateReferences();
+        }''')
+    manager = manager.replace('''            byKey = staged;
+            updateReferences();''', '''            synchronized (referencesLock)
+            {
+                byKey = staged;
+                updateReferences();
+            }''')
+    for expr in ('byKey.get(id)', 'toKey.get(value)', 'Objects.requireNonNull(byKey.get(id))',
+                 'Objects.requireNonNull(toKey.get(value))', 'byKey', 'byKey.values()'):
+        manager = manager.replace('        return ' + expr + ';',
+            '        synchronized (referencesLock) { return ' + expr + '; }')
+    manager = manager.replace('''        private final ResourceLocation id;
+        private volatile Optional<T> value;
+
+        Reference(ResourceLocation id, @Nullable T value)
+        {
+            this.id = id;
+            this.value = Optional.ofNullable(value);
+        }''', '''        private final ResourceLocation id;
+        private final Object lock;
+        private volatile Optional<T> value;
+
+        Reference(ResourceLocation id, @Nullable T value, Object lock)
+        {
+            this.id = id;
+            this.lock = lock;
+            this.value = Optional.ofNullable(value);
+        }''')
+    manager = manager.replace('''            return value.orElseThrow(() -> new IllegalStateException("Referencing value before loaded"));''',
+        '''            synchronized (lock) { return value.orElseThrow(() -> new IllegalStateException("Referencing value before loaded")); }''')
+    manager = manager.replace('''            assert this.value.isEmpty() : "Assigned a duplicate value!";
+            this.value = Optional.of(value);''', '''            synchronized (lock)
+            {
+                assert this.value.isEmpty() : "Assigned a duplicate value!";
+                this.value = Optional.of(value);
+            }''')
+    # Never expose a reverse map while it is still being populated.
+    manager = manager.replace('''        toKey = new IdentityHashMap<>(); // Allow equal values to map to unique keys
+        byKey.forEach((id, value) -> toKey.put(value, id));
+        toKey = Collections.unmodifiableMap(toKey);''', '''        final Map<T, ResourceLocation> next = new IdentityHashMap<>();
+        byKey.forEach((id, value) -> next.put(value, id));
+        toKey = Collections.unmodifiableMap(next);''')
     emit('util/data/DataManager', manager)
 
     packet = load('network/DataManagerSyncPacket')
@@ -115,12 +218,13 @@ public final class RecipeHelpers
     block = block.replace('Helpers.isBlock(block, t)', 'block.builtInRegistryHolder().is(t)')
     block = block.replace('Helpers::allBlocks', 'tag -> BuiltInRegistries.BLOCK.get(tag).stream().flatMap(set -> set.stream()).map(Holder::value)')
     emit('common/recipes/ingredients/BlockIngredient', block)
-    emit('util/data/Support', load('util/data/Support'))
+    emit('util/data/Support', load('util/data/Support').replace('private static SupportRange RANGE', 'private static volatile SupportRange RANGE'))
 
     # The placement codec is also used for the fauna data pack. The actual
     # placement modifier requires TFC chunk data before it can be registered.
     climate = load('world/placement/ClimatePlacement')
     climate = climate[:climate.index('    @Override')].rstrip() + '\n}\n'
+    climate = climate.replace('\n}', '\n    public boolean isFuzzy() { return fuzzy; }\n}\n')
     climate = re.sub(r'^import (?:net\.minecraft\..*|net\.dries007\.tfc\.(?!world\.chunkdata\.ForestType).*);\n', '', climate, flags=re.M)
     climate = climate.replace(' extends PlacementModifier', '').replace('Codecs.NON_NEGATIVE_INT', 'Codec.intRange(0, Integer.MAX_VALUE)')
     emit('world/placement/ClimatePlacement', climate)
@@ -141,6 +245,7 @@ public final class RecipeHelpers
                           'private static volatile Map<ResourceLocation, FluidHeat> BY_FLUID = Map.of();')
     fluid = fluid.replace('BY_FLUID.clear();', 'final Map<ResourceLocation, FluidHeat> next = new HashMap<>();')
     fluid = fluid.replace('BY_FLUID.put(heat.fluid(), heat);\n        }', 'next.put(heat.fluid(), heat);\n        }\n        BY_FLUID = Map.copyOf(next);')
+    fluid = fluid.replace('    public static void updateCache()\n', '    public static void clearCache()\n    {\n        BY_FLUID = Map.of();\n    }\n\n    public static void updateCache()\n')
     emit('util/data/FluidHeat', fluid)
 
     for name in ('Drinkable', 'LampFuel'):
@@ -154,7 +259,7 @@ public final class RecipeHelpers
             code = code[:code.index('    /**\n     * Attempt to drink')] + code[code.index('    public void onDrink'):]
             code = code.replace('assert !player.level().isClientSide;', 'if (!(player instanceof net.minecraft.server.level.ServerPlayer server)) return;')
             code = code.replace('        final IPlayerInfo info = IPlayerInfo.get(player);\n', '')
-            code = code.replace('info.eat(food.mul(multiplier));', 'Survival.hydrate(server, food.water() * multiplier);')
+            code = code.replace('info.eat(food.mul(multiplier));', 'Survival.eat(server, food.mul(multiplier));')
         emit('util/data/' + name, code)
 
     effect = load('common/effect/ThirstEffect')

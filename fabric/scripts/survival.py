@@ -35,8 +35,8 @@ def generate(directory):
     foods = {}
     for name, food in definitions.items():
         item = food['ingredient'].get('item', '')
-        if not item.startswith('tfc:food/') or name.endswith('_sandwich'):
-            continue  # Sandwiches need the dynamic meal components.
+        if not item.startswith('tfc:food/'):
+            continue
         assert (ASSETS / 'models/item' / (item[4:] + '.json')).is_file(), item
         foods[item] = food
     ids = sorted(item[4:] for item in foods)

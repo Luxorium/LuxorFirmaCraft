@@ -18,6 +18,14 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.MapCodec;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
+import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
+import net.fabricmc.fabric.api.transfer.v1.transaction.TransactionContext;
+import net.fabricmc.fabric.api.transfer.v1.item.base.SingleStackStorage;
+import net.fabricmc.fabric.api.transfer.v1.transaction.Transaction;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -28,7 +36,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.CustomRecipe;
@@ -88,7 +96,7 @@ final class SurvivalGrain extends CustomRecipe
         }
         if (process == null || tool.isEmpty()) return false;
         return process.knife ? input.ingredientCount() == 2 && tool.is(KNIFE)
-            : input.ingredientCount() <= 9 && tool.is(Items.WATER_BUCKET);
+            : input.ingredientCount() <= 9 && drainWater(tool) != null;
     }
 
     @Override
@@ -107,8 +115,10 @@ final class SurvivalGrain extends CustomRecipe
             }
         }
         if (oldest.isEmpty()) return ItemStack.EMPTY;
-        final Item result = PROCESSES.get(oldest.getItem()).result;
-        return Survival.copyAge(playerTicks, oldest, new ItemStack(result, input.ingredientCount() - 1));
+        final Process process = PROCESSES.get(oldest.getItem());
+        final ItemStack result = new ItemStack(process.result, input.ingredientCount() - 1);
+        return process.knife ? Survival.copyAge(playerTicks, oldest, result) : Survival.copyAgeFromAll(playerTicks,
+            input.items().stream().filter(stack -> PROCESSES.containsKey(stack.getItem())).toList(), result);
     }
 
     @Override
@@ -121,14 +131,51 @@ final class SurvivalGrain extends CustomRecipe
             if (stack.isEmpty()) continue;
             final Process process = PROCESSES.get(stack.getItem());
             if (process != null && process.knife) remainders.set(slot, new ItemStack(LFC.item("straw")));
-            if (stack.is(KNIFE) && !stack.nextDamageWillBreak())
+            if (process == null && !stack.is(KNIFE))
             {
-                final ItemStack knife = stack.copyWithCount(1);
-                if (knife.isDamageableItem()) knife.setDamageValue(knife.getDamageValue() + 1);
-                remainders.set(slot, knife);
+                final ItemStack drained = drainWater(stack);
+                if (drained != null) remainders.set(slot, drained);
             }
+            if (stack.is(KNIFE)) remainders.set(slot, ForgingBonus.damageCraftingRemainder(stack));
         }
         return remainders;
+    }
+
+    /** Simulates a recipe drain on a detached copy and returns its committed remainder. */
+    private static ItemStack drainWater(ItemStack input)
+    {
+        if (input.isEmpty()) return null;
+        final class Slot extends SingleStackStorage
+        {
+            private ItemStack stack = input.copyWithCount(1);
+            @Override protected ItemStack getStack() { return stack; }
+            @Override protected void setStack(ItemStack value) { stack = value; }
+        }
+        final Slot slot = new Slot();
+        final var context = ContainerItemContext.ofSingleSlot(slot);
+        final var storage = context.find(FluidStorage.ITEM);
+        if (storage == null) return null;
+        boolean drained = false;
+        try (Transaction transaction = Transaction.openOuter())
+        {
+            if (extractWater(storage, transaction))
+            {
+                transaction.commit();
+                drained = true;
+            }
+        }
+        return drained ? slot.stack.copy() : null;
+    }
+
+    static boolean extractWater(Storage<FluidVariant> storage, TransactionContext transaction)
+    {
+        for (var view : storage.nonEmptyViews())
+        {
+            final FluidVariant fluid = view.getResource();
+            if (fluid.getFluid() == Fluids.WATER)
+                return storage.extract(fluid, FluidConstants.BUCKET / 10, transaction) == FluidConstants.BUCKET / 10;
+        }
+        return false;
     }
 
     @Override

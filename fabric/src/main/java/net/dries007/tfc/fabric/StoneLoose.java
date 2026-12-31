@@ -23,24 +23,19 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SimpleWaterloggedBlock;
 import net.minecraft.world.level.block.SupportType;
 import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.material.FluidState;
-import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-final class StoneLoose extends Block implements SimpleWaterloggedBlock
+final class StoneLoose extends StoneGroundFluid
 {
     static final IntegerProperty COUNT = IntegerProperty.create("count", 1, 3);
-    static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
     private static final VoxelShape ONE = box(5, 0, 5, 11, 2, 11);
     private static final VoxelShape TWO = box(2, 0, 2, 14, 2, 14);
     private static final VoxelShape THREE = box(5, 0, 5, 11, 4, 11);
@@ -48,34 +43,26 @@ final class StoneLoose extends Block implements SimpleWaterloggedBlock
     StoneLoose(Properties properties)
     {
         super(properties.strength(0.05f, 0).noCollision());
-        registerDefaultState(defaultBlockState().setValue(COUNT, 1).setValue(WATERLOGGED, false));
+        registerDefaultState(defaultBlockState().setValue(COUNT, 1).setValue(FLUID, Content.EMPTY).setValue(WATERLOGGED, false));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder)
     {
-        builder.add(COUNT, WATERLOGGED);
+        builder.add(COUNT, FLUID, WATERLOGGED);
     }
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context)
     {
-        return defaultBlockState().setValue(WATERLOGGED, context.getLevel().getFluidState(context.getClickedPos()).isSourceOfType(Fluids.WATER));
-    }
-
-    @Override
-    protected FluidState getFluidState(BlockState state)
-    {
-        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
+        return fillForPlacement(defaultBlockState(), context.getLevel().getFluidState(context.getClickedPos()));
     }
 
     @Override
     protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos, Direction facing, BlockPos neighborPos, BlockState neighbor, RandomSource random)
     {
-        if (state.getValue(WATERLOGGED))
-        {
-            ticks.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
-        }
+        final FluidState fluid = state.getFluidState();
+        if (!fluid.isEmpty()) ticks.scheduleTick(pos, fluid.getType(), fluid.getType().getTickDelay(level));
         return state.canSurvive(level, pos) ? state : Blocks.AIR.defaultBlockState();
     }
 

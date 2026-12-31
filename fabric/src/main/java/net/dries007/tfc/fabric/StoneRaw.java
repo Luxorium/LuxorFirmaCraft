@@ -8,6 +8,8 @@ package net.dries007.tfc.fabric;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
@@ -19,6 +21,7 @@ import net.minecraft.world.level.redstone.Orientation;
 
 final class StoneRaw extends RotatedPillarBlock
 {
+    private static final TagKey<Block> ISOLATED = TagKey.create(Registries.BLOCK,LFC.id("breaks_when_isolated"));
     StoneRaw(Properties properties)
     {
         super(properties);
@@ -45,9 +48,18 @@ final class StoneRaw extends RotatedPillarBlock
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
     {
+        if (!state.is(ISOLATED)) return;
         for (Direction direction : Direction.values())
         {
             final BlockPos adjacent = pos.relative(direction);
+            // Never cause a chunk load merely to decide whether this block is isolated.
+            // Retry later when the neighboring chunk becomes available.
+            if (!level.isInsideBuildHeight(adjacent)) continue;
+            if (!level.isLoaded(adjacent))
+            {
+                level.scheduleTick(pos, this, 20);
+                return;
+            }
             if (!level.getBlockState(adjacent).getCollisionShape(level, adjacent).isEmpty())
             {
                 return;

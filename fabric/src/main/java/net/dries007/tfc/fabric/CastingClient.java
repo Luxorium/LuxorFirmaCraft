@@ -7,6 +7,8 @@
 package net.dries007.tfc.fabric;
 
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.core.registries.BuiltInClientRegistries;
@@ -18,26 +20,35 @@ import net.minecraft.core.Registry;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.component.ItemContainerContents;
 
 final class CastingClient extends AbstractContainerScreen<CastingMenu>
 {
     static void register()
     {
+        ClientPlayNetworking.registerGlobalReceiver(MetallurgyRecipes.Sync.TYPE, (packet, context) -> { MetallurgyRecipes.accept(packet); ItemLooksClient.accept(packet.heating()); });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> MetallurgyRecipes.clear());
         final MenuScreens.ScreenConstructor<CastingMenu, CastingClient> screen = CastingClient::new;
-        Registry.register(BuiltInClientRegistries.MENU_SCREEN, LFC.id("vessel"), screen);
+        Registry.register(BuiltInClientRegistries.MENU_SCREEN, LFC.id("small_vessel_inventory"), screen);
+        final MenuScreens.ScreenConstructor<CastingMenu, CastingClient> alloyScreen = CastingClient::new;
+        Registry.register(BuiltInClientRegistries.MENU_SCREEN, LFC.id("mold_like_alloy"), alloyScreen);
         ItemTooltipCallback.EVENT.register((stack, context, flag, tooltip) -> {
             final Casting.Charge charge = stack.get(Casting.METAL);
             final var level = Minecraft.getInstance().level;
             if (charge == null || level == null) return;
             final boolean vessel = Casting.isVessel(stack);
-            final boolean molten = charge.molten(level.getGameTime(), vessel);
-            final Casting.Recipe recipe = Casting.recipe(stack, charge.metal());
-            tooltip.add(Component.translatable("tfc.tooltip.fluid_units_and_capacity_of", charge.amount(),
-                recipe == null ? Casting.CAPACITY : recipe.amount(), metal(charge.metal())));
-            tooltip.add(Component.translatable("tfc.tooltip.temperature_celsius", (int) charge.temperature(level.getGameTime(), vessel))
+            final boolean molten = charge.molten(level, level.getGameTime(), vessel);
+            final Casting.Recipe recipe = Casting.recipe(level, stack, charge.metal(level));
+            final int capacity = vessel ? Casting.CAPACITY : Casting.moldCapacity(stack);
+            tooltip.add(capacity > 0
+                ? Component.translatable("tfc.tooltip.fluid_units_and_capacity_of", charge.amount(),
+                    Math.max(capacity, charge.amount()), metal(charge.metal(level)))
+                : Component.translatable("tfc.tooltip.fluid_units_of", charge.amount(), metal(charge.metal(level))));
+            tooltip.add(Component.translatable("tfc.tooltip.temperature_celsius", (int) charge.temperature(level, level.getGameTime(), vessel))
                 .append(Component.translatable(molten ? "tfc.tooltip.molten" : "tfc.tooltip.solid"))
                 .withStyle(molten ? ChatFormatting.GOLD : ChatFormatting.GRAY));
+            final var held = stack.get(net.minecraft.core.component.DataComponents.CONTAINER);
+            if (vessel && held != null && held.nonEmptyItemCopyStream().findAny().isPresent())
+                tooltip.add(Component.translatable("tfc.tooltip.small_vessel.still_has_unmelted_items").withStyle(ChatFormatting.RED));
             if (!molten && recipe != null && charge.amount() == recipe.amount())
                 tooltip.add(Component.literal("Sneak + use to release").withStyle(ChatFormatting.GREEN));
         });
@@ -45,7 +56,12 @@ final class CastingClient extends AbstractContainerScreen<CastingMenu>
 
     private static Component metal(String name)
     {
-        return Component.translatable("fluid.tfc.metal." + name);
+        final var id = MetalAlloy.fluidId(name);
+        if (id == null) return Component.literal(name);
+        if (id.getNamespace().equals("tfc") && id.getPath().startsWith("metal/"))
+            return Component.translatable("fluid.tfc.metal." + id.getPath().substring(6));
+        final var fluid = net.minecraft.core.registries.BuiltInRegistries.FLUID.getOptional(id).orElse(null);
+        return fluid == null ? Component.literal(id.toString()) : PotteryJug.fluidName(fluid);
     }
 
     private final Identifier texture;
@@ -72,20 +88,16 @@ final class CastingClient extends AbstractContainerScreen<CastingMenu>
             final Casting.Charge charge = menu.held().get(Casting.METAL);
             if (charge == null) return;
             final boolean vessel = Casting.isVessel(menu.held());
-            final long now = minecraft.level.getGameTime();
-            final Component label = Component.translatable("tfc.tooltip.fluid_units_of", charge.amount(), metal(charge.metal()));
+            final var level = minecraft.level;
+            final long now = level.getGameTime();
+            final Component label = Component.translatable("tfc.tooltip.fluid_units_of", charge.amount(), metal(charge.metal(level)));
             line(graphics, label, 21, 0xff443225);
-            final Component temperature = Component.translatable("tfc.tooltip.temperature_celsius", (int) charge.temperature(now, vessel))
-                .append(Component.translatable(charge.molten(now, vessel) ? "tfc.tooltip.molten" : "tfc.tooltip.solid"));
+            final Component temperature = Component.translatable("tfc.tooltip.temperature_celsius", (int) charge.temperature(level, now, vessel))
+                .append(Component.translatable(charge.molten(level, now, vessel) ? "tfc.tooltip.molten" : "tfc.tooltip.solid"));
             line(graphics, temperature, 56, 0xff7c3217);
-        }
-        else if (!menu.contents.isEmpty())
-        {
-            final var alloy = Casting.ingredients(ItemContainerContents.fromItems(menu.contents.getItems()), 1400);
-            if (alloy == null)
-                line(graphics, Component.literal("Too full or above 1400°C"), 61, 0xff8a231c);
-            else
-                line(graphics, Component.translatable("tfc.tooltip.fluid_units_of", alloy.amount(), metal(alloy.result())), 61, 0xff443225);
+            final var target = menu.contents.getItem(0);
+            if (target.getItem() instanceof MoldItem && Casting.capacity(level, target, charge.metal(level)) == 0)
+                line(graphics, Component.translatable("tfc.tooltip.mold.fluid_incompatible"), 65, 0xff8a231c);
         }
     }
 

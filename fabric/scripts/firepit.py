@@ -1,5 +1,6 @@
 """Keep the original TFC firepit crafting and model data on Fabric."""
 import json
+import re
 from pathlib import Path
 import shutil
 import sys
@@ -30,8 +31,21 @@ def ingredient(part):
 def generate(output):
     output = Path(output)
     data, assets = output / 'data/tfc', output / 'assets/tfc'
-    (FABRIC / 'build/firepit-ids.txt').write_text('powder/wood_ash\nstick_bunch\nstick_bundle\n')
-    (FABRIC / 'build/firepit-block-ids.txt').write_text('bellows\nfirepit\n')
+    (FABRIC / 'build/firepit-ids.txt').write_text('powder/wood_ash\npowder/lime\npowder/soda_ash\ncactus_wood\ndried_cactus_wood\nstick_bunch\nstick_bundle\nflint_and_pyrite\nwrought_iron_grill\nfood/grain_soup\nfood/fruit_soup\nfood/vegetables_soup\nfood/protein_soup\nfood/dairy_soup\n')
+    (FABRIC / 'build/firepit-block-ids.txt').write_text('bellows\nfirepit\ngrill\nstove\npot\nstove_pot\njack_o_lantern\n')
+
+    # The Fabric heating serializer accepts the original TFC recipe format.
+    for path in sorted((DATA / 'recipe/heating').rglob('*.json')):
+        destination = data / path.relative_to(DATA)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, destination)
+
+    # Keep all original simple, soup, and jam pot recipes for the reload listener.
+    source = DATA / 'recipe/pot'
+    for path in sorted(source.rglob('*.json')):
+        destination = data / 'tfc/pot_recipe' / path.relative_to(source)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, destination)
 
     # Fuel and heat come from the existing synced TFC data managers.
     for path in sorted(DATA.glob('tags/item/firepit_*.json')):
@@ -48,8 +62,16 @@ def generate(output):
         values = read(path)['values'] if path.exists() else []
         write(path, {'values': values + ['minecraft:' + key for key in items if 'minecraft:' + key not in values]})
 
+    # Datapacks may add either durable or consumed fire-starting items.
+    for name, item in (("starts_fires_with_durability", "minecraft:flint_and_steel"),
+                       ("starts_fires_with_items", "minecraft:fire_charge")):
+        path = data / 'tags/item' / (name + '.json')
+        tag = read(path) if path.exists() else {'values': []}
+        if item not in tag['values']: tag['values'].append(item)
+        write(path, tag)
+
     # The vanilla ingredient codec changed from objects to string ids in 1.21.2.
-    for name in ('bellows', 'stick_bundle', 'stick_bunch', 'stick_from_bundle', 'stick_from_bunch', 'stick_from_twigs'):
+    for name in ('bellows', 'stick_bundle', 'stick_bunch', 'stick_from_bundle', 'stick_from_bunch', 'stick_from_twigs', 'cactus_wood', 'flint_and_pyrite'):
         path = Path('recipe/crafting') / (name + '.json')
         recipe = read(DATA / path)
         if 'key' in recipe:
@@ -57,7 +79,7 @@ def generate(output):
         else:
             recipe['ingredients'] = [ingredient(part) for part in recipe['ingredients']]
         write(data / path, recipe)
-    for name in ('bellows', 'firepit'):
+    for name in ('bellows', 'firepit', 'grill', 'stove', 'pot', 'stove_pot', 'jack_o_lantern'):
         path = Path('loot_table/blocks') / (name + '.json')
         write(data / path, loot_node(read(MAIN / 'data/tfc' / path)))
 
@@ -65,7 +87,7 @@ def generate(output):
     events = read(sounds) if sounds.exists() else {}
     events['block.bellows.blow'] = read(ASSETS / 'sounds.json')['block.bellows.blow']
     write(sounds, events)
-    for path in ('textures/gui/fire_pit.png', 'sounds/block/bellows/blow1.ogg'):
+    for path in ('textures/gui/fire_pit.png', 'textures/gui/fire_pit_grill.png', 'textures/gui/fire_pit_cooking_pot.png', 'sounds/block/bellows/blow1.ogg'):
         (assets / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ASSETS / path, assets / path)
 
@@ -76,30 +98,34 @@ def finish(output):
     for path in ASSETS.glob('models/block/firepit_log_*.json'):
         write(assets / path.relative_to(ASSETS), read(path))
     shutil.copytree(ASSETS / 'textures/block/devices/firepit', assets / 'textures/block/devices/firepit', dirs_exist_ok=True)
+    # The block entity's discrete state encodes the upstream four-log burn stages.
+    source = (FABRIC / 'src/main/java/net/dries007/tfc/fabric/Firepit.java').read_text()
+    codes = [int(n) for n in re.search(r'LOG_STAGE_CODES = \{([^}]+)\}', source, re.S)[1].replace('\n', ' ').split(',')]
+    assert codes == sorted(set(codes)) and len(codes) == 33 and codes[-1] == 256
     parts = []
     for condition, model in read(ASSETS / 'blockstates/firepit.json')['variants'].items():
         when = dict(pair.split('=') for pair in condition.split(','))
         parts.append({'when': when, 'apply': model})
-        for log in range(1, 5):
-            stage = ('red', 'dried', 'fresh', 'fresh')[log - 1] if when['lit'] == 'true' else ('cold' if log <= 2 else 'fresh')
-            count = '|'.join(map(str, range(log, 5)))
-            parts.append({'when': {**when, 'logs': count},
-                          'apply': {**model, 'model': f'tfc:block/firepit_log_{log}_{stage}'}})
+    names = ('fresh', 'dried', 'red', 'white')
+    for axis, y in (('x', 0), ('z', 90)):
+        for stage, code in enumerate(codes):
+            values = (4, 4, 0, 0) if code == 256 else ((code >> 6) & 3, (code >> 4) & 3, (code >> 2) & 3, code & 3)
+            for log, value in enumerate(values, 1):
+                name = 'cold' if value == 4 else names[value]
+                count = '|'.join(map(str, range(log, 5)))
+                model = {'model': f'tfc:block/firepit_log_{log}_{name}'}
+                if y: model['y'] = y
+                parts.append({'when': {'axis': axis, 'logs': count, 'log_stage': str(stage)}, 'apply': model})
     write(assets / 'blockstates/firepit.json', {'multipart': parts})
+    # Grills retain the same changing logs below their raised cooking surface.
+    grill_parts = read(ASSETS / 'blockstates/grill.json')['multipart'] + parts[4:]
+    write(assets / 'blockstates/grill.json', {'multipart': grill_parts})
+    pot_parts = read(ASSETS / 'blockstates/pot.json')['multipart'] + parts[4:]
+    write(assets / 'blockstates/pot.json', {'multipart': pot_parts})
 
-    # The original block model consists of a single face. The remaining pieces
-    # were supplied by its block entity renderer. Keep the original item mesh.
-    model = read(ASSETS / 'models/item/bellows.json')
-    write(assets / 'models/block/bellows.json', model)
-    for element in model['elements']:
-        element['from'][2] = max(0, element['from'][2] - 8)
-        element['to'][2] = max(2, element['to'][2] - 8)
-    write(assets / 'models/block/bellows_pressed.json', model)
-    variants = {}
-    for condition, base in read(ASSETS / 'blockstates/bellows.json')['variants'].items():
-        variants[condition + ',powered=false'] = base
-        variants[condition + ',powered=true'] = {**base, 'model': 'tfc:block/bellows_pressed'}
-    write(assets / 'blockstates/bellows.json', {'variants': variants})
+    # The animated bellows block entity renders the moving back and folds.
+    write(assets / 'models/block/bellows.json', read(ASSETS / 'models/block/bellows.json'))
+    write(assets / 'blockstates/bellows.json', read(ASSETS / 'blockstates/bellows.json'))
 
 
 if __name__ == '__main__':

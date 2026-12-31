@@ -28,6 +28,7 @@ import net.dries007.tfc.fabric.util.data.FluidHeat;
 
 public final class Metals
 {
+    private static final java.util.Set<String> TRIMS = java.util.Set.of("silver", "sterling_silver", "gold", "rose_gold", "bismuth");
     public record Melt(String metal, int amount, float temperature) {}
     public record Heat(float capacity, float forgingTemperature, float weldingTemperature) {}
     private record Fluid(float temperature, float specificHeat) {}
@@ -53,6 +54,8 @@ public final class Metals
 
     static void register()
     {
+        AlloyRecipe.register();
+        MetallurgyRecipes.register();
         HeatComponent.register();
         MetalPlating.register();
         for (String metal : DATA.heat.keySet())
@@ -69,7 +72,7 @@ public final class Metals
                 final String path = "metal/" + form + "/" + metal;
                 if (DATA.melts.containsKey(path))
                 {
-                    LFC.item(path, p -> new Item(p.rarity(rarity)));
+                    LFC.item(path, p -> new Item((form.equals("ingot") && TRIMS.contains(metal) ? p.trimMaterial(Gems.trim(metal)) : p).rarity(rarity)));
                 }
             }
             if (DATA.melts.containsKey("metal/block/" + metal))
@@ -77,6 +80,7 @@ public final class Metals
                 MetalBlocks.register(metal, DATA.melts.containsKey("metal/exposed_block/" + metal));
             }
         }
+        MetalStructures.register();
     }
 
     public static @Nullable Melt melt(ItemStack stack)
@@ -104,21 +108,30 @@ public final class Metals
 
     public static float temperature(String metal)
     {
-        final FluidHeat definition = FluidHeat.MANAGER.get(LFC.id(metal));
+        final Identifier fluid = MetalAlloy.fluidId(metal);
+        final FluidHeat definition = fluid == null ? null : FluidHeat.get(fluid);
         if (definition != null) return definition.meltTemperature();
         return DATA.heat.getOrDefault(metal, DATA.heat.get("unknown")).temperature;
     }
 
     public static float specificHeat(String metal)
     {
-        final FluidHeat definition = FluidHeat.MANAGER.get(LFC.id(metal));
+        final Identifier fluid = MetalAlloy.fluidId(metal);
+        final FluidHeat definition = fluid == null ? null : FluidHeat.get(fluid);
         if (definition != null) return definition.specificHeatCapacity();
         return DATA.heat.getOrDefault(metal, DATA.heat.get("unknown")).specificHeat;
     }
 
     static boolean exists(String metal)
     {
-        return DATA.heat.containsKey(metal);
+        if (DATA.heat.containsKey(metal)) return true;
+        final Identifier fluid = MetalAlloy.fluidId(metal);
+        return fluid != null && BuiltInRegistries.FLUID.getOptional(fluid).isPresent() && FluidHeat.get(fluid) != null;
+    }
+
+    static Set<String> names()
+    {
+        return DATA.heat.keySet();
     }
 
     static List<Alloy> alloys()

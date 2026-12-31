@@ -156,6 +156,24 @@ def generate(directory):
                 prior = read(target)['values'] if target.exists() else []
                 write(target, {'values': prior + [v for v in dict.fromkeys(values) if v not in prior]})
 
+    # Combat classification uses upstream tag composition. Optional references let
+    # the port load while other tool families are still being registered.
+    for name in ('piercing', 'slashing', 'crushing'):
+        for registry, prefix in (('item', 'deals_'), ('damage_type', 'is_')):
+            path = Path(f'tfc/tags/{registry}/{prefix}{name}' + ('_damage' if registry == 'item' else '') + '.json')
+            source = DATA / path
+            values = read(source)['values']
+            if registry == 'damage_type' and name == 'piercing':
+                values.append('minecraft:spear')
+            write(directory / 'data' / path, {'values': [{'id': value, 'required': False} for value in values]})
+    for name, item in (('bow', 'bow'), ('crossbow', 'crossbow'), ('shield', 'shield'),
+                       ('fishing_rod', 'fishing_rod'), ('shear', 'shears')):
+        path = directory / f'data/c/tags/item/tools/{name}.json'
+        values = read(path)['values'] if path.exists() else []
+        item = 'minecraft:' + item
+        if item not in values:
+            write(path, {'values': [*values, item]})
+
 
 if __name__ == '__main__':
     generate(sys.argv[1])

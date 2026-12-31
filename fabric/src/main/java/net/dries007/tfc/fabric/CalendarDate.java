@@ -83,6 +83,18 @@ public record CalendarDate(long ticks, int daysInMonth)
         return (float) Math.floorMod(ticks, yearTicks) / yearTicks;
     }
 
+    static boolean isSleepTime(long ticks)
+    {
+        final long dayTime = Math.floorMod(ticks, DAY);
+        return dayTime >= 20 * HOUR || dayTime <= 5 * HOUR;
+    }
+
+    static long ticksUntilWake(long ticks)
+    {
+        final long dayTime = Math.floorMod(ticks, DAY);
+        return 1 + Math.floorMod(5L * HOUR - dayTime - 1, DAY);
+    }
+
     public Month localMonth(int z)
     {
         final int position = Math.floorMod(z - TEMPERATURE_SCALE / 2, 4 * TEMPERATURE_SCALE);
@@ -113,7 +125,8 @@ public record CalendarDate(long ticks, int daysInMonth)
     {
         final long months = Math.floorDiv(ticks, monthTicks());
         final long dayIndex = Math.floorMod(ticks, monthTicks()) * days / monthTicks();
-        return new CalendarDate((months * days + dayIndex) * DAY + Math.floorMod(ticks, DAY), days);
+        final long wholeDays = Math.addExact(Math.multiplyExact(months, (long) days), dayIndex);
+        return new CalendarDate(Math.addExact(Math.multiplyExact(wholeDays, (long) DAY), Math.floorMod(ticks, DAY)), days);
     }
 
     public enum Season

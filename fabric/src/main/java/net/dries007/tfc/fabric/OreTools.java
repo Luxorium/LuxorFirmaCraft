@@ -28,6 +28,7 @@ import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.ToolMaterial;
 import net.minecraft.world.item.component.BlockTransformers;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.item.component.Weapon;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -107,7 +108,7 @@ final class OreTools
     {
         Mace(Properties properties, float damage)
         {
-            super(properties.attributes(ItemAttributeModifiers.builder()
+            super(properties.component(DataComponents.WEAPON, new Weapon(1)).attributes(ItemAttributeModifiers.builder()
                 .add(Attributes.ATTACK_DAMAGE, new AttributeModifier(BASE_ATTACK_DAMAGE_ID, damage, AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.MAINHAND)
                 .add(Attributes.ATTACK_SPEED, new AttributeModifier(BASE_ATTACK_SPEED_ID, -3.4f, AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.MAINHAND)
                 .build()));
@@ -119,6 +120,8 @@ final class OreTools
             return 0f;
         }
     }
+
+    static boolean isScythe(ItemStack stack) { return stack.getItem() instanceof Scythe; }
 
     private static final class Scythe extends Item
     {
@@ -144,17 +147,41 @@ final class OreTools
 
     private static void harvest(Level level, ServerPlayer player, ItemStack stack, BlockPos origin, BlockState state)
     {
-        final BlockPos skip = state.getValueOrElse(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER) == DoubleBlockHalf.LOWER ? origin.above() : origin;
+        final boolean lowerPlant = state.getValueOrElse(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER) == DoubleBlockHalf.LOWER
+            || state.getValueOrElse(WildPlant.TallGrass.PART, DoubleBlockHalf.UPPER) == DoubleBlockHalf.LOWER
+            || state.getValueOrElse(WildPlant.TallCrop.PART, WildCropSeason.Part.TOP) == WildCropSeason.Part.BOTTOM
+            || state.getValueOrElse(CropState.PART, WildCropSeason.Part.TOP) == WildCropSeason.Part.BOTTOM;
+        final BlockPos skip = lowerPlant ? origin.above() : origin;
         for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(1, 1, 1)))
         {
-            if (pos.equals(origin) || pos.equals(skip)) continue;
-            final BlockState neighbor = level.getBlockState(pos);
-            if (!neighbor.is(SCYTHE) || !stack.isCorrectToolForDrops(neighbor) || !level.mayInteract(player, pos)) continue;
-            if (neighbor.hasBlockEntity() || neighbor.getDestroySpeed(level, pos) < 0f) continue;
-            if (level.destroyBlock(pos, false, player) && !player.isCreative())
+            if (pos.equals(origin) || pos.equals(skip) || !level.isLoaded(pos)) continue;
+            BlockPos target = pos.immutable();
+            BlockState neighbor = level.getBlockState(target);
+            if (!neighbor.is(SCYTHE) || !stack.isCorrectToolForDrops(neighbor) || !level.mayInteract(player, target)) continue;
+            if (neighbor.getDestroySpeed(level, target) < 0f) continue;
+            // The original scythe specially harvests the lower half of tall grass
+            // when only its upper half is inside the 3x3x3 sweep.
+            if (neighbor.getBlock() instanceof WildPlant.TallGrass
+                && neighbor.getValue(WildPlant.TallGrass.PART) == DoubleBlockHalf.UPPER)
             {
-                Block.dropResources(neighbor, level, pos, null, player, stack);
+                final BlockPos below = target.below();
+                final BlockState lower = level.getBlockState(below);
+                if (lower.is(neighbor.getBlock()) && lower.getValue(WildPlant.TallGrass.PART) == DoubleBlockHalf.LOWER)
+                {
+                    if (below.equals(origin) || !level.mayInteract(player, below)) continue;
+                    if (!player.isCreative()) Block.dropResources(lower, level, below, null, player, player.getMainHandItem());
+                    level.setBlock(below, lower.getFluidState().createLegacyBlock(),
+                        Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS | Block.UPDATE_KNOWN_SHAPE);
+                    level.levelEvent(null, net.minecraft.world.level.block.LevelEvent.PARTICLES_DESTROY_BLOCK, below, Block.getId(lower));
+                }
             }
+            else if (!player.isCreative())
+            {
+                final var blockEntity = neighbor.hasBlockEntity() ? level.getBlockEntity(target) : null;
+                // Capture crop yield from the live block entity, before destroyBlock clears it.
+                Block.dropResources(neighbor, level, target, blockEntity, player, player.getMainHandItem());
+            }
+            level.destroyBlock(target, false, player);
         }
     }
 }

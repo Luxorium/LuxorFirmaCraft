@@ -6,26 +6,19 @@
 
 package net.dries007.tfc.fabric;
 
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Function;
 import com.mojang.logging.LogUtils;
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import org.slf4j.Logger;
@@ -73,7 +66,7 @@ public final class LFC implements ModInitializer
     public static Item item(String path, Function<Item.Properties, ? extends Item> factory)
     {
         final ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, id(path));
-        final Item item = Registry.register(BuiltInRegistries.ITEM, key, factory.apply(new Item.Properties().setId(key)));
+        final Item item = Registry.register(BuiltInRegistries.ITEM, key, factory.apply(ItemLines.describe(path, new Item.Properties().setId(key))));
         ITEMS.put(path, item);
         return item;
     }
@@ -81,56 +74,111 @@ public final class LFC implements ModInitializer
     @Override
     public void onInitialize()
     {
+        net.dries007.tfc.fabric.world.biome.TFCBiomes.bootstrap();
         DataManagers.register();
+        LegacyChunkData.register();
+        GeneratedChunkData.register();
+        RiverWater.register();
+        SeaIce.register();
+        Liquids.register();
         Stone.register();
+        Hydrothermal.register();
+        Soils.register();
+        ChiselMaterials.register();
+        Crops.register();
         Ores.register();
+        Gems.register();
         Metals.register();
+        MetalUtilityPort.register();
+        PortFishingHook.register();
+        FishingAdvancements.register();
+        HeatingComponents.register();
+        ClimateInstruments.register();
+        ArmorPort.register();
+        ForgingBonus.register();
+        RecipeOutput.register();
+        AnvilBlock.register();
         Knapping.register();
+        AdvancedShapedRecipe.register();
+        AdvancedShapelessRecipe.register();
+        OreToolRecipe.onAssembly(AdvancedShapedRecipe::copyForging);
         Pottery.register();
+        TFCBuckets.register();
+        LobsterTrap.register();
+        Buoy.register();
+        ThrownJavelin.register();
+        IngotPiles.register();
+        PowderKeg.register();
+        GlassBottles.register();
+        Jars.register();
+        BasketItem.register();
+        Glasswork.register();
         Casting.register();
+        Bells.register();
+        FoodCombiningRecipe.register();
+        CastingCraftingRecipe.register();
+        Crucible.register();
         CalendarSystem.register();
+        SurvivalWeather.register();
+        GroundCover.register();
+        RecipeMeal.register();
         Survival.register();
+        SurvivalInfoMenus.register();
+        Salad.register();
+        WorkbenchMenu.register();
+        InkEffects.register();
+        AquaticPlants.register();
+        BerryPlants.register();
         Vegetation.register();
+        WeatherPiles.register();
+        WeatherSnow.register();
+        WeatherClientClimate.register();
+        DonkeyPort.register();
+        FreshwaterFishes.register();
+        MarineAnimals.register();
+        Bison.register();
+        HideItems.register();
+        PeatAndThatch.register();
+        NestBox.register();
+        Poultry.register();
+        WildPrey.register();
+        WildPredators.register();
+        PackPredator.register();
+        CrocodileAnimal.register();
+        PestAnimal.register();
+        VanillaWildlife.register();
+        RabbitAnimal.register();
+        AmphibiousAnimals.register();
+        GlowArrow.register();
+        Seat.register();
+        RopeKnot.register();
+        block("golden_bamboo_block", p -> new GoldenBambooBlock(p.mapColor(net.minecraft.world.level.material.MapColor.COLOR_YELLOW)
+            .instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASS).strength(2).sound(net.minecraft.world.level.block.sounds.BlockSoundSets.BAMBOO_WOOD).ignitedByLava()));
+        HerdAnimal.register();
+        PetAnimal.register();
+        SpawnFauna.register();
+        Composter.register();
+        FlowerCutting.register();
+        ScrapingBlock.register();
+        Vane.register();
+        SteelPump.register();
         Firepit.register();
+        Forge.register();
+        StoneFlammability.register();
         Geology.register();
+        MollisolArea.register();
+        Erosion.register();
+        Hydrology.register();
+        TFCWorldCommands.register();
         FieldGuide.register();
+        Particles.register();
+        WorldRules.register();
 
-        addTab("wood", "wood/log/oak", "Wood", "wood/");
-        addTab("plants", "plant/bluegrass", "Plants", "plant/", "seeds/");
-        addTab("earth", "rock/raw/granite", "Rocks", "rock/");
-        addTab("ores", "ore/normal_native_copper", "Ores and Minerals", "ore/", "deposit/");
-        addTab("metals", "metal/ingot/copper", "Metals", "metal/");
-        addTab("foods", "food/red_apple", "Food and Drinks", "food/");
-        addTab("equipment", "stone/axe/igneous_intrusive", "Tools and Materials");
-        CATEGORIZED.clear();
+        // These are plain register(name) declarations in the source TFCItems.
+        for (String name : new String[]{"blank_disc", "blubber", "pure_nitrogen", "pure_phosphorus", "pure_potassium", "soot"})
+            item(name, Item::new);
+        TFCSounds.registerRemaining();
+        CreativeTabs.register();
         LOGGER.info("LuxorFirmaCraft Fabric initialized with {} items and {} blocks", ITEMS.size(), BLOCKS.size());
-    }
-
-    private static final Set<Item> CATEGORIZED = new HashSet<>();
-
-    private static void addTab(String name, String icon, String title, String... prefixes)
-    {
-        final List<Item> contents = new ArrayList<>();
-        ITEMS.forEach((path, entry) -> {
-            if (prefixes.length == 0)
-            {
-                if (!path.equals("pan/filled") && !CATEGORIZED.contains(entry)) contents.add(entry);
-                return;
-            }
-            for (String prefix : prefixes)
-            {
-                if (path.startsWith(prefix))
-                {
-                    contents.add(entry);
-                    CATEGORIZED.add(entry);
-                    break;
-                }
-            }
-        });
-        Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, id(name), FabricCreativeModeTab.builder()
-            .title(Component.literal("LuxorFirmaCraft · " + title))
-            .icon(() -> new ItemStack(item(icon)))
-            .displayItems((parameters, output) -> contents.forEach(output::accept))
-            .build());
     }
 }

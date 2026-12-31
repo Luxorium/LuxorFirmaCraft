@@ -17,12 +17,15 @@ import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.registry.DynamicRegistries;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
@@ -35,7 +38,9 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.presets.WorldPreset;
 
+import net.dries007.tfc.fabric.world.biome.BiomeNoise;
 import net.dries007.tfc.fabric.world.biome.RegionBiomeSource;
+import net.dries007.tfc.fabric.world.chunkdata.LerpFloatLayer;
 
 public final class Geology implements Feature
 {
@@ -47,6 +52,53 @@ public final class Geology implements Feature
     public static Climate climateAt(long seed, int x, int z)
     {
         return GeologyRegion.get(seed).climate(x, z);
+    }
+
+    static GeologyRegion region(WorldGenLevel level)
+    {
+        if (level.getLevel() instanceof ServerLevel server && server.getChunkSource().getGenerator() instanceof TFCChunkGenerator tfc)
+            return tfc.region(level.getSeed());
+        return GeologyRegion.get(level.getSeed());
+    }
+
+    public static Climate climateAt(WorldGenLevel level, int x, int z)
+    {
+        final GeologyRegion region = region(level);
+        final LegacyClimate legacy = LegacyClimate.loaded(level, x, z);
+        final var fallback = region.environment(x, z);
+        final float u = (x & 15) / 16f, v = (z & 15) / 16f;
+        if (legacy != null) return legacy.climate(x, z, fallback.divergence().getValue(u, v));
+        final var environment = GeneratedChunkData.loaded(level, x, z, fallback).orElse(fallback);
+        return new Climate(environment.temperature().getValue(u, v), environment.rainfall().getValue(u, v),
+            environment.rainfallVariance().getValue(u, v), environment.divergence().getValue(u, v));
+    }
+
+    public static float averageGroundwater(WorldGenLevel level, int x, int z)
+    {
+        final LegacyClimate legacy = LegacyClimate.loaded(level, x, z);
+        if (legacy != null) return legacy.groundwater(x, z);
+        final int chunkX = x & ~15, chunkZ = z & ~15;
+        final var environment = region(level).environment(x, z);
+        final var saved = GeneratedChunkData.loaded(level, x, z, environment);
+        if (saved.isPresent())
+        {
+            final float u = (x & 15) / 16f, v = (z & 15) / 16f;
+            return Math.min(500f, saved.get().rainfall().getValue(u, v) + saved.get().baseGroundwater().getValue(u, v));
+        }
+        final LerpFloatLayer base = environment.baseGroundwater();
+        final LerpFloatLayer adjusted = new LerpFloatLayer(
+            adjustGroundwater(level, chunkX, chunkZ, base.value00()),
+            adjustGroundwater(level, chunkX, chunkZ + 15, base.value01()),
+            adjustGroundwater(level, chunkX + 15, chunkZ, base.value10()),
+            adjustGroundwater(level, chunkX + 15, chunkZ + 15, base.value11()));
+        final float u = (x & 15) / 16f, v = (z & 15) / 16f;
+        return Math.min(500f, environment.rainfall().getValue(u, v) + adjusted.getValue(u, v));
+    }
+
+    private static float adjustGroundwater(WorldGenLevel level, int x, int z, float water)
+    {
+        final int height = level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z) - 1;
+        return water * Mth.clampedMap(height, BiomeNoise.SEA_LEVEL_Y + 10, BiomeNoise.SEA_LEVEL_Y + 25, 1f, 0f);
     }
 
     public static void bindBiomes(ChunkGenerator generator, long seed)
@@ -63,10 +115,16 @@ public final class Geology implements Feature
 
     public static void register()
     {
+        DynamicRegistries.register(GeologySettings.ROCK_KEY, GeologySettings.Rock.CODEC);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> GeologyRegion.clear());
         Registry.register(BuiltInRegistries.CHUNK_GENERATOR, LFC.id("overworld"), TFCChunkGenerator.CODEC);
         Registry.register(BuiltInRegistries.BIOME_SOURCE, LFC.id("overworld"), RegionBiomeSource.CODEC);
         Registry.register(BuiltInRegistries.FEATURE_TYPE, LFC.id("geology"), CODEC);
+        GeologyDeposit.register();
+        GeologyVeinFeature.register();
+        GeologyLooseRock.register();
+        GeologyGroundcover.register();
+        VolcanicEasingPlacement.register();
     }
 
     static JsonObject template(String path)
@@ -84,7 +142,6 @@ public final class Geology implements Feature
 
     private final List<String> names;
     private final List<GeologyVein> veins;
-    private final GeologyLayers layers = GeologyRegion.LAYERS;
 
     private Geology(List<String> names)
     {
@@ -106,9 +163,9 @@ public final class Geology implements Feature
         // Never run the terrain pass on finished chunks, including via /place.
         if (chunk.getPersistedStatus().isAfter(ChunkStatus.FEATURES)) return false;
         final int x = chunk.getPos().getMinBlockX(), z = chunk.getPos().getMinBlockZ();
-        final GeologyRegion region = GeologyRegion.get(level.getSeed());
+        final GeologyRegion region = region(level);
+        final GeologyLayers layers = region.layers;
         final GeologyLayers.Rock[] surface = layers.surface(region, chunk, x, z);
-        GeologyVein.placeDeposits(level, chunk, random, layers, x, z);
         for (GeologyVein vein : veins)
         {
             vein.generate(level, chunk, random, x, z);
@@ -147,7 +204,7 @@ public final class Geology implements Feature
                 cursor.set(x + random.nextInt(16), random.nextInt(-32, 60), z + random.nextInt(16));
                 for (int j = 0; j < 12 && level.isInsideBuildHeight(cursor.getY()) && chunk.getBlockState(cursor).isAir(); j++)
                 {
-                    final GeologyLayers.Rock below = layers.rock(chunk.getBlockState(cursor.below()).getBlock());
+                    final GeologyLayers.Rock below = layers.hostRock(chunk.getBlockState(cursor.below()).getBlock());
                     if (below != null)
                     {
                         placeLoose(level, cursor, below, random, false);
@@ -162,14 +219,22 @@ public final class Geology implements Feature
 
     private static void placeLoose(WorldGenLevel level, BlockPos pos, GeologyLayers.Rock rock, RandomSource random, boolean mossy)
     {
-        final BlockState loose = (mossy ? rock.mossy() : rock.loose()).setValue(StoneLoose.COUNT, 1 + random.nextInt(2));
-        placeOnGround(level, pos, loose);
+        final BlockState state = mossy && rock.mossy() != null ? rock.mossy() : rock.loose();
+        if (state != null && state.hasProperty(StoneLoose.COUNT))
+        {
+            placeOnGround(level, pos, state.setValue(StoneLoose.COUNT, 1 + random.nextInt(2)));
+        }
     }
 
     static void placeOnGround(WorldGenLevel level, BlockPos pos, BlockState state)
     {
         final BlockState existing = level.getBlockState(pos);
-        if (existing.is(Blocks.WATER) && existing.getFluidState().isSource() && state.hasProperty(BlockStateProperties.WATERLOGGED))
+        if (existing.getBlock() instanceof net.minecraft.world.level.block.LiquidBlock &&
+            state.hasProperty(StoneGroundFluid.FLUID) && StoneGroundFluid.canContain(existing.getFluidState()))
+        {
+            state = StoneGroundFluid.fillForPlacement(state, existing.getFluidState());
+        }
+        else if (existing.is(Blocks.WATER) && existing.getFluidState().isSource() && state.hasProperty(BlockStateProperties.WATERLOGGED))
         {
             state = state.setValue(BlockStateProperties.WATERLOGGED, true);
         }

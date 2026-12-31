@@ -96,7 +96,7 @@ final class OreProspecting extends Item
         return found("found_very_large", block);
     }
 
-    private static Object2IntOpenHashMap<Block> scan(Level level, BlockPos pos)
+    static Object2IntOpenHashMap<Block> scan(Level level, BlockPos pos)
     {
         final Object2IntOpenHashMap<Block> samples = new Object2IntOpenHashMap<>();
         final int minX = pos.getX() - RADIUS, maxX = pos.getX() + RADIUS;

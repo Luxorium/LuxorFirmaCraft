@@ -68,10 +68,7 @@ final class WoodSawing extends CustomRecipe
         for (int i = 0; i < input.size(); ++i)
         {
             final ItemStack stack = input.getItem(i);
-            if (!stack.is(SAW) || stack.nextDamageWillBreak()) continue;
-            final ItemStack saw = stack.copyWithCount(1);
-            if (saw.isDamageableItem()) saw.setDamageValue(saw.getDamageValue() + 1);
-            items.set(i, saw);
+            if (stack.is(SAW)) items.set(i, ForgingBonus.damageCraftingRemainder(stack));
         }
         return items;
     }

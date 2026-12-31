@@ -4,6 +4,7 @@ import re
 import sys
 
 from terrain import port_terrain
+from caves import port_caves
 
 def port_regions(upstream, target):
     source = Path(upstream) / 'net/dries007/tfc'
@@ -27,8 +28,13 @@ def port_regions(upstream, target):
         code = code.replace('import net.dries007.tfc.fabric.world.noise.FastNoiseLite;', 'import net.dries007.tfc.world.noise.FastNoiseLite;')
         if name.startswith('world/noise/') and 'FastNoiseLite' in code:
             code = code.replace('package net.dries007.tfc.fabric.world.noise;', 'package net.dries007.tfc.fabric.world.noise;\n\nimport net.dries007.tfc.world.noise.FastNoiseLite;')
-        code = code.replace('Mth.clamp(', 'Math.clamp(')
+        code = code.replace('Mth.clamp(', 'net.dries007.tfc.fabric.LegacyWorldgenMath.clamp(')
         code = code.replace('ChunkPos.asLong(', 'ChunkPos.pack(')
+        if name in ('world/river/River', 'world/river/Flow'):
+            # River geometry must retain 1.21's float-table trigonometry: the
+            # newer Mth functions round differently and change biome selection.
+            code = code.replace('Mth.sin(', 'net.dries007.tfc.fabric.LegacyWorldgenMath.sin(')
+            code = code.replace('Mth.cos(', 'net.dries007.tfc.fabric.LegacyWorldgenMath.cos(')
         if name == 'world/biome/BiomeNoise':
             # Cellular2D.noise() samples and returns cell().noise(). The warp
             # already needs that same cell for its distances.
@@ -66,7 +72,7 @@ def port_regions(upstream, target):
         'util': 'IArtist',
         'world/volcano': 'CenteredFeatureNoise CenteredFeatureBlendType CenteredFeatureNoiseSampler',
         'world/river': 'RiverInfo RiverNoise RiverBlendType RiverNoiseSampler River MidpointFractal RiverHelpers Flow',
-        'world/noise': 'Kernel Noise2D Noise3D OpenSimplex2D OpenSimplex3D Cellular2D Cellular3D Metaballs2D Metaballs3D',
+        'world/noise': 'Kernel Noise2D Noise3D OpenSimplex2D OpenSimplex3D Cellular1D Cellular2D Cellular3D Metaballs2D Metaballs3D',
         'world/layer': 'RegionLayer RegionRockLayer SmoothLayer UniformLayer ZoomLayer ForestInitLayer ForestEdgeLayer ForestRandomizeLayer ForestRandomizeSmallLayer RegionBiomeLayer RegionEdgeBiomeLayer ShoreAndRiverLayer MoreShoresLayer IceSheetEdgeLayer',
         'world/layer/framework': '''Area AreaSource AreaFactory AreaContext ConcurrentArea CenterTransformLayer AdjacentTransformLayer SourceLayer TransformLayer
             TypedArea TypedAreaSource TypedAreaFactory TypedSourceLayer''',
@@ -85,17 +91,26 @@ def port_regions(upstream, target):
     def read(name):
         return (source / (name + '.java')).read_text()
 
+    port_caves(read, emit, header, Path(upstream).parent.parent / 'generated/resources/data/tfc/worldgen/density_function')
     port_terrain(read, emit, header)
 
     variant = read('world/volcano/VolcanoVariant')
-    variant = variant[:variant.index('    /**\n     * @return {@code true}')] + '}\n'
-    emit('world/volcano/VolcanoVariant', variant.replace('import net.dries007.tfc.world.surface.SurfaceBuilderContext;', ''))
+    emit('world/volcano/VolcanoVariant', variant)
     variants = read('world/volcano/VolcanoVariants')
-    variants = omit(variants, '    // Bare stone, following strata patterns', '    private static double distortOceanicFootprint')
-    variants = re.sub(r'^            @Override\n            public boolean buildSurface\(.*?^            }\n',
-                      '', variants, flags=re.S | re.M)
-    variants = re.sub(r'^import .*?(?:world\.surface\.|tfc\.common\.|BlockPos|BlockState|Fluids|Cellular1D).*\n',
-                      '', variants, flags=re.M)
+    variants = re.sub(r'^import net\.dries007\.tfc\.common\..*\n', '', variants, flags=re.M)
+    variants = variants.replace('import net.dries007.tfc.world.surface.SurfaceState;', 'import net.dries007.tfc.world.surface.SurfaceBuilderContext.SurfaceState;')
+    variants = variants.replace('import net.dries007.tfc.world.surface.SurfaceStates;\n', '').replace('SurfaceStates.', 'SurfaceState.')
+    variants = variants.replace('Fluids.LAVA.getSource().defaultFluidState().createLegacyBlock()', 'net.minecraft.world.level.block.Blocks.LAVA.defaultBlockState()')
+    variants = variants.replace('Fluids.WATER.getSource().defaultFluidState().createLegacyBlock()', 'net.minecraft.world.level.block.Blocks.WATER.defaultBlockState()')
+    variants = variants.replace('TFCFluids.SPRING_WATER.getSource().defaultFluidState().createLegacyBlock()', 'net.dries007.tfc.LFC.block("fluid/spring_water").defaultBlockState()')
+    variants = variants.replace('Rock.BlockType blockType', 'boolean raw').replace('Rock.BlockType.RAW', 'true').replace('Rock.BlockType.GRAVEL', 'false')
+    for name in ('TUFF', 'BASALT'):
+        variants = variants.replace(f'TFCBlocks.ROCK_BLOCKS.get(Rock.{name}).get(blockType).get().defaultBlockState()',
+                                    f'net.dries007.tfc.LFC.block("rock/" + (raw ? "raw/" : "gravel/") + "{name.lower()}").defaultBlockState()')
+    variants = variants.replace('final Rock rock = rockTypeNoise > 0.67 ? Rock.ANDESITE : rockTypeNoise > 0.33 ? Rock.DACITE : Rock.RHYOLITE;',
+                                'final String rock = rockTypeNoise > 0.67 ? "andesite" : rockTypeNoise > 0.33 ? "dacite" : "rhyolite";')
+    variants = variants.replace('TFCBlocks.ROCK_BLOCKS.get(rock).get(blockType).get().defaultBlockState()',
+                                'net.dries007.tfc.LFC.block("rock/" + (raw ? "raw/" : "gravel/") + rock).defaultBlockState()')
     emit('world/volcano/VolcanoVariants', variants)
 
     # Bind the original biome keys to Fabric's dynamic registry. Keep the layer
@@ -105,6 +120,47 @@ def port_regions(upstream, target):
     data = source.parents[3] / 'resources/data/tfc/worldgen/biome'
     if len(names) != len(biomes) or names != {file.stem for file in data.glob('*.json')}:
         raise ValueError('Upstream biome declarations and biome files disagree')
+    surface_cases = []
+    surface_seeds = []
+    for _, path, declaration in biomes:
+        surface = re.search(r'\.surface\((\w+\.\w+)\)', declaration)
+        if surface:
+            surface_cases.append(f'            case "{path}" -> "{surface.group(1)}";')
+            kind = surface.group(1)
+            if kind in ('LowlandsSurfaceBuilder.INSTANCE', 'GrassyDunesSurfaceBuilder.INSTANCE'):
+                surface_seeds.append(f'        result.put("{path}", seed.next());')
+            elif kind.startswith('BadlandsSurfaceBuilder.'):
+                surface_seeds.append(f'        result.put("badlands-first:{path}", seed.next()); result.put("badlands-second:{path}", seed.next());')
+            # Every biome wraps its builder in atoll and tuya builders, each of
+            # which consumes one seed during SurfaceManager construction.
+            surface_seeds.append(f'        result.put("atoll:{path}", seed.next()); seed.next();')
+    emit('world/surface/SurfaceTypes', header + '''package net.dries007.tfc.world.surface;
+
+import net.dries007.tfc.world.biome.BiomeExtension;
+import net.dries007.tfc.world.Seed;
+
+public final class SurfaceTypes
+{
+    public static String of(BiomeExtension biome)
+    {
+        return switch (biome.key().identifier().getPath()) {
+''' + '\n'.join(surface_cases) + '''
+            default -> "NormalSurfaceBuilder.INSTANCE";
+        };
+    }
+
+    public static java.util.Map<String, Long> noiseSeeds(long worldSeed)
+    {
+        final Seed seed = Seed.of(worldSeed);
+        // RegionGenerator, chunk data, biome layer and cave sampler consume
+        // 17, 5, 11 and 1 seeds respectively before SurfaceManager starts.
+        for (int i = 0; i < 34; i++) seed.next();
+        final java.util.Map<String, Long> result = new java.util.HashMap<>();
+''' + '\n'.join(surface_seeds) + '''
+        return java.util.Map.copyOf(result);
+    }
+}
+''')
     # Keep upstream noise and biome builders. Only surface material assignment
     # and the legacy placed-feature cache depend on the old terrain pipeline.
     sampler = read('world/BiomeNoiseSampler')
@@ -129,6 +185,8 @@ def port_regions(upstream, target):
 
 import java.util.ArrayList;
 import java.util.List;
+import net.fabricmc.fabric.api.event.registry.FabricRegistryBuilder;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.dries007.tfc.LFC;
@@ -141,6 +199,23 @@ public final class TFCBiomes
 {
     private static final List<BiomeExtension> ENTRIES = new ArrayList<>();
     public static final List<BiomeExtension> REGISTRY = java.util.Collections.unmodifiableList(ENTRIES);
+    public static final ResourceKey<Registry<BiomeExtension>> KEY = ResourceKey.createRegistryKey(LFC.id("biome_extension"));
+
+    private static final class RegistryHolder
+    {
+        private static final Registry<BiomeExtension> EXTENSIONS = create();
+        private static Registry<BiomeExtension> create()
+        {
+            final Registry<BiomeExtension> registry = FabricRegistryBuilder.create(KEY).buildAndRegister();
+            for (BiomeExtension extension : REGISTRY)
+                Registry.register(registry, extension.key().identifier(), extension);
+            return registry;
+        }
+    }
+
+    /** Register the non-synced extension registry during mod initialization. */
+    public static void bootstrap() { extensions(); }
+    public static Registry<BiomeExtension> extensions() { return RegistryHolder.EXTENSIONS; }
 
 ''' + declarations + '''    private static BiomeExtension register(String name, BiomeBuilder builder)
     {

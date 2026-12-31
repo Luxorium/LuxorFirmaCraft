@@ -9,6 +9,11 @@ package net.dries007.tfc.fabric;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.registry.FlammableBlockRegistry;
 import java.util.IdentityHashMap;
+import java.util.ArrayList;
+import java.util.List;
+import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import java.util.Map;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -26,10 +31,17 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.StandingAndWallBlockItem;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.PressurePlateBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.Rotation;
@@ -40,10 +52,13 @@ import net.minecraft.world.level.block.state.BlockBehaviour.Properties;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.BlockSetType;
+import net.minecraft.world.level.block.state.properties.WoodType;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.PushReaction;
 
 import net.dries007.tfc.common.blocks.wood.BranchDirection;
@@ -56,30 +71,80 @@ final class Wood
 
     static void register(Iterable<String> species)
     {
+        final List<Block> saplings = new ArrayList<>();
         for (String name : species)
         {
             final String suffix = "/" + name;
             for (String kind : new String[]{"wood", "log"})
             {
-                final Block raw = LFC.block("wood/" + kind + suffix, p -> new Log(wood(p)));
-                final Block stripped = LFC.block("wood/stripped_" + kind + suffix, p -> new Log(wood(p)));
+                final Block raw = LFC.block("wood/" + kind + suffix, p -> new Log(logProperties(p, name, kind.equals("log"), 8f)));
+                final Block stripped = LFC.block("wood/stripped_" + kind + suffix, p -> new Log(logProperties(p, name, kind.equals("log"), 7.5f)));
                 STRIPPED.put(raw, stripped);
                 FlammableBlockRegistry.getDefaultInstance().add(raw, 5, 5);
                 FlammableBlockRegistry.getDefaultInstance().add(stripped, 5, 5);
             }
             final Block leaves = LFC.block("wood/leaves" + suffix, p -> new Leaves(p.mapColor(MapColor.PLANT)
                 .strength(0.2f).randomTicks().noOcclusion().sound(BlockSoundSets.GRASS).ignitedByLava()
-                .isSuffocating((s, l, pos) -> false).pushReaction(PushReaction.POPPED)));
+                .isSuffocating((s, l, pos) -> false).pushReaction(PushReaction.POPPED), name));
             FlammableBlockRegistry.getDefaultInstance().add(leaves, 30, 60);
-            LFC.block("wood/sapling" + suffix, p -> new WildPlant(p, name));
-            LFC.block("wood/twig" + suffix, WildPlant.Twig::new);
+            final Block sapling = LFC.block("wood/sapling" + suffix, p -> new Sapling(p, name));
+            saplings.add(sapling);
+            final String pottedName = "wood/potted_sapling" + suffix;
+            LFC.blockOnly(pottedName, ignored -> new net.minecraft.world.level.block.FlowerPotBlock(sapling,
+                Properties.ofFullCopy(net.minecraft.world.level.block.Blocks.POTTED_OAK_SAPLING)
+                    .setId(net.minecraft.resources.ResourceKey.create(Registries.BLOCK, LFC.id(pottedName)))));
+            final Block twig = LFC.block("wood/twig" + suffix, WildPlant.Twig::new);
+            FlammableBlockRegistry.getDefaultInstance().add(sapling, 30, 60);
+            FlammableBlockRegistry.getDefaultInstance().add(twig, 60, 100);
             LFC.item("wood/lumber" + suffix, Item::new);
+            final Block vertical = LFC.blockOnly("wood/vertical_support" + suffix, p -> new WoodSupport(wood(p, name).strength(1).noOcclusion(), false));
+            final Block horizontal = LFC.blockOnly("wood/horizontal_support" + suffix, p -> new WoodSupport(wood(p, name).strength(1).noOcclusion(), true));
+            LFC.item("wood/support" + suffix, p -> new StandingAndWallBlockItem(vertical, horizontal, Direction.DOWN, p));
+            FlammableBlockRegistry.getDefaultInstance().add(vertical, 5, 5);
+            FlammableBlockRegistry.getDefaultInstance().add(horizontal, 5, 5);
+            final Block workbench = LFC.block("wood/workbench" + suffix, p -> new WoodWorkbench(wood(p, name).strength(2.5f)));
+            FlammableBlockRegistry.getDefaultInstance().add(workbench, 5, 5);
             final String planks = "wood/planks" + suffix;
-            final Block base = LFC.block(planks, p -> new Block(wood(p)));
+            final Block base = LFC.block(planks, p -> new Block(wood(p, name).strength(1.5f, 3)));
             FlammableBlockRegistry.getDefaultInstance().add(base, 5, 20);
-            FlammableBlockRegistry.getDefaultInstance().add(LFC.block(planks + "_stairs", p -> new StairBlock(base.defaultBlockState(), wood(p)) {}), 5, 20);
-            FlammableBlockRegistry.getDefaultInstance().add(LFC.block(planks + "_slab", p -> new SlabBlock(wood(p))), 5, 20);
+            FlammableBlockRegistry.getDefaultInstance().add(LFC.block(planks + "_stairs", p -> new StairBlock(base.defaultBlockState(), wood(p, name).strength(1.5f, 3)) {}), 5, 20);
+            FlammableBlockRegistry.getDefaultInstance().add(LFC.block(planks + "_slab", p -> new SlabBlock(wood(p, name).strength(1.5f, 3))), 5, 20);
+            final BlockSetType set = BlockSetType.DEFAULT_WOOD;
+            final WoodType type = new WoodType("tfc:" + name, set);
+            final Block door = LFC.block("wood/door" + suffix, p -> new DoorBlock(set, wood(p, name).strength(3).noOcclusion()) {});
+            final Block trapdoor = LFC.block("wood/trapdoor" + suffix, p -> new TrapDoorBlock(set, wood(p, name).strength(3).noOcclusion()) {});
+            final Block fence = LFC.block("wood/fence" + suffix, p -> new FenceBlock(wood(p, name)));
+            final Block logFence = LFC.block("wood/log_fence" + suffix, p -> new FenceBlock(wood(p, name)));
+            final Block gate = LFC.block("wood/fence_gate" + suffix, p -> new FenceGateBlock(type, wood(p, name)));
+            final Block button = LFC.block("wood/button" + suffix, p -> new ButtonBlock(set, 30, p.noCollision().strength(0.5f).sound(BlockSoundSets.WOOD).ignitedByLava()) {});
+            final Block plate = LFC.block("wood/pressure_plate" + suffix, p -> new PressurePlateBlock(set, wood(p, name).noCollision().strength(0.5f)) {});
+            for (Block block : new Block[]{door, trapdoor, fence, gate, button, plate})
+                FlammableBlockRegistry.getDefaultInstance().add(block, 5, 20);
+            FlammableBlockRegistry.getDefaultInstance().add(logFence, 5, 5);
         }
+        final Block palmMosaic = LFC.block("wood/planks/palm_mosaic", p -> new Block(wood(p).strength(1.5f, 3)));
+        final Block palmMosaicStairs = LFC.block("wood/planks/palm_mosaic_stairs", p -> new StairBlock(palmMosaic.defaultBlockState(), wood(p).strength(1.5f, 3)) {});
+        final Block palmMosaicSlab = LFC.block("wood/planks/palm_mosaic_slab", p -> new SlabBlock(wood(p).strength(1.5f, 3)));
+        for (Block block : new Block[]{palmMosaic, palmMosaicStairs, palmMosaicSlab}) FlammableBlockRegistry.getDefaultInstance().add(block, 5, 20);
+        WoodBookshelf.register(species);
+        WoodLectern.register(species);
+        WoodCrate.register(species);
+        WoodSluice.register(species);
+        WoodShelf.register(species);
+        WoodToolRack.register(species);
+        WoodChest.register(species);
+        WoodSigns.register(species);
+        WoodVehicles.register(species);
+        Barrel.register(species);
+        Loom.register(species);
+        Sewing.register(species);
+        Scribing.register(species);
+        Mechanical.register(species);
+        MechanicalMotor.register();
+        PowerLoom.register();
+        TripHammer.register();
+        Sapling.type = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, LFC.id("sapling"),
+            FabricBlockEntityTypeBuilder.create(Sapling.Data::new, saplings.toArray(Block[]::new)).build());
         WoodSawing.register();
         PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, entity) -> {
             final var axe = player.getMainHandItem();
@@ -92,7 +157,37 @@ final class Wood
 
     private static Properties wood(Properties p)
     {
-        return p.mapColor(MapColor.WOOD).strength(2, 3).sound(BlockSoundSets.WOOD).ignitedByLava();
+        return p.mapColor(MapColor.WOOD).instrument(net.minecraft.world.level.block.state.properties.NoteBlockInstrument.BASS).strength(2, 3).sound(BlockSoundSets.WOOD).ignitedByLava();
+    }
+    static Properties wood(Properties p,String name) {return wood(p).mapColor(color(name));}
+    private static Properties logProperties(Properties p,String name,boolean log,float strength) {
+        Properties result=wood(p,name).strength(strength).requiresCorrectToolForDrops();
+        if(log)result.mapColor(state->state.getValue(RotatedPillarBlock.AXIS)==Direction.Axis.Y?color(name):bark(name));
+        return result;
+    }
+    static MapColor color(String name) {
+        return switch(name) {
+            case "acacia" -> MapColor.TERRACOTTA_ORANGE; case "ash" -> MapColor.TERRACOTTA_PINK;
+            case "aspen" -> MapColor.TERRACOTTA_GREEN; case "birch" -> MapColor.COLOR_BROWN;
+            case "blackwood" -> MapColor.COLOR_BLACK; case "chestnut" -> MapColor.TERRACOTTA_RED;
+            case "douglas_fir" -> MapColor.TERRACOTTA_YELLOW; case "hickory" -> MapColor.TERRACOTTA_BROWN;
+            case "kapok" -> MapColor.COLOR_PURPLE; case "mangrove","rosewood" -> MapColor.COLOR_RED;
+            case "maple","palm" -> MapColor.COLOR_ORANGE; case "pine" -> MapColor.TERRACOTTA_GRAY;
+            case "sequoia" -> MapColor.TERRACOTTA_RED; case "spruce" -> MapColor.TERRACOTTA_PINK;
+            case "sycamore" -> MapColor.COLOR_YELLOW; case "white_cedar" -> MapColor.TERRACOTTA_WHITE;
+            case "willow" -> MapColor.COLOR_GREEN; default -> MapColor.WOOD;
+        };
+    }
+    static MapColor bark(String name) {
+        return switch(name) {
+            case "acacia","rosewood" -> MapColor.TERRACOTTA_LIGHT_GRAY; case "ash" -> MapColor.TERRACOTTA_ORANGE;
+            case "aspen","birch" -> MapColor.TERRACOTTA_WHITE; case "blackwood","kapok","mangrove","palm","oak","willow" -> MapColor.COLOR_BROWN;
+            case "chestnut" -> MapColor.COLOR_LIGHT_GREEN; case "douglas_fir" -> MapColor.TERRACOTTA_BROWN;
+            case "hickory","pine" -> MapColor.COLOR_GRAY; case "maple" -> MapColor.TERRACOTTA_GRAY;
+            case "sequoia" -> MapColor.TERRACOTTA_RED; case "spruce" -> MapColor.TERRACOTTA_BLACK;
+            case "sycamore" -> MapColor.TERRACOTTA_LIGHT_GREEN; case "white_cedar" -> MapColor.TERRACOTTA_LIGHT_GRAY;
+            default -> MapColor.COLOR_BROWN;
+        };
     }
 
     static final class Log extends RotatedPillarBlock
@@ -137,35 +232,55 @@ final class Wood
         }
     }
 
-    private static final class Leaves extends Block
+    static boolean isLeaves(BlockState state) { return state.getBlock() instanceof Leaves; }
+
+    private static final class Leaves extends Block implements WoodWater
     {
         private static final IntegerProperty DISTANCE = IntegerProperty.create("distance", 1, 10);
         private static final BooleanProperty PERSISTENT = BlockStateProperties.PERSISTENT;
+        private final String species;
 
-        Leaves(Properties p)
+        Leaves(Properties p, String species)
         {
             super(p);
-            registerDefaultState(defaultBlockState().setValue(DISTANCE, 10).setValue(PERSISTENT, false));
+            this.species = species;
+            registerDefaultState(defaultBlockState().setValue(DISTANCE, 1).setValue(PERSISTENT, false).setValue(WoodWater.FLUID, WoodWater.Content.EMPTY));
         }
 
         @Override
         protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder)
         {
-            builder.add(DISTANCE, PERSISTENT);
+            builder.add(DISTANCE, PERSISTENT, WoodWater.FLUID);
         }
 
         @Override
         public BlockState getStateForPlacement(BlockPlaceContext context)
         {
-            return defaultBlockState().setValue(PERSISTENT, true);
+            return defaultBlockState().setValue(PERSISTENT, context.getPlayer() != null)
+                .setValue(WoodWater.FLUID, WoodWater.of(context.getLevel().getFluidState(context.getClickedPos())));
         }
 
         @Override
         protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
             Direction direction, BlockPos neighborPos, BlockState neighbor, RandomSource random)
         {
-            ticks.scheduleTick(pos, this, 1);
+            final FluidState fluid = WoodWater.fluid(state);
+            if (!fluid.isEmpty()) ticks.scheduleTick(pos, fluid.getType(), fluid.getType().getTickDelay(level));
+            final int distance = (neighbor.is(net.minecraft.tags.BlockTags.LOGS) ? 0 : neighbor.is(this) ? neighbor.getValue(DISTANCE) : 9) + 1;
+            if (distance != 1 || state.getValue(DISTANCE) != distance) ticks.scheduleTick(pos, this, 1);
             return state;
+        }
+
+        @Override
+        protected FluidState getFluidState(BlockState state)
+        {
+            return WoodWater.fluid(state);
+        }
+
+        @Override
+        protected net.minecraft.world.phys.shapes.VoxelShape getCollisionShape(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos, net.minecraft.world.phys.shapes.CollisionContext context)
+        {
+            return net.minecraft.world.phys.shapes.Shapes.empty();
         }
 
         @Override
@@ -175,10 +290,18 @@ final class Wood
             for (Direction direction : Direction.values())
             {
                 final BlockState other = level.getBlockState(pos.relative(direction));
-                if (other.hasProperty(BRANCH)) { distance = 1; break; }
-                if (other.hasProperty(DISTANCE)) distance = Math.min(distance, other.getValue(DISTANCE) + 1);
+                if (other.is(net.minecraft.tags.BlockTags.LOGS)) { distance = 1; break; }
+                if (other.is(this)) distance = Math.min(distance, other.getValue(DISTANCE) + 1);
             }
-            if (state.getValue(DISTANCE) != distance)
+            if (distance == 10 && !state.getValue(PERSISTENT))
+            {
+                decay(state, level, pos, random);
+            }
+            else if (distance == 10)
+            {
+                level.setBlock(pos, state.setValue(DISTANCE, 9), UPDATE_ALL);
+            }
+            else if (state.getValue(DISTANCE) != distance)
                 level.setBlock(pos, state.setValue(DISTANCE, distance), UPDATE_ALL);
         }
 
@@ -186,7 +309,45 @@ final class Wood
         protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
         {
             if (!state.getValue(PERSISTENT) && state.getValue(DISTANCE) == 10)
-                level.destroyBlock(pos, true);
+                decay(state, level, pos, random);
+            else if (random.nextFloat() < 0.0005f && !state.getValue(PERSISTENT))
+            {
+                final java.time.Month month = PlantRegrowth.month(level, pos);
+                if (month == java.time.Month.SEPTEMBER || month == java.time.Month.OCTOBER || month == java.time.Month.NOVEMBER)
+                    fallen(level, pos, random, true);
+            }
+        }
+
+        @Override public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random)
+        { ParticlesClient.animateLeaves(state, level, pos, random, state.getValue(PERSISTENT)); }
+
+        @Override protected void entityInside(BlockState state, Level level, BlockPos pos, net.minecraft.world.entity.Entity entity,
+            net.minecraft.world.entity.InsideBlockEffectApplier effects, boolean inside)
+        { MovementSlow.insideLeaves(level, entity); }
+
+        private void decay(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
+        {
+            level.setBlock(pos, state.getFluidState().createLegacyBlock(), UPDATE_ALL);
+            if (random.nextFloat() < 0.01f) fallen(level, pos, random, false);
+            Particles.leaves(level, pos, random);
+        }
+
+        private void fallen(ServerLevel level, BlockPos pos, RandomSource random, boolean onlyAir)
+        {
+            final BlockState twig = LFC.block("wood/twig/" + species).defaultBlockState();
+            final BlockState leaf = LFC.block("wood/fallen_leaves/" + species).defaultBlockState();
+            final BlockPos.MutableBlockPos cursor = pos.mutable();
+            BlockState current = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+            for (int i = 0; i < 15 && (current.is(net.minecraft.tags.BlockTags.LEAVES) || current.canBeReplaced()); i++)
+            {
+                cursor.move(0, -1, 0);
+                current = level.getBlockState(cursor);
+            }
+            cursor.move(0, 1, 0);
+            current = level.getBlockState(cursor);
+            if (!current.canBeReplaced()) return;
+            final BlockState placed = random.nextFloat() < 0.5f ? leaf : twig;
+            if (placed.canSurvive(level, cursor) && (!onlyAir || current.isAir())) level.setBlockAndUpdate(cursor, placed);
         }
     }
 }

@@ -56,7 +56,14 @@ enum Stone
 
     static void register()
     {
+        ChiselMode.bootstrap();
+        OreChisel.register();
+        StoneChiseledTrigger.register();
+        StoneGenericTrigger.register();
+        StoneFalling.register();
         StoneSlide.registerSounds();
+        StoneRecipe.register();
+        StonePhysics.register();
         for (Stone stone : values())
         {
             stone.registerBlocks();
@@ -94,6 +101,7 @@ enum Stone
         final Block raw = LFC.block("rock/raw/" + id, p -> new StoneRaw(solid(p, 6.5f)));
         LFC.block("rock/hardened/" + id, p -> new RotatedPillarBlock(solid(p, 8)));
         LFC.block("rock/spike/" + id, p -> new StoneSpike(solid(p, 4)));
+        LFC.blockOnly("rock/rope_anchor/" + id, p -> new StoneRopeAnchor(solid(p, 4), id));
         LFC.block("rock/aqueduct/" + id, p -> new StoneAqueduct(solid(p, 6.5f)));
         LFC.block("rock/chiseled/" + id, p -> new Block(solid(p, 8)));
         LFC.block("rock/gravel/" + id, p -> new StoneSlide(p.mapColor(color).sound(BlockSoundSets.GRAVEL).instrument(NoteBlockInstrument.SNARE).strength(2 + modifier)));
@@ -103,7 +111,7 @@ enum Stone
         LFC.block("rock/button/" + id, p -> new ButtonBlock(BlockSetType.STONE, 20, stone(p).noCollision().strength(0.5f)) {});
         if (modifier >= 0) // Intrusive and extrusive igneous rocks
         {
-            LFC.block("rock/magma/" + id, p -> new MagmaBlock(p.mapColor(MapColor.NETHER).requiresCorrectToolForDrops().lightLevel(s -> 6).randomTicks().strength(0.5f)));
+            LFC.block("rock/magma/" + id, p -> new Hydrothermal.Magma(p.mapColor(MapColor.NETHER).requiresCorrectToolForDrops().lightLevel(s -> 6).randomTicks().strength(0.5f)));
         }
 
         trim("raw", raw);

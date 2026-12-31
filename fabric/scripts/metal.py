@@ -33,6 +33,7 @@ def generate(output):
     alloys = []
     for path in sorted((RECIPES / 'alloy').glob('*.json')):
         data = read(path)
+        write(output / 'data' / path.relative_to(DATA), data)
         ingredients = {entry['fluid'].removeprefix('tfc:metal/'): {'min': entry['min'], 'max': entry['max']}
                        for entry in data['contents']}
         assert ingredients.keys() <= heat.keys() and data['result'] == 'tfc:metal/' + path.stem and path.stem in heat

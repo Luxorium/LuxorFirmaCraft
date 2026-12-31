@@ -14,6 +14,8 @@ import java.util.Map;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.util.RandomSource;
+import net.minecraft.resources.Identifier;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -33,20 +35,30 @@ final class GeologyLayers
         for (int i = 0; i < OFFSETS.length; i++) OFFSETS[i] = random.nextInt(100_000);
     }
 
-    record Rock(String id, BlockState raw, BlockState hardened, BlockState gravel, BlockState loose, BlockState mossy, boolean karst)
+    record Rock(String id, BlockState raw, BlockState hardened, BlockState gravel, BlockState loose, BlockState mossy,
+                BlockState cobble, BlockState sand, BlockState sandstone, boolean karst, boolean mafic)
     {
         Rock(String name)
         {
-            this(name, LFC.block("rock/raw/" + name).defaultBlockState(), LFC.block("rock/hardened/" + name).defaultBlockState(),
-                LFC.block("rock/gravel/" + name).defaultBlockState(), LFC.block("rock/loose/" + name).defaultBlockState(), LFC.block("rock/mossy_loose/" + name).defaultBlockState(),
-                Geology.template("rock_settings/" + name).get("karst").getAsBoolean());
+            this(name, Geology.template("rock_settings/" + name));
+        }
+
+        private Rock(String name, JsonObject spec)
+        {
+            this(name, state(Identifier.parse(spec.get("raw").getAsString())), state(Identifier.parse(spec.get("hardened").getAsString())),
+                state(Identifier.parse(spec.get("gravel").getAsString())), state(Identifier.parse(spec.get("loose").getAsString())),
+                state(Identifier.parse(spec.get("mossy_loose").getAsString())), state(Identifier.parse(spec.get("cobble").getAsString())),
+                state(Identifier.parse(spec.get("sand").getAsString())),
+                state(Identifier.parse(spec.get("sandstone").getAsString())), spec.has("karst") && spec.get("karst").getAsBoolean(),
+                spec.has("mafic") && spec.get("mafic").getAsBoolean());
         }
     }
 
     private record Layer(Rock rock, List<Layer> next) {}
 
-    private final Rock tuff;
     private final Map<Block, Rock> rocks = new IdentityHashMap<>();
+    private final Map<Block, Rock> hostRocks = new IdentityHashMap<>();
+    private final Map<Block, BlockState> hardened = new IdentityHashMap<>();
     private final List<List<Layer>> groups;
     private final ThreadLocal<Sampler> samplers = ThreadLocal.withInitial(Sampler::new);
 
@@ -56,14 +68,12 @@ final class GeologyLayers
         final Map<String, Rock> byName = new HashMap<>();
         for (String name : settings.getAsJsonObject("rocks").keySet())
         {
-            final Rock rock = new Rock(name);
+            final JsonObject spec = Geology.template("rock_settings/" + name);
+            final Rock rock = new Rock(name, spec);
             byName.put(name, rock);
-            rocks.put(rock.raw.getBlock(), rock);
-            rocks.put(rock.hardened.getBlock(), rock);
-            rocks.put(rock.gravel.getBlock(), rock);
+            index(rock, spec.has("spike") ? optionalState(Identifier.parse(spec.get("spike").getAsString())) : null);
         }
 
-        tuff = byName.get("tuff");
         final Map<String, List<Layer>> layers = new HashMap<>();
         final List<Layer> bottom = new ArrayList<>();
         layers.put("bottom", bottom);
@@ -92,6 +102,60 @@ final class GeologyLayers
         groups = List.of(layers.get("ocean_floor"), layers.get("volcanic"), layers.get("land"), layers.get("uplift"));
     }
 
+    GeologyLayers(GeologySettings.Layers data)
+    {
+        final Map<String, Rock> byName = new HashMap<>();
+        data.rocks().forEach((name, holder) -> {
+            final GeologySettings.Rock spec = holder.value();
+            final Rock rock = new Rock(name, state(spec.raw()), state(spec.hardened()), state(spec.gravel()),
+                spec.loose().map(GeologyLayers::optionalState).orElse(null),
+                spec.mossyLoose().map(GeologyLayers::optionalState).orElse(null),
+                state(spec.cobble()), state(spec.sand()), state(spec.sandstone()), spec.karst().orElse(false), spec.mafic().orElse(false));
+            byName.put(name, rock);
+            index(rock, spec.spike().map(GeologyLayers::optionalState).orElse(null));
+        });
+        final Map<String, List<Layer>> baked = new HashMap<>();
+        final List<Layer> bottom = new ArrayList<>();
+        baked.put("bottom", bottom);
+        for (String id : data.bottom()) bottom.add(new Layer(byName.get(id), bottom));
+        for (GeologySettings.Layer layer : data.layers())
+        {
+            final List<Layer> choices = new ArrayList<>();
+            layer.layers().forEach((rock, next) -> choices.add(new Layer(byName.get(rock), baked.get(next))));
+            baked.put(layer.id(), choices);
+        }
+        groups = List.of(group(baked, data.oceanFloor()), group(baked, data.volcanic()),
+            group(baked, data.land()), group(baked, data.uplift()));
+    }
+
+    private static List<Layer> group(Map<String, List<Layer>> layers, List<String> ids)
+    {
+        final List<Layer> result = new ArrayList<>();
+        for (String id : ids) result.addAll(layers.get(id));
+        return result;
+    }
+
+    private void index(Rock rock, BlockState spike)
+    {
+        for (BlockState state : new BlockState[] {rock.raw(), rock.hardened(), rock.gravel()})
+            hostRocks.put(state.getBlock(), rock);
+        for (BlockState state : new BlockState[] {rock.raw(), rock.hardened(), rock.gravel(), rock.cobble(),
+            rock.sand(), rock.sandstone(), rock.loose(), rock.mossy(), spike})
+            if (state != null) rocks.put(state.getBlock(), rock);
+        hardened.put(rock.raw().getBlock(), rock.hardened());
+    }
+
+    private static BlockState state(Identifier id)
+    {
+        return BuiltInRegistries.BLOCK.getOptional(id)
+            .orElseThrow(() -> new IllegalArgumentException("Unknown rock block: " + id)).defaultBlockState();
+    }
+
+    private static BlockState optionalState(Identifier id)
+    {
+        return BuiltInRegistries.BLOCK.getOptional(id).map(Block::defaultBlockState).orElse(null);
+    }
+
     boolean isKarst(int point)
     {
         return samplers.get().sample(groups, point, 0).karst();
@@ -101,6 +165,9 @@ final class GeologyLayers
     {
         return rocks.get(block);
     }
+
+    Rock hostRock(Block block) { return hostRocks.get(block); }
+    BlockState hardened(Block block) { return hardened.get(block); }
 
     // A region point and depth always yield the same sample. Reuse across columns
     // without sharing mutable Xoroshiro state between world generation workers.
@@ -130,16 +197,13 @@ final class GeologyLayers
     }
 
     // The caller consumes a column before the next sample on this worker.
-    Rock[] column(GeologyRegion region, int x, int z, int top, int minY)
+    Rock[] column(GeologyRegion region, int x, int z, int top, int minY, int maxY)
     {
         final Sampler sampler = samplers.get();
-        if (sampler.column.length < top - minY + 1) sampler.column = new Rock[top - minY + 1];
+        if (sampler.column.length < maxY - minY + 1) sampler.column = new Rock[maxY - minY + 1];
         final Area cells = region.rocks.get();
-        final int regionRock = cells.get(x, z);
-        final int tuffDepth = (regionRock & ChooseRocks.TYPE_MASK) == ChooseRocks.VOLCANIC
-            ? Math.clamp(Math.round(((float) region.tuff.noise(x, z) - 0.1f) * 60), 0, 20) : 0;
         float layerTop = top > 125 ? 125 + 0.3f * (top - 125) : top;
-        int y = top;
+        int y = maxY;
         for (int depth = 0; y >= minY; depth++)
         {
             final int offset = (depth & 7) * 2;
@@ -157,7 +221,7 @@ final class GeologyLayers
                     rock = sampler.sample(groups, seed, depth);
                     lastSeed = seed;
                 }
-                sampler.column[y - minY] = top - y < tuffDepth ? tuff : rock;
+                sampler.column[y - minY] = rock;
             }
             layerTop = bottom;
         }
@@ -172,7 +236,7 @@ final class GeologyLayers
             for (int z = startZ; z < startZ + 16; z++)
             {
                 final int top = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
-                if (top >= chunk.getMinY()) result[(x & 15) * 16 + (z & 15)] = column(region, x, z, top, top)[0];
+                if (top >= chunk.getMinY()) result[(x & 15) * 16 + (z & 15)] = column(region, x, z, 0, 0, 0)[0];
             }
         }
         return result;

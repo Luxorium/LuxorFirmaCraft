@@ -13,6 +13,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
+import net.minecraft.util.LinearCongruentialGenerator;
+import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
+import net.minecraft.tags.TagKey;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
@@ -30,30 +34,8 @@ final class MetalBlocks
 
     static void register(String metal, boolean weathering)
     {
-        final MapColor color = switch (metal)
-        {
-            case "bismuth" -> MapColor.TERRACOTTA_GREEN;
-            case "bismuth_bronze" -> MapColor.TERRACOTTA_BLUE;
-            case "black_bronze" -> MapColor.TERRACOTTA_PINK;
-            case "bronze" -> MapColor.TERRACOTTA_ORANGE;
-            case "brass", "gold" -> MapColor.GOLD;
-            case "copper" -> MapColor.COLOR_ORANGE;
-            case "nickel" -> MapColor.STONE;
-            case "rose_gold" -> MapColor.COLOR_PINK;
-            case "wrought_iron" -> MapColor.METAL;
-            case "cast_iron" -> MapColor.COLOR_BROWN;
-            case "black_steel" -> MapColor.COLOR_BLACK;
-            case "blue_steel" -> MapColor.COLOR_BLUE;
-            case "red_steel" -> MapColor.COLOR_RED;
-            default -> MapColor.COLOR_LIGHT_GRAY;
-        };
-        final float resistance = switch (metal)
-        {
-            case "bronze", "brass" -> 0.7f;
-            case "silver", "sterling_silver" -> 0.95f;
-            case "steel" -> 0.9f;
-            default -> 0f;
-        };
+        final MapColor color = color(metal);
+        final float resistance = resistance(metal);
         Block[] previous = null;
         for (int i = 0; i < (weathering ? STAGES.length : 1); i++)
         {
@@ -88,12 +70,49 @@ final class MetalBlocks
                 final Block[] current = {base, slab, stairs};
                 for (int j = 0; j < current.length; j++)
                 {
-                    AGES.put(current[j], i);
-                    if (previous != null) OxidizableBlocksRegistry.registerNextStage(previous[j], current[j]);
+                    track(current[j], i, previous == null ? null : previous[j]);
                 }
                 previous = current;
             }
         }
+    }
+
+    static MapColor color(String metal)
+    {
+        return switch (metal)
+        {
+            case "bismuth" -> MapColor.TERRACOTTA_GREEN;
+            case "bismuth_bronze" -> MapColor.TERRACOTTA_BLUE;
+            case "black_bronze" -> MapColor.TERRACOTTA_PINK;
+            case "bronze" -> MapColor.TERRACOTTA_ORANGE;
+            case "brass", "gold" -> MapColor.GOLD;
+            case "copper" -> MapColor.COLOR_ORANGE;
+            case "nickel" -> MapColor.STONE;
+            case "rose_gold" -> MapColor.COLOR_PINK;
+            case "wrought_iron" -> MapColor.METAL;
+            case "cast_iron" -> MapColor.COLOR_BROWN;
+            case "black_steel" -> MapColor.COLOR_BLACK;
+            case "blue_steel" -> MapColor.COLOR_BLUE;
+            case "red_steel" -> MapColor.COLOR_RED;
+            default -> MapColor.COLOR_LIGHT_GRAY;
+        };
+    }
+
+    static float resistance(String metal)
+    {
+        return switch (metal)
+        {
+            case "bronze", "brass" -> 0.7f;
+            case "silver", "sterling_silver" -> 0.95f;
+            case "steel" -> 0.9f;
+            default -> 0f;
+        };
+    }
+
+    static void track(Block block, int age, Block previous)
+    {
+        AGES.put(block, age);
+        if (previous != null) OxidizableBlocksRegistry.registerNextStage(previous, block);
     }
 
     private static Properties properties(Properties p, MapColor color, boolean ages)
@@ -103,7 +122,7 @@ final class MetalBlocks
             .strength(5, 6).sound(BlockSoundSets.METAL);
     }
 
-    private static void weather(BlockState state, ServerLevel level, BlockPos pos, RandomSource random, float resistance)
+    static void weather(BlockState state, ServerLevel level, BlockPos pos, RandomSource random, float resistance)
     {
         final int age = AGES.getOrDefault(state.getBlock(), 3);
         if (age == 3 || random.nextFloat() < 0.95f || random.nextFloat() > 1 - resistance) return;
@@ -146,11 +165,24 @@ final class MetalBlocks
         }
         if (!exposed) return drip * neighbor;
 
-        // Use the biome and calendar until the full TFC climate and wind fields are available.
-        final var biome = level.getBiome(pos).value();
-        final float temperature = 20 * biome.getBaseTemperature() + CalendarSystem.now(level).monthlyTemperature(pos.getZ());
-        final float climate = biome.hasPrecipitation() ? Math.min(1, Math.abs(temperature) / 40) : 0;
-        final float weather = level.isRainingAt(pos) ? level.getRainLevel(1) : 0;
+        final float temperature = Math.clamp(SurvivalClimate.temperature(level, pos), -40f, 40f);
+        final float rainfall = Math.clamp(Geology.climateAt(level, pos.getX(), pos.getZ()).rainfall(), 0f, 500f) / 500f;
+        final float climate = Math.abs(temperature) / 40f * rainfall;
+        final float weather = (level.isRainingAt(pos) ? 1f : 0.5f) * windSpeed(level, pos);
         return neighbor * Math.max(drip, (climate + 0.2f) * 0.6f + (weather + 0.2f) * 0.4f);
+    }
+
+    private static float windSpeed(ServerLevel level, BlockPos pos)
+    {
+        final int y = pos.getY();
+        if (y < 57) return 0f;
+        final long climateSeed = LinearCongruentialGenerator.next(level.getSeed(), 719283741234L);
+        final RandomSource random = new XoroshiroRandomSource(
+            LinearCongruentialGenerator.next(CalendarSystem.now(level).totalDays(), climateSeed), 129341623413L);
+        float intensity = ((float) random.nextGaussian() * 0.3f + 0.45f) * (level.isRainingAt(pos) ? 0.35f : 0.25f);
+        if (intensity > 0.23f) intensity = random.nextFloat() * 0.75f + 0.25f;
+        intensity = Math.clamp(intensity + Math.clamp((y - 63f) / 128f, 0f, 1f) * 0.25f, 0f, 1f);
+        final var predictable = TagKey.create(Registries.BIOME, LFC.id("has_predictable_winds"));
+        return level.getBiome(pos).is(predictable) ? Math.max(intensity, 0.08f) : intensity;
     }
 }

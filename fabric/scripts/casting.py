@@ -14,6 +14,9 @@ def generate(output):
     bells = set()
     for path in sorted((SRC / 'generated/resources/data/tfc/recipe/casting').glob('*.json')):
         raw = json.loads(path.read_text(encoding='utf-8'))
+        live = output / 'data/tfc/recipe/casting' / path.name
+        live.parent.mkdir(parents=True, exist_ok=True)
+        live.write_text(json.dumps(raw, indent=2) + '\n', encoding='utf-8')
         mold = raw['mold']['item']
         fluid = raw['fluid']['fluid']
         result = raw['result']['id']

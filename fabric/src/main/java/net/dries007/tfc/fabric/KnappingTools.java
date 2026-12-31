@@ -93,7 +93,7 @@ public final class KnappingTools
         }
     }
 
-    static final class Javelin extends TridentItem
+    static final class Javelin extends Item
     {
         private final float damage;
 
@@ -102,6 +102,30 @@ public final class KnappingTools
             super(properties.component(DataComponents.LORE, new ItemLore(List.of(
                 Component.translatable("tfc.tooltip.javelin.thrown_damage", String.format(Locale.ROOT, "%.0f", damage)).withStyle(ChatFormatting.DARK_GREEN)))));
             this.damage = damage;
+        }
+        @Override public net.minecraft.world.item.ItemUseAnimation getUseAnimation(ItemStack stack) { return net.minecraft.world.item.ItemUseAnimation.SPEAR; }
+        @Override public int getUseDuration(ItemStack stack, LivingEntity entity) { return 72000; }
+        @Override public net.minecraft.world.InteractionResult use(Level level, net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand)
+        {
+            if (player.getItemInHand(hand).nextDamageWillBreak()) return net.minecraft.world.InteractionResult.FAIL;
+            player.startUsingItem(hand); return net.minecraft.world.InteractionResult.CONSUME;
+        }
+        @Override public boolean releaseUsing(ItemStack stack, Level level, LivingEntity entity, int remaining)
+        {
+            if (!(entity instanceof net.minecraft.world.entity.player.Player player) || getUseDuration(stack,entity)-remaining<10) return false;
+            if (level instanceof net.minecraft.server.level.ServerLevel server)
+            {
+                stack.hurtAndBreak(1,player,player.getUsedItemHand());
+                if (stack.isEmpty()) return false;
+                ThrownJavelin projectile=new ThrownJavelin(server,player,stack);
+                projectile.shootFromRotation(player,player.getXRot(),player.getYRot(),0f,2.5f,1f);
+                if (player.getAbilities().instabuild) projectile.pickup=net.minecraft.world.entity.projectile.arrow.AbstractArrow.Pickup.CREATIVE_ONLY;
+                server.addFreshEntity(projectile);
+                server.playSound(null,projectile,TFCSounds.JAVELIN_THROWN.get(),net.minecraft.sounds.SoundSource.PLAYERS,1f,1f);
+                if (!player.getAbilities().instabuild) player.getInventory().removeItem(stack);
+                player.awardStat(net.minecraft.stats.Stats.ITEM_USED.get(this));
+            }
+            return true;
         }
     }
 }

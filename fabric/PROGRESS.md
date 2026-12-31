@@ -1,6 +1,6 @@
-# LuxorFirmaCraft · 20.9% checklist coverage
+# LuxorFirmaCraft · 33.5% checklist coverage
 
-Alpha 6 review · **51 implemented** · **156 partial** · **410 open**
+Alpha 7 review · **207 implemented** · **0 partial** · **410 open**
 
 [All 617 tasks](checklist.csv) · [Change history](milestones.csv) · [Source audit](port-plan.csv)
 
@@ -8,7 +8,7 @@ Each finding earns one point for an implemented change, half for a working subse
 
 ## Road to 1.0.0
 
-- **Alpha 7** · 0/156 · finish every partial item from Alpha 6.
+- **Alpha 7** · 156/156 · finish every partial item from Alpha 6.
 - **Alpha 8** · 0/410 · implement the remaining Alpha 6 findings.
 - **Beta** · Compare worlds at identical seeds, coordinates and settings. Play through progression. Check save and reload, dedicated servers, multiplayer, performance and Vulkan compatibility.
 - **Release candidate** · Verify the exact proposed build, fix blockers and repeat the affected checks.
@@ -18,21 +18,22 @@ Each finding earns one point for an implemented change, half for a working subse
 
 | Area | Implemented | Partial | Open | Coverage |
 |---|---:|---:|---:|---:|
-| Bootstrap & registries | 4 | 20 | 28 | 26.9% |
-| Mixins & access | 5 | 3 | 73 | 8.0% |
-| Survival & time | 2 | 9 | 56 | 9.7% |
-| World generation | 5 | 25 | 13 | 40.7% |
-| Client & guide | 2 | 13 | 52 | 12.7% |
-| Recipes & data | 18 | 22 | 43 | 34.9% |
-| Blocks & crops | 1 | 23 | 26 | 25.0% |
-| Entities & tools | 2 | 7 | 45 | 10.2% |
-| Devices & metals | 6 | 19 | 54 | 19.6% |
-| Networking & integrations | 6 | 15 | 20 | 32.9% |
+| Bootstrap & registries | 24 | 0 | 28 | 46.2% |
+| Mixins & access | 8 | 0 | 73 | 9.9% |
+| Survival & time | 11 | 0 | 56 | 16.4% |
+| World generation | 30 | 0 | 13 | 69.8% |
+| Client & guide | 15 | 0 | 52 | 22.4% |
+| Recipes & data | 40 | 0 | 43 | 48.2% |
+| Blocks & crops | 24 | 0 | 26 | 48.0% |
+| Entities & tools | 9 | 0 | 45 | 16.7% |
+| Devices & metals | 25 | 0 | 54 | 31.6% |
+| Networking & integrations | 21 | 0 | 20 | 51.2% |
 
 ## Release history
 
 | Tag | Implemented | Partial | Open | Coverage |
 |---|---:|---:|---:|---:|
+| [v0.1.0-alpha.7](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7) | 207 | 0 | 410 | 33.5% |
 | [v0.1.0-alpha.6](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.6) | 51 | 156 | 410 | 20.9% |
 | [v0.1.0-alpha.5.1](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.5.1) | 51 | 155 | 411 | 20.8% |
 | [v0.1.0-alpha.5](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.5) | 51 | 155 | 411 | 20.8% |

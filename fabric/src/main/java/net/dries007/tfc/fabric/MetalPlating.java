@@ -45,13 +45,7 @@ record MetalPlating(ShapedRecipe recipe) implements CraftingRecipe
             final ItemStack ingredient = input.getItem(slot);
             if (ingredient.is(HAMMER))
             {
-                final ItemStack hammer = ingredient.copyWithCount(1);
-                if (hammer.isDamageableItem())
-                {
-                    if (hammer.nextDamageWillBreak()) return remainders;
-                    hammer.setDamageValue(hammer.getDamageValue() + 1);
-                }
-                remainders.set(slot, hammer);
+                remainders.set(slot, ForgingBonus.damageCraftingRemainder(ingredient));
                 break;
             }
         }

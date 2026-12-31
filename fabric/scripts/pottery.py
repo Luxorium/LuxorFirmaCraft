@@ -23,7 +23,22 @@ def generate(output):
     output = Path(output)
     assets = output / 'assets/tfc'
     data = output / 'data/tfc'
+    sounds = assets / 'sounds.json'
+    events = read(sounds) if sounds.exists() else {}
+    events['item.firestarter.use'] = read(ASSETS / 'sounds.json')['item.firestarter.use']
+    write(sounds, events)
+    for source in (ASSETS / 'sounds/item/firestarter').glob('*.ogg'):
+        target = assets / 'sounds/item/firestarter' / source.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+    write(assets / 'items/placed_item.json', {'model': {'type': 'minecraft:model', 'model': 'minecraft:item/paper'}})
+    write(assets / 'items/pit_kiln.json', {'model': {'type': 'minecraft:model', 'model': 'minecraft:item/paper'}})
+    gui = assets / 'textures/gui/large_vessel.png'
+    gui.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ASSETS / 'textures/gui/large_vessel.png', gui)
+    shutil.copyfile(ASSETS / 'textures/gui/device_image_tooltip.png', assets / 'textures/gui/device_image_tooltip.png')
     write(data / 'tags/item/pit_kiln_logs.json', read(DATA / 'tags/item/pit_kiln_logs.json'))
+    write(data / 'tags/item/quern_handstones.json', read(DATA / 'tags/item/quern_handstones.json'))
 
     def copy(path):
         out = assets / path
@@ -63,10 +78,8 @@ def generate(output):
     write(assets / 'models/block/quern_handstone.json', {'textures': stone['textures'], 'elements': stone['elements']})
     for texture in set(stone['textures'].values()):
         copy('textures/' + texture[4:] + '.png')
-    write(assets / 'blockstates/quern.json', {'multipart': [
-        {'apply': {'model': 'tfc:block/quern'}},
-        {'when': {'has_handstone': 'true'}, 'apply': {'model': 'tfc:block/quern_handstone'}}
-    ]})
+    # The handstone is drawn by the block entity renderer so it can rotate.
+    write(assets / 'blockstates/quern.json', {'variants': {'': {'model': 'tfc:block/quern'}}})
 
     states = read(ASSETS / 'blockstates/pit_kiln.json')
     for stage in range(17):
@@ -137,6 +150,18 @@ def generate(output):
         source, condition = recipe['ingredient']['children']
         assert condition['type'] == 'tfc:not_rotten'
         grinding[source['item']] = recipe['result']['stack']
+
+    # Preserve upstream ingredient and output forms for datapack overrides.
+    for path in sorted((DATA / 'recipe/quern').rglob('*.json')):
+        write(data / path.relative_to(DATA), read(path))
+
+    items.update(('canola_paste', 'olive_paste'))
+    # Some source entries do not yet have Fabric items; optional entries retain
+    # the tag's available members without breaking a datapack reload.
+    flux = read(DATA / 'tags/item/fluxstone.json')
+    flux['values'] = [{'id': value, 'required': False} if isinstance(value, str) else value
+                      for value in flux['values']]
+    write(data / 'tags/item/fluxstone.json', flux)
 
     crafting = DATA / 'recipe/crafting'
     recipes = [crafting / (name + '.json') for name in ('firestarter', 'straw', 'straw_from_hay', 'thatch', 'fire_clay', 'quern', 'handstone', 'pink_kaolin_clay', 'red_kaolin_clay')]

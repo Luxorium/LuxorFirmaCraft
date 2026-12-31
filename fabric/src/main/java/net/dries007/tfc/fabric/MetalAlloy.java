@@ -7,6 +7,10 @@
 package net.dries007.tfc.fabric;
 
 import java.util.HashMap;
+import java.util.HashSet;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import java.util.Map;
 import java.util.Objects;
 import com.mojang.serialization.Codec;
@@ -44,14 +48,28 @@ public final class MetalAlloy
 
     public MetalAlloy(int amount, Map<String, Double> content)
     {
-        this.content = new HashMap<>(content);
         this.amount = amount;
         if (amount < 0 || amount > LIMIT || (amount == 0) != content.isEmpty()
-            || content.entrySet().stream().anyMatch(e -> !Metals.exists(e.getKey()) || !Double.isFinite(e.getValue()) || e.getValue() <= 0)
+            || content.entrySet().stream().anyMatch(e -> fluidId(e.getKey()) == null || !Double.isFinite(e.getValue()) || e.getValue() <= 0)
             || Math.abs(content.values().stream().mapToDouble(Double::doubleValue).sum() - amount) > Math.max(1e-6, amount * 1e-12))
         {
             throw new IllegalArgumentException("Invalid metal alloy composition");
         }
+        this.content = new HashMap<>();
+        for (var entry : content.entrySet()) this.content.merge(fluidKey(fluidId(entry.getKey())), entry.getValue(), Double::sum);
+    }
+
+    /** Preserve existing short TFC keys; other fluid namespaces use their full registry ID. */
+    static Identifier fluidId(String name)
+    {
+        if (name == null || name.isEmpty()) return null;
+        return Identifier.tryParse(name.indexOf(':') >= 0 ? name : "tfc:metal/" + name);
+    }
+
+    static String fluidKey(Identifier id)
+    {
+        return id.getNamespace().equals("tfc") && id.getPath().startsWith("metal/")
+            ? id.getPath().substring("metal/".length()) : id.toString();
     }
 
     public MetalAlloy copy()
@@ -97,33 +115,46 @@ public final class MetalAlloy
         return removed;
     }
 
-    public String result()
+    public String result(Level level)
     {
         if (content.isEmpty()) return "";
         if (content.size() == 1) return content.keySet().iterator().next();
-        for (Metals.Alloy alloy : Metals.alloys())
+        if (level instanceof ServerLevel server)
         {
-            if (matches(alloy)) return alloy.result();
+            return server.recipeAccess().getRecipeFor(AlloyRecipe.TYPE, new AlloyRecipe.Input(this), server)
+                .map(holder -> metalName(holder.value().result())).orElse("unknown");
         }
+        for (AlloyRecipe recipe : MetallurgyRecipes.alloys())
+            if (matches(recipe)) return metalName(recipe.result());
         return "unknown";
     }
 
-    private boolean matches(Metals.Alloy alloy)
+    private static String metalName(Identifier fluid)
     {
-        if (!content.keySet().containsAll(alloy.ingredients().keySet())) return false;
-        // Like TFC's FluidAlloy, ignore any pre-mixed result when checking fresh ingredients.
-        final double total = content.entrySet().stream().filter(e -> !e.getKey().equals(alloy.result()))
+        return fluidKey(fluid);
+    }
+
+    boolean matches(AlloyRecipe recipe)
+    {
+        final String result = metalName(recipe.result());
+        // Upstream removes pre-existing result metal before evaluating its ingredients.
+        final double total = content.entrySet().stream().filter(e -> !e.getKey().equals(result))
             .mapToDouble(Map.Entry::getValue).sum();
-        int matched = 0;
-        for (var entry : content.entrySet())
+        final Map<String, Double> filtered = new HashMap<>();
+        content.forEach((metal, units) -> {
+            if (!metal.equals(result) && units > total * EPSILON) filtered.put(metal, units);
+        });
+        final var unmatched = new HashSet<>(filtered.keySet());
+        for (AlloyRecipe.Range range : recipe.contents())
         {
-            if (entry.getKey().equals(alloy.result()) || entry.getValue() <= total * EPSILON) continue;
-            final Metals.Ratio range = alloy.ingredients().get(entry.getKey());
-            final double fraction = entry.getValue() / total;
-            if (range == null || fraction < range.min() - EPSILON || fraction > range.max() + EPSILON) return false;
-            matched++;
+            final String metal = metalName(range.fluid());
+            final Double quantity = filtered.get(metal);
+            if (quantity == null) return false;
+            final double fraction = quantity / total;
+            if (fraction < range.min() - EPSILON || fraction > range.max() + EPSILON) return false;
+            unmatched.remove(metal);
         }
-        return matched == alloy.ingredients().size();
+        return unmatched.isEmpty();
     }
 
     @Override

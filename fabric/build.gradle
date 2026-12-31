@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.luxorium'
-version = '0.1.0-alpha.6'
+version = '0.1.0-alpha.7'
 base.archivesName = "LuxorFirmaCraft-Fabric-${minecraft_version}"
 
 repositories {
@@ -25,7 +25,8 @@ def portSources = { String module, List sources ->
     def output = layout.buildDirectory.dir("generated/sources/$module")
     def adapter = tasks.register("port" + module.capitalize(), Exec) {
         if (module == 'regions') {
-            inputs.file('scripts/terrain.py')
+            inputs.files('scripts/terrain.py', 'scripts/caves.py')
+            inputs.dir('../src/generated/resources/data/tfc/worldgen/density_function')
             inputs.dir(new File(upstream, 'resources/data/tfc/worldgen/biome'))
         }
         inputs.file("scripts/${module}.py")
@@ -36,11 +37,14 @@ def portSources = { String module, List sources ->
     sourceSets.main.java.srcDir adapter
 }
 
-portSources('hud', ['client/IngameOverlays.java'])
+portSources('hud', ['client/IngameOverlays.java', 'util/calendar/Day.java', 'util/climate/KoppenClimateClassification.java'])
+portSources('bison', ['client/model/entity/BisonModel.java'])
+portSources('sound_events', ['client/TFCSounds.java', 'common/entities/aquatic/Fish.java'])
 portSources('regions', ['util/Helpers.java', 'util/IArtist.java', 'world'])
 portSources('vegetation', ['util/AxeLoggingHelper.java', 'common/blocks/crop/DoubleCropBlock.java', 'common/blocks/crop/WildCropBlock.java', 'config/ServerConfig.java',
                            'world/feature/tree', 'world/feature/SoilDiscFeature.java', 'world/chunkdata/ChunkData.java', 'client/overworld/SolarCalculator.java', 'mixin/accessor/StructureTemplateAccessor.java'])
 portSources('item_sizes', ['common/component/size'])
+portSources('mechanical', ['util/rotation'])
 portSources('data', ['util/data', 'common/component/food', 'util/PhysicalDamage.java',
                      'util/climate/ClimateRange.java', 'network/DataManagerSyncPacket.java',
                      'util/calendar', 'common/effect/ThirstEffect.java', 'world/placement/ClimatePlacement.java',

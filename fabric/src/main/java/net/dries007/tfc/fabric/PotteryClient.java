@@ -23,6 +23,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import java.util.function.IntFunction;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -32,8 +34,13 @@ final class PotteryClient implements BlockEntityRenderer<PotteryKiln.KilnData, P
 
     static void register()
     {
+        PotteryMetalClient.register();
         final BlockEntityRendererProvider<PotteryKiln.KilnData, State> provider = PotteryClient::new;
         Registry.register(BuiltInClientRegistries.BLOCK_ENTITY_RENDERER, LFC.id("pit_kiln"), provider);
+        final BlockEntityRendererProvider<PotteryPlacedItem.Data, State> placed = PotteryPlacedClient::new;
+        Registry.register(BuiltInClientRegistries.BLOCK_ENTITY_RENDERER, LFC.id("placed_item"), placed);
+        PotteryLargeVesselClient.register();
+        PotteryQuernClient.register();
     }
 
     private PotteryClient(BlockEntityRendererProvider.Context context)
@@ -45,6 +52,7 @@ final class PotteryClient implements BlockEntityRenderer<PotteryKiln.KilnData, P
     {
         final ItemStackRenderState[] items = new ItemStackRenderState[4];
         boolean large;
+        final float[] rotations = new float[4];
 
         State()
         {
@@ -62,32 +70,45 @@ final class PotteryClient implements BlockEntityRenderer<PotteryKiln.KilnData, P
     public void extractRenderState(PotteryKiln.KilnData kiln, State state, float partialTick, Vec3 camera, ModelFeatureRenderer.CrumblingOverlay overlay)
     {
         BlockEntityRenderer.super.extractRenderState(kiln, state, partialTick, camera, overlay);
-        state.large = PotteryKiln.large(kiln.displayed(0));
+        System.arraycopy(kiln.rotations, 0, state.rotations, 0, state.rotations.length);
+        extractItems(models, kiln, state, kiln::displayed, kiln.holdingLarge());
+    }
+
+    static void extractItems(ItemModelResolver models, BlockEntity entity, State state, IntFunction<ItemStack> items, boolean large)
+    {
+        state.large = large;
         for (int i = 0; i < 4; i++)
         {
-            final ItemStack stack = kiln.displayed(i);
+            final ItemStack stack = items.apply(i);
             state.items[i].clear();
             if (stack.isEmpty()) continue;
-            final String name = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+            final var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+            final String name = id.getPath();
             ItemStack display = stack;
-            if (name.startsWith("ceramic/") && !name.contains("large_vessel") && !name.endsWith("flower_pot") && (name.endsWith("jug") || name.endsWith("pot") || name.endsWith("vessel")))
+            if (id.getNamespace().equals(LFC.MOD_ID) && (name.startsWith("ceramic/") && !name.contains("large_vessel") && !name.endsWith("flower_pot") && (name.endsWith("jug") || name.endsWith("pot") || name.endsWith("vessel"))
+                || name.startsWith("jar/") || name.equals("empty_jar") || name.equals("empty_jar_with_lid")))
             {
                 display = stack.copy();
                 display.set(DataComponents.ITEM_MODEL, LFC.id("placed/" + name));
             }
-            models.updateForTopItem(state.items[i], display, ItemDisplayContext.FIXED, kiln.getLevel(), null, i);
+            models.updateForTopItem(state.items[i], display, ItemDisplayContext.FIXED, entity.getLevel(), null, i);
         }
     }
 
     @Override
     public void submit(State state, PoseStack pose, SubmitNodeCollector collector, CameraRenderState camera)
     {
+        submitItems(state, pose, collector);
+    }
+
+    static void submitItems(State state, PoseStack pose, SubmitNodeCollector collector)
+    {
         for (int i = 0; i < 4; i++)
         {
             final ItemStackRenderState item = state.items[i];
             if (item.isEmpty()) continue;
-            final float x = state.large ? 0.5f : 0.25f + (i % 2) * 0.5f;
-            final float z = state.large ? 0.5f : 0.25f + (i / 2) * 0.5f;
+            final float x = state.large ? 0.5f : 0.75f - (i % 2) * 0.5f;
+            final float z = state.large ? 0.5f : 0.75f - (i / 2) * 0.5f;
             final AABB box = item.getModelBoundingBox();
             final boolean flat = !item.usesBlockLight();
             final double width = Math.max(box.getXsize(), flat ? box.getYsize() : box.getZsize());
@@ -95,6 +116,7 @@ final class PotteryClient implements BlockEntityRenderer<PotteryKiln.KilnData, P
             pose.pushPose();
             pose.translate(x, 0.002f, z);
             pose.scale(scale, scale, scale);
+            pose.rotateDegrees(Axis.YP, state.rotations[i]);
             if (flat) pose.rotateDegrees(Axis.XP, 90);
             pose.translate(-box.getCenter().x(), flat ? -box.getCenter().y() : -box.minY, flat ? -box.maxZ : -box.getCenter().z());
             item.submit(pose, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, 0);

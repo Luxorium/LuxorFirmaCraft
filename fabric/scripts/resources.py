@@ -38,6 +38,7 @@ def models_under(pattern):
 
 
 def import_assets(target, blocks, items):
+    from groundcover import BLOCK_ALIASES
     pending = set()
     copied = set()
     textures = set()
@@ -49,13 +50,7 @@ def import_assets(target, blocks, items):
 
     for name in sorted(blocks):
         state = Path('blockstates', name + '.json')
-        if name == 'plant/pampas_grass':
-            spec = json.loads((ASSETS / state).read_text())
-            for part in spec['multipart']:
-                part['when']['half'] = part['when'].pop('part')
-            store(target / state, spec)
-        else:
-            copy(ASSETS / state, target / state)
+        copy(ASSETS / state, target / state)
         pending.update(re.findall(r'"model"\s*:\s*"tfc:([^"]+)"', (ASSETS / state).read_text()))
 
     for name in sorted(items):
@@ -72,6 +67,8 @@ def import_assets(target, blocks, items):
                     'on_true': model(ref + '_damaged'), 'on_false': model(ref + '_healthy')}
         else:
             spec = model(ref)
+            if name in ('kaolin_clay_grass', 'plant/gutweed') or name.startswith(('grass/', 'clay_grass/')):
+                spec['tints'] = [{'type': 'minecraft:constant', 'value': -7817936}]
         store(target / 'items' / (name + '.json'), {'model': spec})
 
     store(target / 'models/item/ceramic/jug_filled.json', {
@@ -88,6 +85,8 @@ def import_assets(target, blocks, items):
             icon = json.loads(source.read_text()).get('icon', '')
             if isinstance(icon, str) and icon.startswith('tfc:') and not icon.endswith('.png'):
                 icons.add(icon[4:].split('[')[0])
+    icons.update({'rock/anvil/gabbro', 'bloomery', 'blast_furnace', 'bellows', 'crucible', 'reinforced_fire_bricks',
+                  'wood/axle/oak', 'channel', 'mold_table', 'quern', 'crankshaft', 'wood/water_wheel/oak', 'wood/clutch/oak'})
     for key in sorted(icons - items):
         if not (MODELS / 'item' / (key + '.json')).exists():
             continue
@@ -104,12 +103,16 @@ def import_assets(target, blocks, items):
         path = Path('models', name + '.json')
         src = target / path if (target / path).exists() else ASSETS / path
         data = json.loads(src.read_text())
+        if data.get('parent') in ('block/template_farmland', 'minecraft:block/template_farmland'):
+            data['parent'] = 'minecraft:block/template_cube_bottom_top_indented'
+            dirt = data['textures'].pop('dirt')
+            data['textures'].update(side=dirt, bottom=dirt)
         if data.get('loader') == 'tfc:trim':
             data = {'parent': 'minecraft:item/generated', 'textures': {'layer0': data['textures']['armor']}}
         if data.get('loader') == 'tfc:leaves':
             data = data['dense_leaves']
         if data.get('loader') == 'tfc:plant':
-            data = data['blooming']
+            data = import_module('plant_seasons').expand_model(name, data, target, pending, store)
         if data.get('loader') == 'tfc:fluid_container':
             data = {'parent': 'minecraft:item/generated', 'textures': {'layer0': data['textures']['base']}}
         if name == 'item/grass_inv':
@@ -119,10 +122,21 @@ def import_assets(target, blocks, items):
                 block = 'block/guide/' + original.removeprefix('item/')
                 copy(ASSETS / 'textures' / (original + '.png'), target / 'textures' / (block + '.png'))
                 data['textures'][part] = 'tfc:' + block
+        if name.startswith(('block/groundcover/driftwood_', 'block/plant/artists_conk_')):
+            # Some faces in the exported meshes lack a material. Keep the source UVs
+            # and resolve those faces against the existing wood or fungus sprites.
+            for element in data['elements']:
+                for side, face in element['faces'].items():
+                    if face.get('texture') == '#missing':
+                        face['texture'] = '#driftwood' if 'driftwood' in data['textures'] else ('#1' if side == 'up' else '#0')
         if name == 'item/bloomery':
             data['textures']['particle'] = '#all'
-        if name == 'block/wood/support/oak_inventory':
+        if name.startswith('block/wood/support/') and name.endswith('_inventory'):
             data['textures']['particle'] = '#texture'
+        if name == 'block/wood/log_fence/inventory':
+            data['textures']['particle'] = '#log'
+        if name in BLOCK_ALIASES:
+            data['textures']['0'] = data['textures']['particle'] = BLOCK_ALIASES[name]
         if name == 'item/channel':
             data['textures']['particle'] = '#0'
         if 'loader' in data:
@@ -131,7 +145,8 @@ def import_assets(target, blocks, items):
         textures.update(t[4:] for t in data.get('textures', {}).values() if t.startswith('tfc:'))
         store(target / path, data)
 
-    for name in sorted(textures):
+    # The block atlas sources provide groundcover aliases without copying the sprite files.
+    for name in sorted(textures.difference(alias[4:] for alias in BLOCK_ALIASES.values())):
         if name.startswith(('item/wood/twig_', 'item/wood/lumber_', 'item/wood/chest_minecart_cover_', 'item/wood/water_wheel_')):
             continue  # Generated by the items atlas from upstream wood palettes.
         path = Path('textures', name + '.png')
@@ -159,12 +174,12 @@ def translate_brand(target):
         store(target / 'lang' / path.name, lang)
 
 
-def region_biomes(output):
+def region_biomes(output, items):
+    spawnable = {'tfc:' + name.removeprefix('spawn_egg/') for name in items if name.startswith('spawn_egg/')}
     from vegetation import biome_features
     # Keep the original generator key and the other two dimensions unchanged.
     preset = json.loads((GENERATED / 'data/tfc/worldgen/world_preset/overworld.json').read_text())
-    generator = preset['dimensions']['minecraft:overworld']['generator']
-    generator.pop('tfc_settings')
+    copy(GENERATED / 'data/tfc/tfc/worldgen/rock_settings', output / 'data/tfc/tfc/worldgen/rock_settings')
     store(output / 'data/tfc/worldgen/world_preset/overworld.json', preset)
     store(output / 'data/minecraft/tags/worldgen/world_preset/normal.json', {'values': ['tfc:overworld']})
 
@@ -178,7 +193,7 @@ def region_biomes(output):
         spawns = {}
         for group, entries in old['spawners'].items():
             for entry in entries:
-                if not entry['type'].startswith('minecraft:'):
+                if not entry['type'].startswith('minecraft:') and entry['type'] not in spawnable:
                     continue
                 lo, hi = entry['minCount'], entry['maxCount']
                 count = lo if lo == hi else {'type': 'minecraft:uniform', 'min_inclusive': lo, 'max_inclusive': hi}
@@ -187,7 +202,7 @@ def region_biomes(output):
             attributes['minecraft:gameplay/natural_mob_spawns'] = {
                 'modifier': 'overlay', 'argument': {'spawn_costs': {}, 'spawns_by_category': spawns}}
         biome['attributes'] = attributes
-        biome['carvers'] = []
+        biome['carvers'] = old.get('carvers', {}).get('air', [])
         # Underground decoration, after terrain and rock placement. Keep ordinary worlds untouched.
         biome['features'] = biome_features(old)
         store(output / 'data/tfc/worldgen/biome' / file.name, biome)
@@ -207,18 +222,20 @@ def generate(output):
 
     target = output / 'assets/tfc'
     translate_brand(target)
-    events = json.loads((target / 'sounds.json').read_text())
-    original = json.loads((ASSETS / 'sounds.json').read_text())
-    for event in ('dirt_slide_short', 'rock_slide_long', 'rock_slide_long_fake', 'rock_slide_short', 'rock_smash'):
-        name = 'random.' + event
-        events[name] = original[name]
-        for sound in original[name]['sounds']:
-            path = Path('sounds', sound[4:] + '.ogg')
-            copy(ASSETS / path, target / path)
-    store(target / 'sounds.json', events)
-    region_biomes(output)
-    for folder in ('textures/gui/icons/overlay.png', 'patchouli_books/field_guide', 'textures/gui/book', 'textures/gui/knapping',
-                   'textures/gui/knapping.png', 'textures/item/pan', 'textures/mob_effect/thirst.png'):
+    import_module("plant_seasons").generate(output)
+    equine_items = import_module('donkey').generate(output)
+    loot_path = Path('data/tfc/loot_table/entities/bison.json')
+    loot = json.loads((GENERATED / loot_path).read_text())
+    for pool in loot['pools']:
+        # Predation is not yet present on Fabric.
+        pool['conditions'] = [c for c in pool.get('conditions', []) if c['condition'] != 'tfc:not_predated']
+    store(output / loot_path, loot)
+    copy(ASSETS / 'textures/entity/animal/bison.png', target / 'textures/entity/animal/bison.png')
+    for folder in ('textures/gui/icons/overlay.png', 'textures/gui/icons.png', 'textures/gui/player_calendar.png',
+                   'textures/gui/player_nutrition.png', 'textures/gui/player_climate.png', 'patchouli_books/field_guide', 'textures/gui/book', 'textures/gui/knapping',
+                   'textures/gui/knapping.png', 'textures/item/pan', 'textures/mob_effect/thirst.png',
+                   'textures/misc/ink_splatter.png', 'textures/misc/glow_ink_splatter.png',
+                   'textures/mob_effect/ink.png', 'textures/mob_effect/glow_ink.png', 'textures/mob_effect/overburdened.png'):
         copy(ASSETS / folder, target / folder)
     copy(GENERATED / 'assets/tfc/field_guide/config_defaults.json', target / 'field_guide/config_defaults.json')
     # Read-only guide reference data. Only ported recipes enter the live recipe registry.
@@ -234,8 +251,69 @@ def generate(output):
     for pattern in ('stone/*/*.json', 'obsidian_*.json', 'ore/*.json', 'ceramic/unfired_*.json'):
         items.update(name for name in models_under(pattern)
                      if not name.endswith(('_gui', '_in_hand', '_throwing', '_throwing_base')))
-    import_assets(target, blocks, items)
+    for module in ('soils', 'aquatic', 'berries', 'groundcover', 'rivers', 'wood_chests', 'wood_signs', 'wood_vehicles', 'nest', 'poultry', 'composter', 'peat_thatch', 'ingot_piles', 'bells', 'lobster_trap', 'buoy', 'predators', 'leftovers', 'hydrothermal', 'tfc_buckets', 'herd', 'pets', 'wild_prey', 'powderkeg', 'wood_storage', 'wood_sluice', 'basket', 'sewing', 'logpiles', 'mold_table', 'firebox', 'blast_furnace', 'crops', 'torches', 'barrels', 'metal_structures', 'glass_bottles', 'glass', 'liquids', 'anvil', 'pottery_metal', 'loom', 'seaice', 'forge', 'jars', 'crucible', 'heating_components', 'climate_instruments', 'mechanical', 'carvers', 'chisel_materials', 'jug_sounds'):
+        new_blocks, new_items = import_module(module).generate(output)
+        blocks.update(new_blocks)
+        items.update(new_items)
+    blocks.update({'placed_item', 'ceramic/large_vessel'})
+    blocks.update(models_under('ceramic/large_vessel/*.json'))
+    items.update({'spawn_egg/bison', 'large_raw_hide'})
+    items.update({'blank_disc', 'blubber', 'pure_nitrogen', 'pure_phosphorus', 'pure_potassium', 'soot'})
+    items.update(import_module('fishes').items())
+    items.update(import_module('armor').generate(output))
+    items.update(import_module('hide_items').generate(output))
+    items.update(import_module('flower_cutting').generate(output))
+    items.update(import_module('metal_utility').generate(output))
+    import_module("stone").finish(output, blocks, items)
+    items.update(equine_items)
+    items.update(import_module('salad').generate(output))
+    region_biomes(output, items)
+    import_assets(target, blocks, items - {"bucket/salt_water"})
+    import_module("peat_thatch").finish(output)
+    import_module("tfc_buckets").finish(output)
+    blocks.add("scraping")
+    import_module("scraping").generate(output, items)
+    import_module("powderkeg").finish(output)
+    import_module("composter").finish(output)
+    import_module("wood_chests").finish(output)
+    import_module("wood_signs").finish(output)
+    import_module("glass_bottles").finish(output)
+    import_module("barrels").finish(output)
+    import_module("liquids").finish(output)
+    import_module("glass").finish(output)
+    import_module("pottery_metal").finish(output)
+    import_module("armor").finish(output)
+    import_module("metal_utility").finish(output)
+    import_module("heating_components").finish(output)
+    import_module("mechanical").finish(output)
+    copy(ASSETS / "textures/entity/water_wheel/oak.png", target / "textures/entity/water_wheel/oak.png")
+    import_module("gems").finish(output)
+    import_module("rivers").finish(output)
+    import_module("hydrology").generate(output)
+    import_module("surface_features").generate(output)
+    import_module("weather_snow").generate(output)
+    import_module("fishes").finish(output)
     import_module("firepit").finish(output)
+    copy(GENERATED / 'data/tfc/damage_type/dehydration.json', output / 'data/tfc/damage_type/dehydration.json')
+    # Pottery supplies its own converted blockstate before the general model import.
+    blocks.add("pit_kiln")
+    import_module("recipes").finish(output, blocks, items)
+    import_module("poultry").finish(output)
+    import_module("herd").finish(output)
+    import_module("pets").finish(output)
+    import_module("wild_prey").finish(output)
+    import_module("predators").finish(output)
+    import_module("bells").finish(output)
+    import_module("special_recipes").generate(output, items)
+    import_module("vanilla_overrides").generate(output)
+    import_module("jars").finish(output)
+    import_module("anvil").finish(output, items)
+    import_module("stone").generate_advancements(output, blocks, items)
+    import_module("fishing_advancements").finish(output, items)
+    import_module("wood_signs").editor(output)
+    import_module("sound_events").assets(output)
+    import_module("javelin").finish(output)
+    import_module("item_looks").finish(output)
 
 
 if __name__ == '__main__':

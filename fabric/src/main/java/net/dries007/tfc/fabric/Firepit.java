@@ -8,10 +8,14 @@ package net.dries007.tfc.fabric;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
+import net.fabricmc.fabric.api.transfer.v1.item.ItemStorage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
@@ -23,6 +27,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -46,6 +52,7 @@ import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 import net.dries007.tfc.fabric.util.data.Fuel;
@@ -53,35 +60,75 @@ import net.dries007.tfc.fabric.util.data.Fuel;
 import static net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_AXIS;
 import static net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT;
 
-final class Firepit extends BaseEntityBlock
+class Firepit extends BaseEntityBlock
 {
     static final IntegerProperty LOGS = IntegerProperty.create("logs", 0, 4);
+    static final IntegerProperty SMOKE_LEVEL = IntegerProperty.create("smoke_level", 0, 4);
+    // Ordered encodings of the attainable four-log burn-stage combinations.
+    static final int[] LOG_STAGE_CODES = {0, 1, 5, 21, 22, 26, 27, 64, 80, 84, 85, 86, 90, 91, 106, 107,
+        148, 149, 164, 165, 169, 170, 171, 175, 191, 228, 229, 233, 234, 250, 254, 255, 256};
+    static final IntegerProperty LOG_STAGE = IntegerProperty.create("log_stage", 0, LOG_STAGE_CODES.length - 1);
     static final TagKey<Item> STICKS = TagKey.create(Registries.ITEM, LFC.id("firepit_sticks"));
     static final TagKey<Item> KINDLING = TagKey.create(Registries.ITEM, LFC.id("firepit_kindling"));
+    static final TagKey<Item> FUEL = TagKey.create(Registries.ITEM, LFC.id("firepit_fuel"));
     static final TagKey<Item> INITIAL = TagKey.create(Registries.ITEM, LFC.id("firepit_logs"));
-    private static final VoxelShape SHAPE = box(0, 0, 0, 16, 5, 16);
+    static final TagKey<Item> FIRESTART_DURABILITY = TagKey.create(Registries.ITEM, LFC.id("starts_fires_with_durability"));
+    static final TagKey<Item> FIRESTART_ITEMS = TagKey.create(Registries.ITEM, LFC.id("starts_fires_with_items"));
+    private static final VoxelShape SHAPE = Shapes.or(box(0, 0, 0, 16, 2, 16), box(2, 2, 2, 14, 6, 14));
     static BlockEntityType<FirepitData> type;
 
     static void register()
     {
-        for (String path : List.of("powder/wood_ash", "stick_bundle", "stick_bunch")) LFC.item(path, Item::new);
+        Torches.register();
+        for (String path : List.of("powder/wood_ash", "powder/lime", "powder/soda_ash", "cactus_wood", "dried_cactus_wood", "stick_bundle", "stick_bunch")) LFC.item(path, Item::new);
+        LogPiles.register();
+        Firebox.register();
+        BlastFurnace.register();
         final Block pit = LFC.block("firepit", Firepit::new);
+        final Block stove = LFC.block("stove", FirepitStove::new);
         type = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, LFC.id("firepit"),
-            FabricBlockEntityTypeBuilder.create(FirepitData::new, pit).build());
+            FabricBlockEntityTypeBuilder.create(FirepitData::new, pit, stove).build());
+        FirepitGrill.register();
+        FirepitPot.register();
+        ItemStorage.SIDED.registerForBlockEntity(FirepitAutomation::forSide, type);
         FirepitMenu.register();
+        FirepitHeatingRecipe.register();
         Bellows.register();
+        HeatConfig.register();
+        FiremakingConfig.register();
+        FireJackLantern.register();
+        LFC.item("flint_and_pyrite", FlintAndPyrite::new);
         Pottery.registerFirepit(Firepit::light);
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            final ItemStack stack = player.getItemInHand(hand);
+            if (!(level instanceof ServerLevel server) || player.isSpectator()) return InteractionResult.PASS;
+            final boolean durable = stack.is(Items.FLINT_AND_STEEL) || stack.is(FIRESTART_DURABILITY);
+            final boolean consumed = stack.is(Items.FIRE_CHARGE) || stack.is(FIRESTART_ITEMS);
+            if (!durable && !consumed) return InteractionResult.PASS;
+            final BlockPos clicked = hit.getBlockPos(), target = clicked.relative(hit.getDirection());
+            if (!level.mayInteract(player, clicked) || !level.mayInteract(player, target)
+                || !player.mayUseItemAt(target, hit.getDirection(), stack)) return InteractionResult.PASS;
+            if (!FiremakingTargets.start(server, clicked, hit.getDirection(), player, true, 1f)) return InteractionResult.PASS;
+            if (stack.is(Items.FLINT_AND_STEEL)) level.playSound(null, clicked, SoundEvents.FLINTANDSTEEL_USE, SoundSource.BLOCKS, 1f, .8f + level.getRandom().nextFloat() * .4f);
+            else if (stack.is(Items.FIRE_CHARGE)) level.playSound(null, clicked, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 1f, 1f);
+            if (!player.isCreative())
+            {
+                if (durable) stack.hurtAndBreak(1, player, hand);
+                else stack.shrink(1);
+            }
+            return InteractionResult.SUCCESS;
+        });
     }
 
     Firepit(Properties p)
     {
         super(p.strength(0.4f).noOcclusion().sound(BlockSoundSets.STONE).pushReaction(PushReaction.IMMOVEABLE)
             .lightLevel(state -> state.getValue(LIT) ? 15 : 0));
-        registerDefaultState(defaultBlockState().setValue(LIT, false).setValue(HORIZONTAL_AXIS, Direction.Axis.X).setValue(LOGS, 0));
+        registerDefaultState(defaultBlockState().setValue(LIT, false).setValue(HORIZONTAL_AXIS, Direction.Axis.X).setValue(LOGS, 0).setValue(SMOKE_LEVEL, 0).setValue(LOG_STAGE, LOG_STAGE_CODES.length - 1));
     }
 
     @Override
-    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(LIT, HORIZONTAL_AXIS, LOGS); }
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(LIT, HORIZONTAL_AXIS, LOGS, SMOKE_LEVEL, LOG_STAGE); }
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context)
@@ -116,13 +163,77 @@ final class Firepit extends BaseEntityBlock
     }
 
     @Override
+    public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random)
+    {
+        if (!state.getValue(LIT)) return;
+        final double x = pos.getX() + 0.5, y = pos.getY() + 0.5, z = pos.getZ() + 0.5;
+        final int smoke = state.getValue(SMOKE_LEVEL);
+        if (random.nextInt(10) == 0)
+            level.playLocalSound(x, y, z, SoundEvents.CAMPFIRE_CRACKLE, SoundSource.BLOCKS, 0.5f + random.nextFloat(), random.nextFloat() * 0.7f + 0.6f, false);
+        for (int i = 0, count = random.nextInt(4 + smoke); i < count; i++)
+            level.addParticle(ParticleTypes.SMOKE, x + (random.nextDouble() - random.nextDouble()) * 0.5, y + random.nextDouble(),
+                z + (random.nextDouble() - random.nextDouble()) * 0.5, 0, 0.005, 0);
+        if (random.nextInt(6 - smoke) == 1)
+            level.addParticle(ParticleTypes.LARGE_SMOKE, x + (random.nextDouble() - random.nextDouble()) * 0.5, y + random.nextDouble(),
+                z + (random.nextDouble() - random.nextDouble()) * 0.5, 0, 0.005, 0);
+        if (random.nextInt(4) == 0 && level.getBlockEntity(pos) instanceof FirepitData pit)
+            for (int i = 0; i < pit.ash(); i++)
+                level.addParticle(new DustParticleOptions(0xe0cf94, 1f), x + (random.nextDouble() - random.nextDouble()) * 0.5,
+                    pos.getY() + 0.25, z + (random.nextDouble() - random.nextDouble()) * 0.5, 0, 0, 0);
+        if (random.nextInt(9 - smoke) == 0)
+            for (int i = 0, count = 1 + random.nextInt(3); i < count; i++)
+                level.addAlwaysVisibleParticle(Particles.SMOKES.get(smoke), x + (random.nextDouble() - random.nextDouble()) * 0.5,
+                    y + random.nextDouble(), z + (random.nextDouble() - random.nextDouble()) * 0.5, 0, 0.07, 0);
+    }
+
+    @Override
+    public void stepOn(Level level, BlockPos pos, BlockState state, Entity entity)
+    {
+        if (state.getValue(LIT) && entity instanceof LivingEntity && level instanceof ServerLevel server)
+            entity.hurtServer(server, entity.damageSources().hotFloor(), 1f);
+        super.stepOn(level, pos, state, entity);
+    }
+
+    @Override
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit)
     {
-        if (stack.is(LFC.item("firestarter"))) return InteractionResult.PASS;
+        if (stack.is(LFC.item("ceramic/pot")))
+        {
+            if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof FirepitData pit
+                && pit.convert(server, LFC.block(this instanceof FirepitStove ? "stove_pot" : "pot")))
+            {
+                if (!player.isCreative()) stack.shrink(1);
+                if (player instanceof ServerPlayer serverPlayer) StoneAdvancements.firepitCreated(serverPlayer, level.getBlockState(pos));
+            }
+            return InteractionResult.SUCCESS;
+        }
+        if (stack.is(LFC.item("wrought_iron_grill")))
+        {
+            if (this instanceof FirepitStove) return InteractionResult.FAIL;
+            if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof FirepitData pit
+                && pit.convert(server, LFC.block("grill")))
+            {
+                if (!player.isCreative()) stack.shrink(1);
+                if (player instanceof ServerPlayer serverPlayer) StoneAdvancements.firepitCreated(serverPlayer, level.getBlockState(pos));
+            }
+            return InteractionResult.SUCCESS;
+        }
+        if (stack.is(LFC.item("firestarter")) || stack.is(LFC.item("flint_and_pyrite"))) return InteractionResult.PASS;
+        if (stack.is(FUEL) && Fuel.get(stack) != null && level.getBlockEntity(pos) instanceof FirepitData pit)
+        {
+            if (level instanceof ServerLevel && pit.addFuel(stack, player)) return InteractionResult.SUCCESS;
+            if (level.isClientSide()) return InteractionResult.SUCCESS;
+        }
         if (stack.is(Items.FLINT_AND_STEEL))
         {
-            if (level instanceof ServerLevel server && server.mayInteract(player, pos) && server.getBlockEntity(pos) instanceof FirepitData pit && pit.light(server))
+            if (level instanceof ServerLevel server && server.mayInteract(player, pos) && server.getBlockEntity(pos) instanceof FirepitData pit && !state.getValue(LIT) && pit.light(server) && !player.isCreative())
                 stack.hurtAndBreak(1, player, hand);
+            return InteractionResult.SUCCESS;
+        }
+        if (stack.is(Items.FIRE_CHARGE))
+        {
+            if (level instanceof ServerLevel server && server.mayInteract(player, pos) && server.getBlockEntity(pos) instanceof FirepitData pit && !state.getValue(LIT) && pit.light(server)
+                && !player.isCreative()) stack.shrink(1);
             return InteractionResult.SUCCESS;
         }
         return InteractionResult.TRY_WITH_EMPTY_HAND;
@@ -132,42 +243,51 @@ final class Firepit extends BaseEntityBlock
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit)
     {
         if (player instanceof ServerPlayer server && level.getBlockEntity(pos) instanceof FirepitData pit)
-            FirepitMenu.open(server, pit);
+        {
+            if (!state.getValue(LIT) && pit.ash() > 0)
+            {
+                ItemStack ash = new ItemStack(LFC.item("powder/wood_ash"), pit.takeAsh());
+                if (!player.getInventory().add(ash)) player.drop(ash, false, net.minecraft.util.Prediction.SERVER_ONLY);
+            }
+            else FirepitMenu.open(server, pit);
+        }
         return InteractionResult.SUCCESS;
     }
 
-    // Port of StartFireEvent's dropped-item recipe. Only take the fuel that fits.
-    private static boolean light(ServerLevel level, BlockPos pos, Player player)
+    // Upstream treats a failed firepit chance as a handled failure, preventing
+    // the generic fire fallback while keeping all the dropped ingredients.
+    static Pottery.FirepitResult light(ServerLevel level, BlockPos pos, Player player, float baseChance)
     {
         if (level.getBlockEntity(pos) instanceof FirepitData pit)
-        {
-            if (level.getRandom().nextFloat() < 0.5f) pit.light(level);
-            return true;
-        }
-        if (!level.isEmptyBlock(pos)) return false;
-        final BlockState state = LFC.block("firepit").defaultBlockState().setValue(HORIZONTAL_AXIS, player.getDirection().getAxis());
-        if (!state.canSurvive(level, pos)) return false;
+            return pit.light(level) ? Pottery.FirepitResult.SUCCESS : Pottery.FirepitResult.PASS;
+        if (!level.isEmptyBlock(pos)) return Pottery.FirepitResult.PASS;
+        final BlockState state = LFC.block("firepit").defaultBlockState().setValue(HORIZONTAL_AXIS, player == null ? Direction.Axis.X : player.getDirection().getAxis());
+        if (!state.canSurvive(level, pos)) return Pottery.FirepitResult.PASS;
         final List<ItemEntity> items = level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(0.5, 0, 0.5), ItemEntity::isAlive);
-        final List<ItemEntity> sticks = new ArrayList<>(), kindling = new ArrayList<>(), logs = new ArrayList<>();
-        int count = 0, extra = 0;
+        final List<ItemEntity> usable = new ArrayList<>();
+        final List<ItemStack> initialLogs = new ArrayList<>();
+        int sticks = 0, kindling = 0;
         for (ItemEntity entity : items)
         {
             final ItemStack stack = entity.getItem();
-            if (stack.is(STICKS)) { sticks.add(entity); count += stack.getCount(); }
-            else if (stack.is(KINDLING)) { kindling.add(entity); extra += stack.getCount(); }
-            else if (stack.is(INITIAL) && Fuel.get(stack) != null) logs.add(entity);
+            if (stack.is(STICKS)) { usable.add(entity); sticks += stack.getCount(); }
+            else if (stack.is(KINDLING)) { usable.add(entity); kindling += stack.getCount(); }
+            else if (initialLogs.size() < 4 && stack.is(INITIAL))
+            {
+                usable.add(entity);
+                for (int i = 0; i < stack.getCount() && initialLogs.size() < 4; i++)
+                    initialLogs.add(stack.getItem().getDefaultInstance());
+            }
         }
-        if (count < 3 || logs.isEmpty()) return false;
-        final float chance = (level.isRainingAt(pos) ? 0.15f : 0.5f) + Math.min(0.5f, extra * 0.1f);
-        if (level.getRandom().nextFloat() >= chance) return true;
-        if (!level.setBlock(pos, state, UPDATE_ALL) || !(level.getBlockEntity(pos) instanceof FirepitData pit)) return true;
-        for (ItemEntity entity : logs) pit.feed(entity);
-        if (pit.light(level))
-        {
-            consume(sticks, 3);
-            consume(kindling, 5);
-        }
-        return true;
+        if (sticks < 3 || initialLogs.isEmpty()) return Pottery.FirepitResult.PASS;
+        final float chance = baseChance + Math.min(0.5f, kindling * 0.1f);
+        if (level.getRandom().nextFloat() >= chance) return Pottery.FirepitResult.FAILED;
+        if (!level.setBlock(pos, state, UPDATE_ALL) || !(level.getBlockEntity(pos) instanceof FirepitData pit)) return Pottery.FirepitResult.FAILED;
+        usable.forEach(ItemEntity::discard);
+        for (int i = 0; i < initialLogs.size(); i++) pit.inventory.setItem(i, initialLogs.get(i));
+        pit.light(level);
+        if (player instanceof ServerPlayer serverPlayer) StoneAdvancements.firepitCreated(serverPlayer, level.getBlockState(pos));
+        return Pottery.FirepitResult.SUCCESS;
     }
 
     static void consume(List<ItemEntity> drops, int count)

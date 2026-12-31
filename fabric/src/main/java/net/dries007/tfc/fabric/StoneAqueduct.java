@@ -69,7 +69,7 @@ final class StoneAqueduct extends StoneFluidBlock
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder)
     {
-        builder.add(FLUID, HORIZONTAL_FACING, NORTH, EAST, SOUTH, WEST);
+        builder.add(AQUEDUCT_FLUID, HORIZONTAL_FACING, NORTH, EAST, SOUTH, WEST);
     }
 
     private static BooleanProperty open(Direction direction)
@@ -79,6 +79,8 @@ final class StoneAqueduct extends StoneFluidBlock
 
     private static BlockState connect(LevelReader level, BlockPos pos, BlockState state)
     {
+        for (Direction direction : Direction.Plane.HORIZONTAL)
+            if (!level.hasChunkAt(pos.relative(direction))) return state;
         int count = 0;
         Direction last = Direction.NORTH;
         for (Direction direction : Direction.Plane.HORIZONTAL)
@@ -139,16 +141,28 @@ final class StoneAqueduct extends StoneFluidBlock
         if (neighbor.getBlock() instanceof StoneAqueduct)
         {
             final Direction opposite = direction.getOpposite();
-            return neighbor.getValue(open(opposite)) && neighbor.getValue(HORIZONTAL_FACING) != opposite ? neighbor.getValue(FLUID) : Content.EMPTY;
+            return neighbor.getValue(open(opposite)) && neighbor.getValue(HORIZONTAL_FACING) != opposite ? neighbor.getValue(AQUEDUCT_FLUID) : Content.EMPTY;
         }
         final FluidState fluid = neighbor.getFluidState();
-        return fluid.isSource() || fluid.getAmount() == 8 ? Content.of(fluid) : Content.EMPTY;
+        if (!fluid.isSource() && fluid.getAmount()!=8) return Content.EMPTY;
+        final Content content=Content.of(fluid);
+        // Upstream aqueducts have one fresh-water state; keep a river inlet fresh.
+        return content.flow==null ? content : Content.WATER;
     }
 
     @Override
     protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
     {
-        final Content contents = state.getValue(FLUID);
+        // Keep a loaded aqueduct stable across chunk boundaries without loading neighbours.
+        for (Direction direction : Direction.Plane.HORIZONTAL)
+        {
+            if (!level.hasChunkAt(pos.relative(direction)))
+            {
+                level.scheduleTick(pos, this, FILL_DELAY);
+                return;
+            }
+        }
+        final Content contents = state.getValue(AQUEDUCT_FLUID);
         if (contents != Content.EMPTY)
         {
             final Direction inlet = state.getValue(HORIZONTAL_FACING);
@@ -162,7 +176,7 @@ final class StoneAqueduct extends StoneFluidBlock
                         level.scheduleTick(next, aqueduct, DRAIN_DELAY);
                     }
                 }
-                level.setBlock(pos, state.setValue(FLUID, Content.EMPTY), UPDATE_ALL);
+                level.setBlock(pos, state.setValue(AQUEDUCT_FLUID, Content.EMPTY), UPDATE_ALL);
                 level.scheduleTick(pos, this, FILL_DELAY);
             }
             return;
@@ -172,10 +186,18 @@ final class StoneAqueduct extends StoneFluidBlock
             final Content incoming = source(level, pos, state, direction);
             if (incoming != Content.EMPTY)
             {
-                final BlockState filled = state.setValue(HORIZONTAL_FACING, direction).setValue(FLUID, incoming);
+                final BlockState filled = state.setValue(HORIZONTAL_FACING, direction).setValue(AQUEDUCT_FLUID, incoming);
                 level.setBlock(pos, filled, UPDATE_ALL);
                 final FluidState fluid = filled.getFluidState();
                 level.scheduleTick(pos, fluid.getType(), fluid.getType().getTickDelay(level));
+                for (Direction nextDirection : Direction.Plane.HORIZONTAL)
+                {
+                    final BlockPos next = pos.relative(nextDirection);
+                    if (nextDirection != direction && level.getBlockState(next).getBlock() instanceof StoneAqueduct aqueduct)
+                    {
+                        level.scheduleTick(next, aqueduct, FILL_DELAY);
+                    }
+                }
                 break;
             }
         }
@@ -185,7 +207,7 @@ final class StoneAqueduct extends StoneFluidBlock
     protected void affectNeighborsAfterRemoval(BlockState state, ServerLevel level, BlockPos pos, boolean moved)
     {
         final FluidState fluid = level.getFluidState(pos);
-        if (fluid.isSource() && fluid.getType() instanceof FlowingFluid flow && Content.of(fluid) == state.getValue(FLUID))
+        if (fluid.isSource() && fluid.getType() instanceof FlowingFluid flow && Content.of(fluid) == state.getValue(AQUEDUCT_FLUID))
         {
             level.setBlock(pos, flow.getFlowing(1).createLegacyBlock(), UPDATE_CLIENTS);
         }
@@ -194,7 +216,7 @@ final class StoneAqueduct extends StoneFluidBlock
     @Override
     public ItemStack pickupBlock(LivingEntity entity, LevelAccessor level, BlockPos pos, BlockState state)
     {
-        return state.getValue(FLUID) == Content.LAVA ? ItemStack.EMPTY : super.pickupBlock(entity, level, pos, state);
+        return state.getValue(AQUEDUCT_FLUID) == Content.LAVA ? ItemStack.EMPTY : super.pickupBlock(entity, level, pos, state);
     }
 
     private BlockState transform(BlockState state, UnaryOperator<Direction> transform)

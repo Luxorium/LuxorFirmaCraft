@@ -73,7 +73,7 @@ final class StoneMoss
 
     private static void spread(ServerLevel level, BlockPos pos, RandomSource random)
     {
-        if (random.nextInt(20) != 0)
+        if (!StoneConfig.get().mossSpreading() || !level.hasChunksAt(pos.offset(-5, -5, -5), pos.offset(5, 5, 5)) || random.nextInt(StoneConfig.get().mossSpreadRate()) != 0)
         {
             return;
         }
@@ -82,12 +82,20 @@ final class StoneMoss
         {
             return;
         }
+        convert(level, target, true);
+    }
+
+    static boolean convert(ServerLevel level, BlockPos target, boolean needsWater)
+    {
+        if (!level.isInsideBuildHeight(target) || !level.isLoaded(target)) return false;
         final BlockState state = level.getBlockState(target);
         final Block variant = VARIANTS.get(state.getBlock());
-        if (variant != null && hasWater(state, level, target))
+        if (variant != null && (!needsWater || hasWater(state, level, target)))
         {
             level.setBlock(target, variant.withPropertiesOf(state), Block.UPDATE_ALL);
+            return true;
         }
+        return false;
     }
 
     private static boolean hasWater(BlockState state, ServerLevel level, BlockPos pos)

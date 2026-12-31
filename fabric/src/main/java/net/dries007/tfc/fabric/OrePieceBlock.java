@@ -22,43 +22,34 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SimpleWaterloggedBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.material.FluidState;
-import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-import static net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED;
 
-final class OrePieceBlock extends Block implements SimpleWaterloggedBlock
+final class OrePieceBlock extends StoneGroundFluid
 {
     private static final VoxelShape SHAPE = box(5, 0, 5, 11, 2, 11);
 
     OrePieceBlock(Properties properties)
     {
         super(properties);
-        registerDefaultState(defaultBlockState().setValue(WATERLOGGED, false));
+        registerDefaultState(defaultBlockState().setValue(FLUID, Content.EMPTY).setValue(WATERLOGGED, false));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder)
     {
-        builder.add(WATERLOGGED);
+        builder.add(FLUID, WATERLOGGED);
     }
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context)
     {
-        return defaultBlockState().setValue(WATERLOGGED, context.getLevel().getFluidState(context.getClickedPos()).isSourceOfType(Fluids.WATER));
-    }
-
-    @Override
-    protected FluidState getFluidState(BlockState state)
-    {
-        return state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
+        return fillForPlacement(defaultBlockState(), context.getLevel().getFluidState(context.getClickedPos()));
     }
 
     @Override
@@ -71,10 +62,8 @@ final class OrePieceBlock extends Block implements SimpleWaterloggedBlock
     @Override
     protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos, Direction face, BlockPos neighborPos, BlockState neighbor, RandomSource random)
     {
-        if (state.getValue(WATERLOGGED))
-        {
-            ticks.scheduleTick(pos, Fluids.WATER, Fluids.WATER.getTickDelay(level));
-        }
+        final FluidState fluid = state.getFluidState();
+        if (!fluid.isEmpty()) ticks.scheduleTick(pos, fluid.getType(), fluid.getType().getTickDelay(level));
         return canSurvive(state, level, pos) ? state : Blocks.AIR.defaultBlockState();
     }
 

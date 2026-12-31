@@ -7,25 +7,30 @@
 package net.dries007.tfc.fabric;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.core.BlockPos;
-import net.minecraft.tags.BiomeTags;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.RandomSupport;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
+import net.minecraft.world.level.material.Fluids;
 
 import net.dries007.tfc.fabric.world.noise.Metaballs2D;
 import net.dries007.tfc.fabric.world.noise.Metaballs3D;
@@ -36,10 +41,14 @@ import net.dries007.tfc.fabric.world.noise.OpenSimplex3D;
 final class GeologyVein
 {
     private static final Noise3D EDGE = new OpenSimplex3D(15189385L).octaves(2).scaled(0, -9);
+    private static final TagKey<Block> GRASS = TagKey.create(Registries.BLOCK, LFC.id("grass"));
+    private static final TagKey<Block> KAOLIN_REPLACEABLE = TagKey.create(Registries.BLOCK, LFC.id("kaolin_clay_replaceable"));
+    private static final TagKey<Block> REPLACEABLE = TagKey.create(Registries.BLOCK, LFC.id("single_block_replaceable"));
 
     private enum Shape { CLUSTER, DISC, PIPE, KAOLIN }
 
-    private final Map<Block, BlockState[]> targets = new IdentityHashMap<>();
+    private final Map<Block, Target> targets = new IdentityHashMap<>();
+    private final List<TaggedTarget> tagTargets = new ArrayList<>();
     private final AtomicReferenceArray<Origin> origins = new AtomicReferenceArray<>(256);
     private final Shape shape;
     private final long salt;
@@ -51,8 +60,17 @@ final class GeologyVein
 
     GeologyVein(String template)
     {
-        if (!template.matches("[a-z0-9_]+")) throw new IllegalArgumentException("Invalid vein name " + template);
-        final JsonObject spec = Geology.template("vein/" + template);
+        this(Geology.template("vein/" + checkedName(template)));
+    }
+
+    private static String checkedName(String name)
+    {
+        if (!name.matches("[a-z0-9_]+")) throw new IllegalArgumentException("Invalid vein name " + name);
+        return name;
+    }
+
+    GeologyVein(JsonObject spec)
+    {
         final JsonObject config = spec.getAsJsonObject("config");
         shape = switch (spec.get("type").getAsString())
         {
@@ -60,10 +78,15 @@ final class GeologyVein
             case "tfc:disc_vein" -> Shape.DISC;
             case "tfc:pipe_vein" -> Shape.PIPE;
             case "tfc:kaolin_disc_vein" -> Shape.KAOLIN;
-            default -> throw new IllegalArgumentException("Unknown vein type in " + template);
+            default -> throw new IllegalArgumentException("Unknown vein type " + spec.get("type"));
         };
-        final RandomSupport.Seed128bit seed = RandomSupport.seedFromHashOf(config.get("random_name").getAsString());
-        salt = seed.seedLo() ^ seed.seedHi();
+        final JsonElement name = config.get("random_name");
+        if (name.getAsJsonPrimitive().isNumber()) salt = name.getAsLong();
+        else
+        {
+            final RandomSupport.Seed128bit seed = RandomSupport.seedFromHashOf(name.getAsString());
+            salt = seed.seedLo() ^ seed.seedHi();
+        }
         rarity = config.get("rarity").getAsInt();
         density = config.get("density").getAsFloat();
         minY = config.get("min_y").getAsInt();
@@ -73,28 +96,50 @@ final class GeologyVein
         project = config.has("project") && config.get("project").getAsBoolean();
         offset = config.has("project_offset") && config.get("project_offset").getAsBoolean();
         nearLava = config.has("near_lava") && config.get("near_lava").getAsBoolean();
-        indicator = config.has("indicator") && shape != Shape.KAOLIN ? new Indicator(config.getAsJsonObject("indicator")) : null;
+        indicator = config.has("indicator") ? new Indicator(config.getAsJsonObject("indicator")) : null;
         pipe = shape == Shape.PIPE ? new PipeSettings(config) : null;
 
+        int index = 0;
         for (JsonElement entry : config.getAsJsonArray("blocks"))
         {
             final JsonObject rule = entry.getAsJsonObject();
-            final List<BlockState> choices = new ArrayList<>();
-            for (JsonElement value : rule.getAsJsonArray("with"))
+            final WeightedStates weighted = new WeightedStates(rule.getAsJsonArray("with"));
+            for (JsonElement host : rule.getAsJsonArray("replace"))
             {
-                final JsonObject choice = value.getAsJsonObject();
-                final int weight = choice.has("weight") ? choice.get("weight").getAsInt() : 1;
-                final BlockState state = block(choice.get("block")).defaultBlockState();
-                choices.addAll(Collections.nCopies(weight, state));
+                final String id = host.getAsString();
+                if (id.startsWith("#")) tagTargets.add(new TaggedTarget(index, TagKey.create(Registries.BLOCK, Identifier.parse(id.substring(1))), weighted));
+                else targets.put(block(host), new Target(index, weighted));
             }
-            final BlockState[] weighted = choices.toArray(BlockState[]::new);
-            for (JsonElement host : rule.getAsJsonArray("replace")) targets.put(block(host), weighted);
+            index++;
         }
     }
 
     private static Block block(JsonElement id)
     {
-        return LFC.block(id.getAsString().substring("tfc:".length()));
+        final Identifier key = Identifier.parse(id.getAsString());
+        return BuiltInRegistries.BLOCK.getOptional(key).orElseThrow(() -> new IllegalArgumentException("Unknown vein block " + key));
+    }
+
+    static BlockState blockState(JsonElement value)
+    {
+        if (value.isJsonPrimitive()) return block(value).defaultBlockState();
+        final JsonObject normalized = value.getAsJsonObject().deepCopy();
+        if (normalized.has("Name")) normalized.add("id", normalized.remove("Name"));
+        if (normalized.has("Properties")) normalized.add("properties", normalized.remove("Properties"));
+        return BlockState.CODEC.parse(JsonOps.INSTANCE, normalized).getOrThrow();
+    }
+
+    private record Target(int index, WeightedStates states) {}
+    private record TaggedTarget(int index, TagKey<Block> tag, WeightedStates states) {}
+
+    private WeightedStates target(BlockState state)
+    {
+        final Target direct = targets.get(state.getBlock());
+        int index = direct == null ? -1 : direct.index;
+        WeightedStates selected = direct == null ? null : direct.states;
+        for (TaggedTarget tagged : tagTargets)
+            if (tagged.index > index && state.is(tagged.tag)) { index = tagged.index; selected = tagged.states; }
+        return selected;
     }
 
     // A vein origin (including the very common empty result) is reused across
@@ -143,8 +188,16 @@ final class GeologyVein
 
     void generate(WorldGenLevel level, ChunkAccess chunk, RandomSource random, int startX, int startZ)
     {
+        if (shape == Shape.KAOLIN && (Geology.climateAt(level, startX, startZ).temperature() < 18f
+            || Geology.averageGroundwater(level, startX, startZ) < 300f)) return;
+        generatePlaced(level, chunk, random, startX, startZ);
+    }
+
+    // Climate and other placement modifiers have already run for a placed pass.
+    void generatePlaced(WorldGenLevel level, ChunkAccess chunk, RandomSource random, int startX, int startZ)
+    {
         final long seed = level.getSeed();
-        final int reach = 1 + ((size + (pipe == null ? 0 : pipe.maxSkew)) >> 4);
+        final int reach = 1 + (size >> 4);
         final int cx = startX >> 4, cz = startZ >> 4;
         for (int x = cx - reach; x <= cx + reach; x++)
         {
@@ -170,42 +223,37 @@ final class GeologyVein
             {
                 final int surface = project ? level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x + entry.dx, z + entry.dz) : 0;
                 if (nearLava && !hasLava(level, cursor, x, z)) continue;
-                if (shape == Shape.KAOLIN)
-                {
-                    final Geology.Climate climate = Geology.climateAt(level.getSeed(), x, z);
-                    if (climate.temperature() < 18f || climate.rainfall() < 300f) continue;
-                }
                 // A disc's horizontal profile is constant for the entire column.
                 final float edge = sampler instanceof Disc disc ? disc.edge(x - ox, z - oz) : 1f;
                 int highest = Integer.MIN_VALUE;
                 for (int y = low; y <= high; y++)
                 {
-                    if (!level.isInsideBuildHeight(y + surface)) continue;
                     final float threshold = random.nextFloat();
-                    if (threshold >= density * edge) continue;
-                    final boolean inside = switch (sampler)
+                    final float chance = switch (sampler)
                     {
-                        case Cluster cluster -> cluster.balls.inside(x - ox, y - oy, z - oz);
-                        case Pipe pipe -> pipe.inside(x - ox, y - oy, z - oz, size, height);
-                        case Disc ignored -> shape == Shape.KAOLIN || threshold < density * edge
-                            * Mth.clampedMap(Math.abs(y - oy), 0.7f * height, height, 1f, 0.4f);
+                        case Cluster cluster -> cluster.balls.inside(x - ox, y - oy, z - oz) ? density : 0f;
+                        case Pipe pipe -> pipe.inside(x - ox, y - oy, z - oz, size, height) ? density : 0f;
+                        case Disc ignored -> shape == Shape.KAOLIN ? density * edge : density
+                            * Mth.clampedMap(Math.abs(y - oy), 0.7f * height, height, 1f, 0.4f) * edge;
                     };
-                    if (!inside) continue;
+                    if (threshold >= chance || !level.isInsideBuildHeight(y + surface)) continue;
                     cursor.set(x, y + surface, z);
-                    final Block host = chunk.getBlockState(cursor).getBlock();
+                    final BlockState hostState = chunk.getBlockState(cursor);
                     final BlockState ore;
                     if (shape == Shape.KAOLIN)
                     {
-                        if (host != Blocks.GRASS_BLOCK && host != Blocks.DIRT && host != Blocks.CLAY && host != Blocks.COARSE_DIRT) continue;
-                        ore = LFC.block(y - oy > -2 ? "red_kaolin_clay" : y - oy > -4 ? "pink_kaolin_clay" : "white_kaolin_clay").defaultBlockState();
+                        if (hostState.is(GRASS)) ore = LFC.block("kaolin_clay_grass").defaultBlockState();
+                        else if (hostState.is(KAOLIN_REPLACEABLE))
+                            ore = LFC.block(y - oy > -2 ? "red_kaolin_clay" : y - oy > -4 ? "pink_kaolin_clay" : "white_kaolin_clay").defaultBlockState();
+                        else continue;
                     }
                     else
                     {
-                        final BlockState[] states = targets.get(host);
+                        final WeightedStates states = target(hostState);
                         if (states == null) continue;
-                        ore = states[random.nextInt(states.length)];
+                        ore = states.get(random);
                     }
-                    chunk.setBlockState(cursor, ore);
+                    level.setBlock(cursor, ore, 3);
                     highest = cursor.getY();
                 }
                 if (indicator != null && highest != Integer.MIN_VALUE)
@@ -216,59 +264,20 @@ final class GeologyVein
         }
     }
 
-    // SoilDiscFeature settings for shallow and deep river deposits.
-    static void placeDeposits(WorldGenLevel level, ChunkAccess chunk, RandomSource random, GeologyLayers layers, int startX, int startZ)
-    {
-        final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (String mineral : Ores.DEPOSITS)
-        {
-            for (int pass = 0; pass < 2; pass++)
-            {
-                final boolean deep = pass == 1;
-                if (random.nextInt(deep ? 24 : 12) != 0) continue;
-                final int ox = startX + random.nextInt(16), oz = startZ + random.nextInt(16);
-                final int surface = level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, ox, oz);
-                final var biome = level.getBiome(cursor.set(ox, surface, oz));
-                if (!biome.is(BiomeTags.IS_RIVER) && (biome.is(BiomeTags.IS_OCEAN) || !level.getBlockState(cursor).is(Blocks.WATER))) continue;
-                final int oy = deep ? random.nextInt(40, 64) : surface;
-                final int radius = deep ? random.nextInt(3, 10) : random.nextInt(1, 3);
-                final int thickness = deep ? 3 : 2;
-                final Metaballs2D shape = Metaballs2D.simple(new XoroshiroRandomSource(random.nextLong(), random.nextLong()), radius * 2);
-                for (int x = Math.max(startX, ox - radius); x <= Math.min(startX + 15, ox + radius); x++)
-                {
-                    for (int z = Math.max(startZ, oz - radius); z <= Math.min(startZ + 15, oz + radius); z++)
-                    {
-                        if (!shape.inside(x - ox, z - oz)) continue;
-                        for (int y = oy - thickness; y <= oy + thickness; y++)
-                        {
-                            if (!level.isInsideBuildHeight(y) || random.nextFloat() >= 0.9f) continue;
-                            final BlockState host = chunk.getBlockState(cursor.set(x, y, z));
-                            final GeologyLayers.Rock rock = layers.rock(host.getBlock());
-                            if (rock != null && host == (deep ? rock.raw() : rock.gravel()))
-                            {
-                                chunk.setBlockState(cursor, LFC.block("deposit/" + mineral + "/" + rock.id()).defaultBlockState());
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     private static boolean hasLava(WorldGenLevel level, BlockPos.MutableBlockPos cursor, int x, int z)
     {
         if (level.isOutsideBuildHeight(-55)) return false;
         for (int dx = x - 4; dx <= x + 4; dx++)
             for (int dz = z - 4; dz <= z + 4; dz++)
-                if (level.getBlockState(cursor.set(dx, -55, dz)).is(Blocks.LAVA)) return true;
+                if (level.getFluidState(cursor.set(dx, -55, dz)).getType() == Fluids.LAVA) return true;
         return false;
     }
 
-    private record Indicator(BlockState state, int depth, int rarity, int undergroundRarity, int count)
+    private record Indicator(WeightedStates states, int depth, int rarity, int undergroundRarity, int count)
     {
         Indicator(JsonObject config)
         {
-            this(block(config.getAsJsonArray("blocks").get(0).getAsJsonObject().get("block")).defaultBlockState(),
+            this(new WeightedStates(config.getAsJsonArray("blocks")),
                 config.get("depth").getAsInt(), config.get("rarity").getAsInt(), config.get("underground_rarity").getAsInt(),
                 config.get("underground_count").getAsInt());
         }
@@ -279,23 +288,79 @@ final class GeologyVein
             {
                 final int px = scatter(random, x), pz = scatter(random, z);
                 final int py = level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, px, pz);
-                if (level.isInsideBuildHeight(py) && Math.abs(py - highest) < depth) Geology.placeOnGround(level, cursor.set(px, py, pz), state);
+                if (level.isInsideBuildHeight(py) && Math.abs(py - highest) < depth) placeIndicator(level, cursor.set(px, py, pz), states.get(random));
             }
             for (int i = 0; i < count; i++)
             {
                 if (undergroundRarity > 1 && random.nextInt(undergroundRarity) != 0) continue;
-                final int px = scatter(random, x), pz = scatter(random, z);
-                final int py = low + random.nextInt(Math.max(1, high - low)) + random.nextInt(32) - random.nextInt(8);
-                if (level.isInsideBuildHeight(py) && py <= level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, px, pz) - 5)
+                final int px = scatter(random, x);
+                final int py = low + (high > low ? random.nextInt(high - low) : 0) + random.nextInt(32) - random.nextInt(8);
+                final int pz = scatter(random, z);
+                if (py <= level.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, px, pz) - 5)
                 {
-                    Geology.placeOnGround(level, cursor.set(px, py, pz), state);
+                    final BlockState state = states.get(random);
+                    if (level.isInsideBuildHeight(py)) placeIndicator(level, cursor.set(px, py, pz), state);
                 }
             }
         }
 
         private static int scatter(RandomSource random, int coordinate)
         {
-            return (coordinate & ~15) + ((coordinate + random.nextInt(15) - random.nextInt(15)) & 15);
+            return coordinate + random.nextInt(15) - random.nextInt(15);
+        }
+
+        private static void placeIndicator(WorldGenLevel level, BlockPos pos, BlockState state)
+        {
+            final BlockState existing = level.getBlockState(pos);
+            final var fluid = existing.getFluidState();
+            final boolean emptyFluid = !fluid.isEmpty() && existing.getBlock() == fluid.getType().defaultFluidState().createLegacyBlock().getBlock();
+            if (!existing.isAir() && !emptyFluid && !existing.is(REPLACEABLE)) return;
+            if (!fluid.isEmpty())
+            {
+                if (state.hasProperty(StoneGroundFluid.FLUID) && StoneGroundFluid.canContain(fluid))
+                {
+                    if (fluid.getType() == RiverWater.RIVER) return;
+                    state = StoneGroundFluid.fillForPlacement(state, fluid);
+                }
+                else if (state.hasProperty(BlockStateProperties.WATERLOGGED) && fluid.getType() == Fluids.WATER)
+                    state = state.setValue(BlockStateProperties.WATERLOGGED, true);
+                else return;
+            }
+            if (state.canSurvive(level, pos)) level.setBlock(pos, state, 3);
+        }
+    }
+
+    private static final class WeightedStates
+    {
+        private final List<BlockState> states = new ArrayList<>();
+        private final List<Double> cumulative = new ArrayList<>();
+        private double total;
+
+        WeightedStates(com.google.gson.JsonArray entries)
+        {
+            for (JsonElement value : entries)
+            {
+                final JsonObject entry = value.getAsJsonObject();
+                final double weight = entry.has("weight") ? entry.get("weight").getAsDouble() : 1d;
+                if (entries.size() == 1 || weight > 0)
+                {
+                    states.add(blockState(entry.get("block")));
+                    total += weight;
+                    cumulative.add(total);
+                }
+            }
+            if (states.isEmpty()) throw new IllegalArgumentException("Empty vein state list");
+        }
+
+        BlockState get(RandomSource random)
+        {
+            // IWeighted.get(RandomSource) consumes a double even for a singleton.
+            final double value = random.nextDouble() * total;
+            for (int i = 0; i < states.size() - 1; i++)
+            {
+                if (value < cumulative.get(i)) return states.get(i);
+            }
+            return states.get(states.size() - 1);
         }
     }
 
@@ -325,7 +390,7 @@ final class GeologyVein
 
         Pipe create(RandomSource random, float angle)
         {
-            return new Pipe(sign < random.nextFloat() ? 1 : -1, Mth.cos(angle), Mth.sin(angle),
+            return new Pipe(sign < random.nextFloat() ? 1 : -1, LegacyWorldgenMath.cos(angle), LegacyWorldgenMath.sin(angle),
                 random.nextInt(minSkew, maxSkew + 1), random.nextInt(minSlant, maxSlant + 1));
         }
     }
@@ -340,7 +405,8 @@ final class GeologyVein
             final double scale = (double) y / height;
             x += skew * sx * scale;
             z += skew * sz * scale;
-            double radius = size - slant * (sign * scale + 0.5) + noise;
+            final double yFactor = (double) sign * scale + 0.5D;
+            double radius = size * (1 - yFactor) + (size - slant) * yFactor + noise;
             final int taper = height - 3 * size;
             if (distance > taper) radius = Mth.map(distance, taper, height, radius, -size);
             return x * x + z * z < radius * radius;

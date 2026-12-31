@@ -42,8 +42,10 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 
 import net.dries007.tfc.fabric.util.data.Deposit;
 
-final class OrePan extends Item
+public final class OrePan extends Item
 {
+    public static boolean isPan(ItemStack stack) { return stack.getItem() instanceof OrePan || stack.getItem() instanceof Empty; }
+
     private static final SoundEvent PANNING = SoundEvent.createVariableRangeEvent(LFC.id("item.pan.use"));
     private static final Map<Block, Identifier> MODELS = new HashMap<>();
     private static final Map<Identifier, Identifier> DEPOSITS = new HashMap<>();

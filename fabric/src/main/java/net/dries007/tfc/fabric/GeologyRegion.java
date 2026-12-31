@@ -48,23 +48,40 @@ final class GeologyRegion
     }
 
     private final long seed;
+    final GeologySettings settings;
+    final GeologyLayers layers;
     final long aquiferSeed;
     private final RegionGenerator generator;
     private final ThreadLocal<Grid> climateGrid = ThreadLocal.withInitial(Grid::new);
     private final ConcurrentArea<ForestType> forests;
     private final ConcurrentArea<BiomeExtension> biomes;
     final ThreadLocal<Area> rocks;
-    final Noise2D height, skewX, skewZ, tuff;
+    final Noise2D height, skewX, skewZ;
 
     private GeologyRegion(long levelSeed)
     {
+        this(levelSeed, null);
+    }
+
+    static GeologyRegion create(long seed, java.util.Optional<GeologySettings> settings)
+    {
+        return new GeologyRegion(seed, settings.orElse(null));
+    }
+
+    private GeologyRegion(long levelSeed, GeologySettings worldSettings)
+    {
         seed = levelSeed;
+        settings = worldSettings;
+        layers = worldSettings == null ? LAYERS : new GeologyLayers(worldSettings.rockLayerSettings());
         final Seed sequence = Seed.of(seed);
-        final RegionGenerator.Settings settings = new RegionGenerator.Settings(
+        final RegionGenerator.Settings regionSettings = worldSettings == null ? new RegionGenerator.Settings(
             SETTINGS.get("continentalness").getAsFloat(), SETTINGS.get("finite_continents").getAsBoolean(),
             SETTINGS.get("temperature_scale").getAsInt(), constant("temperature_constant"),
-            SETTINGS.get("rainfall_scale").getAsInt(), constant("rainfall_constant"), LAYERS::isKarst);
-        generator = new RegionGenerator(settings, sequence);
+            SETTINGS.get("rainfall_scale").getAsInt(), constant("rainfall_constant"), layers::isKarst)
+            : new RegionGenerator.Settings(worldSettings.continentalness(), worldSettings.finiteContinents(),
+                worldSettings.temperatureScale(), worldSettings.temperatureConstant(),
+                worldSettings.rainfallScale(), worldSettings.rainfallConstant(), layers::isKarst);
+        generator = new RegionGenerator(regionSettings, sequence);
         rocks = ThreadLocal.withInitial(TFCLayers.createOverworldRockLayer(generator, sequence.next()));
         height = new OpenSimplex2D(sequence.next()).octaves(3).scaled(43, 63).spread(0.014f);
         skewX = new OpenSimplex2D(sequence.next()).octaves(2).scaled(-1.8f, 1.8f).spread(0.01f);
@@ -73,7 +90,6 @@ final class GeologyRegion
         forests = new ConcurrentArea<>(TFCLayers.createOverworldForestLayer(forestSeed, IArtist.nope()), ForestType::valueOf);
         biomes = new ConcurrentArea<>(TFCLayers.createRegionBiomeLayer(generator, sequence), TFCLayers::getFromLayerId);
         aquiferSeed = sequence.next();
-        tuff = new OpenSimplex2D(forestSeed).octaves(2).spread(0.006f);
     }
 
     void bind(RegionBiomeSource source)

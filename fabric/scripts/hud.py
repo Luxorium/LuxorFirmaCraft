@@ -16,6 +16,9 @@ def generate(source, output):
     out.write_text(original[:original.index('package ')] + '''package net.dries007.tfc.fabric;
 
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
+import net.minecraft.client.DeltaTracker;
+import java.util.function.BooleanSupplier;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudStatusBarHeightRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.Minecraft;
@@ -25,7 +28,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.dries007.tfc.config.HealthDisplayStyle;
 
 final class SurvivalHud
 {
@@ -37,28 +39,116 @@ final class SurvivalHud
 
     static void register()
     {
-        HudElementRegistry.replaceElement(HEALTH, original -> graphics -> {
+        SurvivalHudConfig.load();
+        HudElementRegistry.replaceElement(HEALTH, original -> conditional(original, () -> !SurvivalHudConfig.health, graphics -> {
             final Player player = camera();
             if (player != null) health(graphics, player, HEALTH);
-        });
-        HudStatusBarHeightRegistry.replaceLeft(HEALTH, original -> player -> camera() == null ? 0 : 10);
-        HudElementRegistry.replaceElement(VanillaHudElements.MOUNT_HEALTH, original -> graphics -> {});
-        HudStatusBarHeightRegistry.replaceRight(VanillaHudElements.MOUNT_HEALTH, original -> player -> 0);
+        }));
+        HudStatusBarHeightRegistry.replaceLeft(HEALTH, original -> player -> !SurvivalHudConfig.health
+            ? original.getStatusBarHeight(player) : camera() == null ? 0 : 10);
+        HudElementRegistry.replaceElement(VanillaHudElements.MOUNT_HEALTH, original -> conditional(original,
+            () -> !SurvivalHudConfig.health, graphics -> {}));
+        HudStatusBarHeightRegistry.replaceRight(VanillaHudElements.MOUNT_HEALTH, original -> player -> !SurvivalHudConfig.health
+            ? original.getStatusBarHeight(player) : 0);
         HudElementRegistry.attachElementAfter(HEALTH, MOUNT, graphics -> {
             final Player player = camera();
-            if (player != null && player.getVehicle() instanceof LivingEntity living) health(graphics, living, MOUNT);
+            if (SurvivalHudConfig.health && player != null && player.getVehicle() instanceof LivingEntity living) health(graphics, living, MOUNT);
         });
-        HudStatusBarHeightRegistry.addLeft(MOUNT, player -> camera() != null && player.getVehicle() instanceof LivingEntity ? 10 : 0);
-        HudElementRegistry.replaceElement(FOOD, original -> graphics -> {
+        HudStatusBarHeightRegistry.addLeft(MOUNT, player -> SurvivalHudConfig.health && camera() != null && player.getVehicle() instanceof LivingEntity ? 10 : 0);
+        HudElementRegistry.replaceElement(FOOD, original -> conditional(original, () -> !SurvivalHudConfig.hunger, graphics -> {
             final Player player = camera();
             if (player != null) meter(graphics, FOOD, 0, player.getFoodData().getFoodLevel() / 20f, 0f);
-        });
-        HudStatusBarHeightRegistry.replaceRight(FOOD, original -> player -> camera() == null ? 0 : 6);
-        HudElementRegistry.attachElementAfter(FOOD, WATER, graphics -> {
+        }));
+        HudStatusBarHeightRegistry.replaceRight(FOOD, original -> player -> !SurvivalHudConfig.hunger
+            ? original.getStatusBarHeight(player) : camera() == null ? 0 : 6);
+        HudElementRegistry.attachElementBefore(FOOD, WATER, graphics -> {
             final Player player = camera();
-            if (player != null) meter(graphics, WATER, 90, Survival.thirst(player) / 100f, Survival.overheat(player));
+            if (SurvivalHudConfig.thirst && player != null) meter(graphics, WATER, 90, Survival.thirst(player) / 100f, Survival.overheat(player));
         });
-        HudStatusBarHeightRegistry.addRight(WATER, player -> camera() == null ? 0 : 6);
+        HudStatusBarHeightRegistry.addRight(WATER, player -> !SurvivalHudConfig.thirst || camera() == null ? 0 : 6);
+        HudElementRegistry.replaceElement(VanillaHudElements.INFO_BAR, original -> conditional(original,
+            () -> SurvivalHudConfig.experience || locatorVisible(), graphics -> {}));
+        HudElementRegistry.replaceElement(VanillaHudElements.INFO_BAR_FOREGROUND, original -> conditional(original,
+            () -> SurvivalHudConfig.experience || locatorVisible(), graphics -> {}));
+        HudElementRegistry.replaceElement(VanillaHudElements.EXPERIENCE_LEVEL, original -> conditional(original,
+            () -> SurvivalHudConfig.experience, graphics -> {}));
+        HudStatusBarHeightRegistry.replaceLeft(VanillaHudElements.INFO_BAR, original -> player -> Math.max(0, original.getStatusBarHeight(player) - bump()));
+        HudStatusBarHeightRegistry.replaceRight(VanillaHudElements.INFO_BAR, original -> player -> Math.max(0, original.getStatusBarHeight(player) - bump()));
+        HudElementRegistry.attachElementAfter(VanillaHudElements.INFO_BAR_FOREGROUND, LFC.id("vertical_jump_bar"), SurvivalHud::jump);
+        HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, LFC.id("chisel_mode"), SurvivalHud::chisel);
+        HudElementRegistry.addLast(LFC.id("ink_splatter"), SurvivalHud::ink);
+    }
+
+    private static HudElement conditional(HudElement original, BooleanSupplier useOriginal, HudElement replacement)
+    {
+        return new HudElement()
+        {
+            @Override public void update(DeltaTracker delta) { original.update(delta); replacement.update(delta); }
+            @Override public void extractRenderState(GuiGraphicsExtractor graphics)
+            {
+                (useOriginal.getAsBoolean() ? original : replacement).extractRenderState(graphics);
+            }
+        };
+    }
+
+    private static boolean locatorVisible()
+    {
+        final var client = Minecraft.getInstance();
+        final var player = client.player;
+        if (player == null || client.gameMode == null || !player.connection.getWaypointManager().hasWaypoints()) return false;
+        final var mount = player.jumpableVehicle();
+        if (mount != null && (player.getJumpRidingScale() > 0 || mount.getJumpCooldown() > 0)) return false;
+        return !client.gameMode.hasExperience() || player.experienceDisplayStartTick + 100 <= player.tickCount;
+    }
+
+    private static int bump()
+    {
+        if (SurvivalHudConfig.experience || locatorVisible()) return 0;
+        final var player = Minecraft.getInstance().player;
+        return switch (SurvivalHudConfig.experienceLayout)
+        {
+            case HOVER -> 0;
+            case BUMP -> player != null && player.jumpableVehicle() != null ? 0 : 6;
+            case LEFT_HOTBAR -> 6;
+        };
+    }
+
+    private static void jump(GuiGraphicsExtractor graphics)
+    {
+        final var player = Minecraft.getInstance().player;
+        if (SurvivalHudConfig.experience || SurvivalHudConfig.experienceLayout != SurvivalHudConfig.ExperienceLayout.LEFT_HOTBAR
+            || player == null || player.jumpableVehicle() == null || Minecraft.getInstance().gui.hud.isHidden()) return;
+        final int height = SurvivalHudConfig.health ? 42 : 32;
+        final int u = SurvivalHudConfig.health ? 186 : 175;
+        final int x = graphics.guiWidth() / 2 - 97;
+        final int amount = Math.clamp((int) (player.getJumpRidingScale() * (height + 1)), 0, height);
+        bar(graphics, x, graphics.guiHeight() - height, u, 36, 5, height);
+        if (amount > 0) bar(graphics, x, graphics.guiHeight() - amount, u + 5, 36 + height - amount, 5, amount);
+    }
+
+    private static void chisel(GuiGraphicsExtractor graphics)
+    {
+        final Minecraft client = Minecraft.getInstance();
+        if (client.gui.hud.isHidden() || !(client.getCameraEntity() instanceof Player player)
+            || !(player.getMainHandItem().getItem() instanceof OreChisel)) return;
+        final var hammer = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
+            Identifier.fromNamespaceAndPath("c", "tools/hammer"));
+        final int u;
+        if (!player.getOffhandItem().is(hammer)) u = 60;
+        else u = switch (OreChisel.mode(player).getSerializedName()) { case "slab" -> 40; case "stair" -> 20; default -> 0; };
+        bar(graphics, graphics.guiWidth() / 2 + 100, graphics.guiHeight() - 21, u, 58, 20, 20);
+    }
+
+    private static void ink(GuiGraphicsExtractor graphics)
+    {
+        final Minecraft client = Minecraft.getInstance();
+        final Player player = client.player;
+        if (!SurvivalHudConfig.ink || client.gui.hud.isHidden() || !client.options.getCameraType().isFirstPerson() || player == null) return;
+        final Identifier texture;
+        if (InkEffects.INK != null && player.hasEffect(InkEffects.INK)) texture = LFC.id("textures/misc/ink_splatter.png");
+        else if (InkEffects.GLOW_INK != null && player.hasEffect(InkEffects.GLOW_INK)) texture = LFC.id("textures/misc/glow_ink_splatter.png");
+        else return;
+        graphics.blit(GuiPipeline.TEXTURED, texture, 0, 0, 0, 0, graphics.guiWidth(), graphics.guiHeight(), 1, 1, 1, 1);
     }
 
     private static Player camera()
@@ -89,8 +179,8 @@ final class SurvivalHud
         final float maxHealth = entity.getMaxHealth();
         bar(graphics, x, y, 0, 0, 81, 9);
 ''' + bars + '''
-        // Nutrition already adjusts the synchronized maximum health attribute.
-        final String text = HealthDisplayStyle.TFC.format(currentHealth, maxHealth);
+        final float modifier = entity instanceof Player player ? SurvivalNutrition.healthMultiplier(player) : 1f;
+        final String text = SurvivalHudConfig.healthStyle.format(currentHealth * modifier, maxHealth * modifier);
         final var font = Minecraft.getInstance().font;
         final int left = x + 41 - font.width(text) / 2;
         graphics.text(font, text, left + 1, y + 1, SHADOW, false);
@@ -98,6 +188,15 @@ final class SurvivalHud
     }
 }
 '''.replace('SHADOW', hex(shadow)))
+
+    climate = (Path(source) / 'net/dries007/tfc/util/climate/KoppenClimateClassification.java').read_text()
+    (out.parent / 'KoppenClimateClassification.java').write_text(
+        climate.replace('package net.dries007.tfc.util.climate;', 'package net.dries007.tfc.fabric;'))
+    day = (Path(source) / 'net/dries007/tfc/util/calendar/Day.java').read_text()
+    day = day.replace('package net.dries007.tfc.util.calendar;', 'package net.dries007.tfc.fabric;')
+    day = day.replace('import net.dries007.tfc.util.Helpers;', 'import net.dries007.tfc.fabric.util.calendar.Month;\nimport java.util.Locale;')
+    day = day.replace('return Helpers.translateEnum(day);', 'return Component.translatable("tfc.enum.day." + day.name().toLowerCase(Locale.ROOT));')
+    (out.parent / 'Day.java').write_text(day)
 
 
 if __name__ == '__main__':

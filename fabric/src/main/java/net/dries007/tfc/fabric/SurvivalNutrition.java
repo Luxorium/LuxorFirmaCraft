@@ -7,32 +7,57 @@
 package net.dries007.tfc.fabric;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentTarget;
+import net.fabricmc.fabric.api.attachment.v1.AttachmentSyncPredicate;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.entity.player.Player;
+
+import net.dries007.tfc.fabric.common.component.food.FoodData;
+import net.dries007.tfc.fabric.config.SurvivalConfig;
 
 final class SurvivalNutrition
 {
     static final String[] NAMES = {"grain", "fruit", "vegetables", "protein", "dairy"};
-    private static final int WINDOW = 80;
     private static final Identifier HEALTH = LFC.id("nutrition");
-    private static final AttachmentType<List<Item>> MEALS = AttachmentRegistry.create(LFC.id("meals"),
-        builder -> builder.persistent(BuiltInRegistries.ITEM.byNameCodec().listOf()).copyOnDeath());
+    private static final AttachmentType<List<Item>> LEGACY_MEALS = AttachmentRegistry.create(LFC.id("meals"),
+        builder -> builder.persistent(BuiltInRegistries.ITEM.byNameCodec().listOf()));
+    private static final AttachmentType<List<FoodData>> MEALS = AttachmentRegistry.create(LFC.id("meal_snapshots"),
+        builder -> builder.persistent(FoodData.LIST_CODEC));
+    private static final AttachmentType<float[]> SCORES = AttachmentRegistry.create(LFC.id("nutrition_scores"),
+        builder -> builder.syncWith(FoodData.NUTRITION_STREAM_CODEC, AttachmentSyncPredicate.targetOnly()));
 
     static void register()
     {
+        ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) -> {
+            Survival.copyForRespawn(oldPlayer, newPlayer, alive);
+            OreChisel.copyForRespawn(oldPlayer, newPlayer, alive);
+            if (alive || SurvivalConfig.get().keepNutritionAfterDeath())
+            {
+                ((AttachmentTarget) newPlayer).setAttached(MEALS, List.copyOf(meals((AttachmentTarget) oldPlayer)));
+            }
+            else
+            {
+                ((AttachmentTarget) newPlayer).setAttached(MEALS, List.of());
+            }
+        });
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> Survival.refreshPlayer(newPlayer));
+        ServerPlayerEvents.JOIN.register(Survival::refreshPlayer);
+        ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, oldLevel, newLevel) -> Survival.refreshPlayer(player));
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) -> dispatcher.register(Commands.literal("tfc")
             .then(Commands.literal("nutrition").executes(context -> {
                 final ServerPlayer player = context.getSource().getPlayerOrException();
@@ -48,70 +73,75 @@ final class SurvivalNutrition
             }))));
     }
 
-    static void record(ServerPlayer player, Item item)
+    static void importMeals(AttachmentTarget target, List<FoodData> meals)
+    {
+        if (!target.hasAttached(MEALS) && !target.hasAttached(LEGACY_MEALS))
+            target.setAttached(MEALS, List.copyOf(meals));
+    }
+
+    static void record(ServerPlayer player, FoodData food)
     {
         final AttachmentTarget target = (AttachmentTarget) player;
-        final List<Item> meals = target.getAttachedOrElse(MEALS, List.of());
-        if (hunger(item) == 0 && !meals.isEmpty() && hunger(meals.getFirst()) == 0) return;
-        final List<Item> next = new ArrayList<>();
-        next.add(item);
-        int total = hunger(item);
-        for (Item previous : meals)
-        {
-            if (total >= WINDOW) break;
-            next.add(previous);
-            total += hunger(previous);
-        }
+        final List<FoodData> meals = meals(target);
+        if (!SurvivalNutritionMath.accepts(meals, food)) return;
+        final List<FoodData> next = new ArrayList<>();
+        next.add(food);
+        next.addAll(meals);
         target.setAttached(MEALS, List.copyOf(next));
+        updateScores(player);
     }
 
-    private static int hunger(Item item)
+    private static List<FoodData> meals(AttachmentTarget target)
     {
-        final SurvivalFood.Profile food = SurvivalFood.PROFILES.get(item);
-        return food == null ? 0 : food.hunger();
+        List<FoodData> meals = target.getAttached(MEALS);
+        if (meals == null)
+        {
+            final List<FoodData> imported = new ArrayList<>();
+            for (Item item : target.getAttachedOrElse(LEGACY_MEALS, List.of()))
+            {
+                final SurvivalFood.Profile profile = SurvivalFood.PROFILES.get(item);
+                if (profile != null) imported.add(profile.food());
+            }
+            meals = List.copyOf(imported);
+            target.setAttached(MEALS, meals);
+        }
+        return meals;
     }
 
-    private static float[] scores(ServerPlayer player)
+    static float[] scores(Player player)
     {
-        final float[] scores = new float[NAMES.length];
-        int remaining = WINDOW - Math.max(20 - player.getFoodData().getFoodLevel(), 0);
-        for (Item item : ((AttachmentTarget) player).getAttachedOrElse(MEALS, List.of()))
-        {
-            final SurvivalFood.Profile profile = SurvivalFood.PROFILES.get(item);
-            if (profile == null) continue;
-            final int weight = Math.min(remaining, Math.max(profile.hunger(), 1));
-            for (int i = 0; i < scores.length; i++) scores[i] += weight * profile.nutrients()[i];
-            remaining = Math.max(0, remaining - profile.hunger());
-            if (remaining == 0) break;
-        }
-        for (int i = 0; i < scores.length; i++)
-        {
-            final float baseline = i == 4 ? 0f : 0.5f;
-            scores[i] = Math.min(1f, (scores[i] + remaining * baseline) / WINDOW);
-        }
-        return scores;
+        final float[] scores = ((AttachmentTarget) player).getAttached(SCORES);
+        return scores == null ? new float[]{0.5f, 0.5f, 0.5f, 0.5f, 0f} : scores.clone();
+    }
+
+    static void updateScores(ServerPlayer player)
+    {
+        final AttachmentTarget target = (AttachmentTarget) player;
+        final List<FoodData> records = meals(target);
+        final SurvivalNutritionMath.Result calculation = SurvivalNutritionMath.calculate(records,
+            player.getFoodData().getFoodLevel(), SurvivalConfig.get().nutritionWindow());
+        if (calculation.retained() < records.size())
+            target.setAttached(MEALS, List.copyOf(records.subList(0, calculation.retained())));
+        final float[] values = calculation.scores();
+        if (!Arrays.equals(values, target.getAttached(SCORES))) target.setAttached(SCORES, values);
+    }
+
+    static float healthMultiplier(Player player)
+    {
+        float average = 0;
+        for (float score : scores(player)) average += score;
+        average /= NAMES.length;
+        final SurvivalConfig config = SurvivalConfig.get();
+        return average < 0.4f
+            ? config.minimumHealth() + (config.defaultHealth() - config.minimumHealth()) * (average / 0.4f)
+            : config.defaultHealth() + (config.maximumHealth() - config.defaultHealth()) * Math.min(1, (average - 0.4f) / 0.55f);
     }
 
     static void updateHealth(ServerPlayer player)
     {
+        updateScores(player);
+        // Clear modifiers left by earlier versions of the port.
         final var health = player.getAttribute(Attributes.MAX_HEALTH);
-        if (health == null) return;
-        if (player.isCreative() || player.isSpectator())
-        {
-            if (health.hasModifier(HEALTH)) health.removeModifier(HEALTH);
-            return;
-        }
-        float average = 0;
-        for (float score : scores(player)) average += score;
-        average /= NAMES.length;
-        final float multiplier = average < 0.4f
-            ? 0.2f + 0.65f * (average / 0.4f)
-            : 0.85f + 2.15f * Math.min(1, (average - 0.4f) / 0.55f);
-        final AttributeModifier previous = health.getModifier(HEALTH);
-        if (previous == null || previous.amount() != multiplier - 1)
-        {
-            health.addOrUpdateTransientModifier(new AttributeModifier(HEALTH, multiplier - 1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-            if (player.getHealth() > player.getMaxHealth()) player.setHealth(player.getMaxHealth());
-        }
+        if (health != null && health.hasModifier(HEALTH)) health.removeModifier(HEALTH);
     }
 }

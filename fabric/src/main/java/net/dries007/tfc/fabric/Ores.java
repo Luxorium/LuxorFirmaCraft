@@ -53,8 +53,6 @@ final class Ores
         LFC.item("ore/halite", Item::new);
         LFC.item("powder/salt", Item::new);
 
-        loose("groundcover/pumice");
-        loose("groundcover/obsidian_shard");
         OrePan.register();
         OreProspecting.register();
         OreTools.register();

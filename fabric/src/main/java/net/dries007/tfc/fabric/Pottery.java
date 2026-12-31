@@ -37,6 +37,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.phys.BlockHitResult;
@@ -45,14 +46,16 @@ import net.minecraft.world.phys.Vec3;
 
 final class Pottery
 {
+    private static final net.minecraft.sounds.SoundEvent FIRESTARTER_SOUND = net.minecraft.sounds.SoundEvent.createVariableRangeEvent(LFC.id("item.firestarter.use"));
     private static final TagKey<Item> KNIVES = TagKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath("c", "tools/knife"));
     private static final Recipes RECIPES = readRecipes();
-    private static FirepitAction firepit = (level, pos, player) -> false;
+    enum FirepitResult { PASS, FAILED, SUCCESS }
+    private static FirepitAction firepit = (level, pos, player, chance) -> FirepitResult.PASS;
 
     @FunctionalInterface
     interface FirepitAction
     {
-        boolean test(ServerLevel level, BlockPos pos, Player player);
+        FirepitResult test(ServerLevel level, BlockPos pos, Player player, float baseChance);
     }
 
     static void registerFirepit(FirepitAction light)
@@ -78,29 +81,45 @@ final class Pottery
 
     static void register()
     {
+        net.minecraft.core.Registry.register(BuiltInRegistries.SOUND_EVENT, FIRESTARTER_SOUND.location(), FIRESTARTER_SOUND);
+        PotteryLegacyComponents.register();
+        PotteryJug.registerComponent();
+        PotteryLargeVessel.register();
+        CastingChannel.register();
+        MoldTable.register();
+        GlassBowl.register();
         LFC.item("straw", Item::new);
         LFC.item("kaolin_clay", Item::new);
         LFC.item("firestarter", p -> new Firestarter(p.durability(8)));
-        final Block thatch = LFC.block("thatch", p -> new Block(p.strength(0.6f).sound(BlockSoundSets.GRASS).ignitedByLava()));
-        FlammableBlockRegistry.getDefaultInstance().add(thatch, 60, 20);
-        for (String color : List.of("white", "pink", "red"))
-        {
-            LFC.block(color + "_kaolin_clay", p -> new Block(p.strength(0.6f).sound(BlockSoundSets.GRAVEL)));
-        }
+        final Block thatch = LFC.block("thatch", Thatch::new);
+        FlammableBlockRegistry.getDefaultInstance().add(thatch, 100, 50);
+        LFC.block("white_kaolin_clay", p -> new Block(p.mapColor(MapColor.TERRACOTTA_WHITE).strength(5f).sound(BlockSoundSets.GRAVEL)));
+        LFC.block("pink_kaolin_clay", p -> new Block(p.mapColor(MapColor.COLOR_PINK).strength(4.5f).sound(BlockSoundSets.GRAVEL)));
+        LFC.block("red_kaolin_clay", p -> new Block(p.mapColor(MapColor.COLOR_RED).strength(4f).sound(BlockSoundSets.GRAVEL)));
         for (String path : RECIPES.items)
         {
+            if (path.equals("channel") || path.equals("mold_table") || path.equals("ceramic/bowl") || path.equals("crucible") || path.equals("ceramic/large_vessel") || path.startsWith("ceramic/large_vessel/")) continue;
             LFC.item(path, p -> {
                 if (path.equals("ceramic/vessel") || path.endsWith("_glazed_vessel")) return new VesselItem(p.stacksTo(1));
+                if (path.equals("ceramic_blowpipe")) return new BlowpipeItem(p.stacksTo(1), false);
                 if (path.endsWith("_mold")) return new MoldItem(p.stacksTo(1));
                 if (path.equals("ceramic/jug")) return new PotteryJug(p.stacksTo(1));
-                if (path.startsWith("ceramic/large_vessel") || path.equals("crucible") || path.equals("channel") || path.equals("mold_table"))
-                    p.useBlockDescriptionPrefix();
                 if (path.contains("vessel") || path.equals("ceramic_blowpipe"))
                     p.stacksTo(1);
                 return new Item(p);
             });
         }
+        PotteryJug.registerStorage();
+        for (String path : RECIPES.items)
+            if (path.equals("ceramic/vessel") || path.endsWith("_glazed_vessel") || path.endsWith("_mold"))
+                PotteryMetalStorage.registerItem(LFC.item(path));
+        for (String path : RECIPES.items)
+            if (path.equals("ceramic/vessel") || path.endsWith("_glazed_vessel"))
+                net.fabricmc.fabric.api.transfer.v1.item.ItemStorage.ITEM.registerForItems(
+                    (stack, context) -> new PotteryVesselStorage(context, stack.getItem()), LFC.item(path));
         PotteryKiln.register();
+        PotteryPlacedItem.register();
+        PotteryQuernRecipe.register();
         PotteryQuern.register();
         PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, entity) -> {
             if (player.isCreative() || !(state.is(Blocks.SHORT_GRASS) || state.is(Blocks.TALL_GRASS))) return;
@@ -117,17 +136,16 @@ final class Pottery
         return stack.isEmpty() ? null : RECIPES.firing.get(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
     }
 
-    static boolean canGrind(ItemStack stack)
+    static boolean canGrind(ServerLevel level, ItemStack stack)
     {
-        return !stack.isEmpty() && RECIPES.grinding.containsKey(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+        return !stack.isEmpty() && level.recipeAccess().getRecipeFor(PotteryQuernRecipe.TYPE, new PotteryQuernRecipe.Input(stack), level).isPresent();
     }
 
     static ItemStack grind(ServerLevel level, ItemStack stack)
     {
-        final Product product = RECIPES.grinding.get(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
-        if (product == null || Survival.isRotten(level, stack)) return ItemStack.EMPTY;
-        final ItemStack output = new ItemStack(BuiltInRegistries.ITEM.getOptional(Identifier.parse(product.id)).orElseThrow(), product.count);
-        return Survival.copyAge(level, stack, output);
+        final PotteryQuernRecipe.Input input = new PotteryQuernRecipe.Input(stack);
+        return level.recipeAccess().getRecipeFor(PotteryQuernRecipe.TYPE, input, level)
+            .map(recipe -> recipe.value().assemble(level, input)).orElse(ItemStack.EMPTY);
     }
 
     private static final class Firestarter extends Item
@@ -162,30 +180,103 @@ final class Pottery
         {
             if (!(entity instanceof Player player)) return;
             final BlockHitResult hit = getPlayerPOVHitResult(level, player, ClipContext.Fluid.NONE);
+            if (left == 1 && level instanceof ServerLevel && !player.isCreative())
+            {
+                final boolean hadItem = !stack.isEmpty();
+                stack.hurtAndBreak(1, player, player.getUsedItemHand());
+                if (hadItem && stack.isEmpty() && !player.getOffhandItem().isEmpty())
+                    player.getCooldowns().addCooldown(player.getOffhandItem(), 20);
+            }
             if (hit.getType() != HitResult.Type.BLOCK) return;
             final BlockPos pos = hit.getBlockPos();
             if (level.isClientSide())
             {
                 final Vec3 at = hit.getLocation();
-                if (left % 6 == 1) player.playSound(SoundEvents.FLINTANDSTEEL_USE, 0.3f, 0.5f);
-                if (left < 48 && level.getRandom().nextFloat() < (48 - left) / 72f)
-                    level.addParticle(left < 10 ? ParticleTypes.FLAME : ParticleTypes.SMOKE, at.x(), at.y(), at.z(), 0, 0.1, 0);
+                final int elapsed = getUseDuration(stack, player) - left;
+                final double progress = elapsed / (double) getUseDuration(stack, player);
+                if (elapsed % 3 == 1) player.playSound(FIRESTARTER_SOUND, 0.5f, 0.05f);
+                if (level.getRandom().nextFloat() + 0.3 < progress)
+                    level.addParticle(ParticleTypes.SMOKE, at.x(), at.y(), at.z(), 0, 0.1, 0);
+                if (left < 10 && level.getRandom().nextFloat() + 0.3 < progress)
+                    level.addParticle(ParticleTypes.FLAME, at.x(), at.y(), at.z(), 0, 0.1, 0);
             }
             else if (left == 1 && level instanceof ServerLevel server)
             {
                 final BlockPos fire = pos.relative(hit.getDirection());
                 if (!level.mayInteract(player, pos) || !level.mayInteract(player, fire) || !player.mayUseItemAt(fire, hit.getDirection(), stack)) return;
-                stack.hurtAndBreak(1, player, player.getUsedItemHand());
-                if (firepit.test(server, pos, player) || (fire.equals(pos.above()) && firepit.test(server, fire, player))) return;
-                if (level.getRandom().nextFloat() >= (level.isRainingAt(pos.above()) ? 0.15f : 0.5f)) return;
-                if (level.getBlockState(pos).getBlock() instanceof PotteryKiln)
+                if (!level.getFluidState(fire).isEmpty()) return;
+                final float chance = (float) FiremakingConfig.fireStarterChance() * (level.isRainingAt(pos.above()) ? .3f : 1f);
+                final var original = server.getBlockState(pos);
+                if (Torches.light(server, pos))
                 {
-                    PotteryKiln.light(server, pos);
+                    if (player instanceof net.minecraft.server.level.ServerPlayer p) StoneAdvancements.lit(p, original);
+                    player.stopUsingItem(); return;
                 }
-                else if (BaseFireBlock.canBePlacedAt(level, fire, hit.getDirection()))
+                if (MetalLamp.light(server, pos))
                 {
-                    level.setBlock(fire, BaseFireBlock.getState(level, fire), Block.UPDATE_ALL);
-                    level.playSound(null, fire, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 1f, 1f);
+                    if (player instanceof net.minecraft.server.level.ServerPlayer p) StoneAdvancements.lit(p, original);
+                    player.stopUsingItem(); return;
+                }
+                if (Forge.ignite(server, pos))
+                {
+                    if (player instanceof net.minecraft.server.level.ServerPlayer p) StoneAdvancements.lit(p, original);
+                    player.stopUsingItem(); return;
+                }
+                if (BlastFurnace.light(server, pos))
+                {
+                    if (player instanceof net.minecraft.server.level.ServerPlayer p) StoneAdvancements.lit(p, original);
+                    player.stopUsingItem(); return;
+                }
+                if (Firebox.light(server, pos))
+                {
+                    if (player instanceof net.minecraft.server.level.ServerPlayer p) StoneAdvancements.lit(p, original);
+                    player.stopUsingItem(); return;
+                }
+                if (LogPiles.light(server, pos))
+                {
+                    if (player instanceof net.minecraft.server.level.ServerPlayer p) StoneAdvancements.lit(p, original);
+                    player.stopUsingItem(); return;
+                }
+                if (PowderKeg.light(server, pos, player)) { if (player instanceof net.minecraft.server.level.ServerPlayer p) StoneAdvancements.lit(p, original); player.stopUsingItem(); return; }
+                if (FiremakingTargets.special(server, pos, player)) { if (player instanceof net.minecraft.server.level.ServerPlayer p) StoneAdvancements.lit(p, original); player.stopUsingItem(); return; }
+                final FirepitResult existing = firepit.test(server, pos, player, chance);
+                if (existing != FirepitResult.PASS)
+                {
+                    final var after = server.getBlockState(pos);
+                    if (existing == FirepitResult.SUCCESS && player instanceof net.minecraft.server.level.ServerPlayer p && original.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT)
+                        && !original.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT)
+                        && after.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT)
+                        && after.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT)) StoneAdvancements.lit(p, original);
+                    if (existing == FirepitResult.SUCCESS) player.stopUsingItem();
+                    return;
+                }
+                if (level.getBlockState(pos).getBlock() instanceof PotteryKiln && PotteryKiln.light(server, pos))
+                {
+                    if (player instanceof net.minecraft.server.level.ServerPlayer p)
+                        StoneAdvancements.lit(p, server.getBlockState(pos));
+                    player.stopUsingItem();
+                    return;
+                }
+                final FirepitResult created = firepit.test(server, fire, player, chance);
+                if (created != FirepitResult.PASS)
+                {
+                    if (created == FirepitResult.SUCCESS) player.stopUsingItem();
+                    return;
+                }
+                final var target = level.getBlockState(pos);
+                BlockPos firePos = fire;
+                if (!target.isCollisionShapeFullBlock(level, pos))
+                {
+                    firePos = pos;
+                    final var fuel = FlammableBlockRegistry.getDefaultInstance().get(target.getBlock());
+                    if (fuel != null && fuel.getBurnOdds() > 0 && (target.canBeReplaced() || target.getCollisionShape(level, pos).isEmpty()))
+                        level.destroyBlock(pos, false);
+                }
+                if (BaseFireBlock.canBePlacedAt(level, firePos, hit.getDirection()))
+                {
+                    level.setBlock(firePos, BaseFireBlock.getState(level, firePos), Block.UPDATE_ALL);
+                    level.playSound(null, firePos, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 1f, 1f);
+                    player.stopUsingItem();
                 }
             }
         }

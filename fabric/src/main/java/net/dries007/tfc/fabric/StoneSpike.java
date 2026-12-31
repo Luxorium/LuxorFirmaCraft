@@ -9,7 +9,10 @@ package net.dries007.tfc.fabric;
 import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.tags.TagKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.entity.item.FallingBlockEntity;
@@ -19,6 +22,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Fallable;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
@@ -27,9 +31,10 @@ import net.minecraft.world.level.pathfinder.PathComputationType;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-final class StoneSpike extends StoneFluidBlock
+final class StoneSpike extends StoneFluidBlock implements Fallable
 {
     static final EnumProperty<Part> PART = EnumProperty.create("part", Part.class);
+    private static final TagKey<Block> CAN_COLLAPSE = TagKey.create(Registries.BLOCK, LFC.id("can_collapse"));
 
     enum Part implements StringRepresentable
     {
@@ -64,7 +69,7 @@ final class StoneSpike extends StoneFluidBlock
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context)
     {
-        return defaultBlockState().setValue(FLUID, Content.of(context.getLevel().getFluidState(context.getClickedPos())));
+        return fillForPlacement(defaultBlockState(), context.getLevel().getFluidState(context.getClickedPos()));
     }
 
     @Override
@@ -102,13 +107,37 @@ final class StoneSpike extends StoneFluidBlock
     {
         if (supported(state, level, pos, Direction.DOWN) || supported(state, level, pos, Direction.UP)) return;
 
-        final FallingBlockEntity falling = FallingBlockEntity.fall(level, pos, state.setValue(FLUID, Content.EMPTY));
-        falling.setHurtsEntities(2, 20);
-        falling.disableDrop();
-        if (!state.getFluidState().isEmpty())
+        // Release a hanging column in one tick so upper spikes cannot crush the blocks below.
+        for (BlockPos current = pos; level.isInsideBuildHeight(current) && level.isLoaded(current); current = current.below())
         {
-            level.setBlock(pos, state.getFluidState().createLegacyBlock(), UPDATE_ALL);
+            final BlockState falling = level.getBlockState(current);
+            if (!(falling.getBlock() instanceof StoneSpike)) break;
+            if (!current.equals(pos) && supported(falling, level, current, Direction.DOWN)) break;
+            final StoneRecipe recipe = StoneRecipe.find(level, StoneRecipe.Kind.COLLAPSE, falling, null);
+            if (recipe == null && !falling.is(CAN_COLLAPSE))
+            {
+                level.destroyBlock(current, true);
+                break;
+            }
+            BlockState result = recipe == null ? falling : recipe.result().orElse(falling);
+            if (result.isAir()) { level.destroyBlock(current, true); break; }
+            // The original fluid stays in the world when the spike is released.
+            if (result.getBlock() instanceof StoneSpike) result = result.setValue(FLUID, Content.EMPTY);
+            if (!StoneFalling.spawn(level, current, result, 2, 20, true)) break;
         }
+    }
+
+    @Override
+    public void onLand(Level level, BlockPos pos, BlockState falling, BlockState replaced, FallingBlockEntity entity)
+    {
+        level.setBlock(pos, replaced.getFluidState().createLegacyBlock(), UPDATE_ALL);
+        level.playSound(null, pos, StoneSlide.rockSmash, SoundSource.BLOCKS, 1f, 1f);
+    }
+
+    @Override
+    public void onBrokenAfterFall(Level level, BlockPos pos, FallingBlockEntity entity)
+    {
+        level.playSound(null, pos, StoneSlide.rockSmash, SoundSource.BLOCKS, 1f, 1f);
     }
 
     private static boolean supported(BlockState state, ServerLevel level, BlockPos pos, Direction direction)
@@ -116,6 +145,7 @@ final class StoneSpike extends StoneFluidBlock
         Part part = state.getValue(PART);
         for (BlockPos next = pos.relative(direction); level.isInsideBuildHeight(next); next = next.relative(direction))
         {
+            if (!level.isLoaded(next)) return true;
             final BlockState support = level.getBlockState(next);
             if (!(support.getBlock() instanceof StoneSpike))
             {
