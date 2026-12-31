@@ -23,6 +23,12 @@ The port lives in `fabric/`. The repository root retains the NeoForge 1.21.1 ref
 
 Keep these notices, the license, a dated description of modifications and corresponding source with distributed builds. Check the separately licensed legacy material before release. Report problems with this port to its maintainer.
 
+## Alpha releases
+
+Find the JAR, source and SHA-256 checksums on [GitHub Releases](https://github.com/Luxorium/LuxorFirmaCraft/releases).
+
+When an alpha is ready, set a new version such as `0.1.0-alpha.4` in `fabric/build.gradle`, describe it under `## Alpha 4 changes` in `fabric/PORT.md` and push that commit to `fabric-26.4.x`. Use one new version per push. [GitHub Actions](.github/workflows/fabric-alpha.yml) builds the JAR, tags that commit and publishes a prerelease after verifying the uploads. Existing releases stay unchanged. To retry a failed release, rerun its original workflow run.
+
 ## License and third-party notices
 
 Licensed under the [EUPL, Version 1.2](LICENSE.txt) unless otherwise noted.
