@@ -203,8 +203,10 @@ public final class SurfaceBuilderContext
     }
 
     public int getSeaLevel() { return seaLevel; }
-    public BlockState getBlockState(int y) { return column.getBlock(y); }
-    public boolean isDefaultBlock(BlockState state) { return state == NoiseColumn.SOLID; }
+    // NoiseColumn.SOLID is null in 26.4.1. TFC surface builders require actual block states.
+    private static final BlockState ROCK = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+    public BlockState getBlockState(int y) { return column.isSolid(y) ? ROCK : column.getBlock(y); }
+    public boolean isDefaultBlock(BlockState state) { return state == ROCK; }
     public void setBlockState(int y, SurfaceState state) { layers[y - column.minBlockY()] = state; }
     public SurfaceState layer(int y) { return layers[y - column.minBlockY()]; }
 

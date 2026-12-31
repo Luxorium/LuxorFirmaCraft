@@ -11,6 +11,10 @@ The source of truth is the original `../src` tree. Keep the `tfc` namespace. Nev
 - Implemented subsets include regional terrain, rocks and ores, panning, tools, knapping, pottery, quern, kiln, casting, heat, food, thirst, calendar and climate. Device logic and native screens are incomplete.
 - Agriculture, animals, wood, machinery, progression, physics, rendering and integrations still need work. Use fresh worlds only. There is no save migration.
 
+## Alpha 4.1 changes
+
+Use this build in place of Alpha 4 for new worlds. It corrects the crash in terrain generation when the surface builder read an unassigned solid block. The surface, rock and air checks now handle Minecraft 26.4.1’s solid marker. This fixes the cause shown in the Alpha 4 crash report. World creation still needs in-game verification.
+
 ## Alpha 4 changes
 
 LuxorFirmaCraft is now the default for new worlds. You can still choose a vanilla preset. A dedicated server with an explicit level-type keeps that choice.

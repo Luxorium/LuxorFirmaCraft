@@ -186,7 +186,7 @@ final class TFCChunkGenerator extends ChunkGenerator
                 for (int y = column.topBlockY(); y >= minY; y--)
                 {
                     BlockState block = column.getBlock(y);
-                    if (block.isAir()) continue;
+                    if (block == NoiseColumn.AIR) continue;
                     if (block == NoiseColumn.SOLID)
                     {
                         final GeologyLayers.Rock rock = rocks[y - minY];
@@ -195,7 +195,7 @@ final class TFCChunkGenerator extends ChunkGenerator
                             case TOP_GRASS_TO_GRAVEL -> Blocks.GRASS_BLOCK.defaultBlockState();
                             case MID_DIRT_TO_GRAVEL -> Blocks.DIRT.defaultBlockState();
                             case UNDER_GRAVEL, GRAVEL -> rock.gravel();
-                            case RAW -> y > minY && column.getBlock(y - 1).isAir() ? rock.hardened() : rock.raw();
+                            case RAW -> y > minY && column.getBlock(y - 1) == NoiseColumn.AIR ? rock.hardened() : rock.raw();
                         };
                     }
                     sections[chunk.getSectionIndex(y)].setBlockState(dx, y & 15, dz, block, false);

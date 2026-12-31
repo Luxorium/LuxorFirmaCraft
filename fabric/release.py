@@ -72,7 +72,7 @@ def assets(folder, stem, version, commit):
 
 def notes(number, mc, commit):
     text = (ROOT / 'PORT.md').read_text()
-    section = re.search(rf'^## Alpha {number} changes\s*\n(.*?)(?=^## |\Z)', text, re.M | re.S)
+    section = re.search(rf'^## Alpha {re.escape(number)} changes\s*\n(.*?)(?=^## |\Z)', text, re.M | re.S)
     changes = section[1].strip() if section else 'See the linked source for changes in this snapshot.'
     return f"""Experimental Fabric build for Minecraft {mc}. Use a separate instance and a fresh world.
 
@@ -108,7 +108,7 @@ def main():
             or os.environ['GITHUB_SHA'] != commit):
         raise SystemExit('Expected the Fabric branch and exact triggering commit')
     version, = re.findall(r"""^version\s*=\s*['"]([^'"]+)['"]\s*$""", (ROOT / 'build.gradle').read_text(), re.M)
-    alpha = re.fullmatch(r'(\d+\.\d+\.\d+)-alpha\.([1-9]\d*)', version)
+    alpha = re.fullmatch(r'(\d+\.\d+\.\d+)-alpha\.([1-9]\d*(?:\.[1-9]\d*)?)', version)
     if not alpha:
         print('Skipping non-alpha version')
         return
