@@ -1,6 +1,6 @@
 # LuxorFirmaCraft · 33.7% checklist coverage
 
-Alpha 7.1 review · **208 implemented** · **0 partial** · **409 open**
+Alpha 7.2 review · **208 implemented** · **0 partial** · **409 open**
 
 [All 617 tasks](checklist.csv) · [Change history](milestones.csv) · [Source audit](port-plan.csv)
 
@@ -33,6 +33,7 @@ Each finding earns one point for an implemented change, half for a working subse
 
 | Tag | Implemented | Partial | Open | Coverage |
 |---|---:|---:|---:|---:|
+| [v0.1.0-alpha.7.2](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.2) | 208 | 0 | 409 | 33.7% |
 | [v0.1.0-alpha.7.1](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.1) | 208 | 0 | 409 | 33.7% |
 | [v0.1.0-alpha.7](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7) | 207 | 0 | 410 | 33.5% |
 | [v0.1.0-alpha.6](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.6) | 51 | 156 | 410 | 20.9% |

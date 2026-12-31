@@ -60,7 +60,7 @@ final class PackPredator extends WildPredators
             var type = Registry.register(BuiltInRegistries.ENTITY_TYPE, key, builder.build(key));
             TYPES.put(name, type);
             FabricDefaultAttributeRegistry.register(type, Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH, 40).add(Attributes.MOVEMENT_SPEED, .3f)
-                .add(Attributes.ATTACK_KNOCKBACK, 1).add(Attributes.ATTACK_DAMAGE, 6).add(Attributes.STEP_HEIGHT, 1));
+                .add(Attributes.ATTACK_KNOCKBACK, 1).add(Attributes.ATTACK_DAMAGE, 6).add(Attributes.TEMPT_RANGE, 10).add(Attributes.STEP_HEIGHT, 1));
             LFC.item("spawn_egg/" + name, p -> new SpawnEggItem(p.spawns(type)));
         }
     }

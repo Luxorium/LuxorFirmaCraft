@@ -11,14 +11,15 @@ The source of truth is the original `../src` tree. Keep the `tfc` namespace. Nev
 - Generated terrain, features and carvers run through the port's own code, so their upstream datapack entries are not registered. Add-ons that edit them need changes.
 - Use fresh worlds for play. The 1.21.1 importer is experimental and can lose unsupported data. Never open an original save with this build.
 
-## Alpha 7.1 changes
+## Alpha 7.2 changes
 
-This alpha adds optional [JEI](https://modrinth.com/mod/jei) support, ported from TFC's own integration.
+This hotfix stops a world crash that Alpha 7 and 7.1 share. Wolves and penguins lacked the tempt range that Minecraft 26.4 requires, so the game crashed when one came near a player. Affected worlds open normally again. A new check runs the AI, goals and attacks of every TFC creature.
 
-- **Recipes.** JEI shows TFC's crafting recipes and 25 device categories, including knapping, anvil, welding, pots, barrels, casting, alloying, glass and sewing. JEI also needs Mezz Config.
-- **Buttons.** Clicking the arrow in a device screen opens its recipes. The + button moves ingredients into anvils, firepits, grills, pots, barrels and crucibles. On an anvil it also picks the plan. On a server, + needs JEI there too.
-- **Servers.** Minecraft 26.4 no longer sends recipes to players, so the mod sends TFC's when they join.
-- **Fixes.** Barrels dye and bleach leather armor again. Milk has a texture in fluid displays.
+[Alpha 7.1](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.1) added optional [JEI](https://modrinth.com/mod/jei) support, ported from TFC's own integration.
+
+- JEI shows TFC's crafting recipes and 25 device categories. It also needs Mezz Config.
+- Clicking the arrow in a device screen opens its recipes. The + button moves ingredients in. On a server, + needs JEI there too.
+- The mod sends TFC's recipes to players when they join, because Minecraft 26.4 no longer does.
 
 [Alpha 7](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7) finished the 156 items that Alpha 6 had only started.
 

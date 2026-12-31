@@ -69,7 +69,7 @@ final class MarinePenguin extends AgeableMob
     {
         var key=ResourceKey.<EntityType<?>>create(Registries.ENTITY_TYPE,LFC.id("penguin"));
         TYPE=Registry.register(BuiltInRegistries.ENTITY_TYPE,key,EntityType.Builder.of(MarinePenguin::new,MobCategory.CREATURE).sized(.3f,.6f).clientTrackingRange(10).build(key));
-        FabricDefaultAttributeRegistry.register(TYPE,Mob.createMobAttributes().add(Attributes.MAX_HEALTH,8).add(Attributes.MOVEMENT_SPEED,1).add(Attributes.ATTACK_DAMAGE,2).add(Attributes.STEP_HEIGHT,1));
+        FabricDefaultAttributeRegistry.register(TYPE,Mob.createMobAttributes().add(Attributes.MAX_HEALTH,8).add(Attributes.MOVEMENT_SPEED,1).add(Attributes.ATTACK_DAMAGE,2).add(Attributes.TEMPT_RANGE,10).add(Attributes.STEP_HEIGHT,1));
         LFC.item("spawn_egg/penguin",p->new SpawnEggItem(p.spawns(TYPE)));
     }
     MarinePenguin(EntityType<? extends MarinePenguin> type,Level level)
