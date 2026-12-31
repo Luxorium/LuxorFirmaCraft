@@ -37,6 +37,8 @@ import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.feature.Feature;
 
+import net.dries007.tfc.fabric.world.biome.RegionBiomeSource;
+
 public final class Geology implements Feature
 {
     private static final MapCodec<Geology> CODEC = Codec.STRING.listOf().fieldOf("veins").xmap(Geology::new, geology -> geology.names);
@@ -48,9 +50,18 @@ public final class Geology implements Feature
         return GeologyRegion.get(seed).climate(x, z);
     }
 
+    public static void bindBiomes(ChunkGenerator generator, long seed)
+    {
+        if (generator.getBiomeSource() instanceof RegionBiomeSource source)
+        {
+            GeologyRegion.get(seed).bind(source);
+        }
+    }
+
     public static void register()
     {
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> GeologyRegion.clear());
+        Registry.register(BuiltInRegistries.BIOME_SOURCE, LFC.id("overworld"), RegionBiomeSource.CODEC);
         Registry.register(BuiltInRegistries.FEATURE_TYPE, LFC.id("geology"), CODEC);
         BiomeModifications.addFeature(BiomeSelectors.foundInOverworld(), GenerationStep.Decoration.UNDERGROUND_DECORATION,
             ResourceKey.create(Registries.PLACED_FEATURE, LFC.id("geology")));

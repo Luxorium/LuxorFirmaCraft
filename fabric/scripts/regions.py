@@ -9,7 +9,16 @@ def port_regions(upstream, target):
     generator = (source / 'world/region/RegionGenerator.java').read_text()
     header = generator[:generator.index('package ')]
 
+    sea_level = re.search(r'public static final int SEA_LEVEL_Y = \d+;', (source / 'world/TFCChunkGenerator.java').read_text())[0]
+
     def emit(name, code):
+        code = code.replace('import net.dries007.tfc.world.TFCChunkGenerator;\n', '')
+        code = code.replace('TFCChunkGenerator.SEA_LEVEL_Y', 'SEA_LEVEL_Y')
+        code = code.replace('import static net.dries007.tfc.world.TFCChunkGenerator.*;',
+                            'import static net.dries007.tfc.world.biome.BiomeNoise.SEA_LEVEL_Y;')
+        if name == 'world/biome/BiomeNoise':
+            code = code.replace('import static net.dries007.tfc.world.biome.BiomeNoise.SEA_LEVEL_Y;', '')
+            code = code.replace('public final class BiomeNoise\n{', 'public final class BiomeNoise\n{\n    ' + sea_level)
         path = output / (name + '.java')
         path.parent.mkdir(parents=True, exist_ok=True)
         code = code.replace('net.dries007.tfc.', 'net.dries007.tfc.fabric.')
@@ -35,7 +44,7 @@ def port_regions(upstream, target):
         selected = []
         for method in methods.split():
             pattern = rf'^    public static [^\n]+ {method}\(.*?^    }}'
-            if method in ('uniform', 'triangle'):
+            if method == 'uniform':
                 pattern = pattern.replace(r'\(', r'\(RandomSource random, ')
             matches = re.findall(pattern, original, re.M | re.S)
             if not matches:
@@ -46,16 +55,16 @@ def port_regions(upstream, target):
         emit(name, code + '\npublic final class ' + clazz + '\n{\n' + '\n\n'.join(selected) + '\n}\n')
 
     # Avoid importing the incompatible 1.21.1 biome registry and loader-specific Helpers.
-    source_subset('util/Helpers', 'net.minecraft.world.level.ChunkPos net.minecraft.util.RandomSource',
-                  'packChunkPos diamondAngle hashDouble mix64 uniform triangle lerp lerp4')
-    source_subset('world/biome/BiomeNoise', '''net.minecraft.util.Mth net.dries007.tfc.world.region.Units
-        net.dries007.tfc.world.noise.Cellular2D net.dries007.tfc.world.noise.OpenSimplex2D net.dries007.tfc.world.noise.Noise2D''',
-        'continentCellNoise activeHotSpots dormantHotSpots extinctHotSpots ancientHotSpots hotSpotIntensity hotSpotWarp hotSpotAge mapAges plateRegions')
+    source_subset('util/Helpers', 'net.minecraft.world.level.ChunkPos net.minecraft.util.RandomSource net.minecraft.util.Mth',
+                  'packChunkPos diamondAngle hyperbolicSection hashDouble mix64 uniform triangle lerp lerp4')
     for directory, classes in {
-        'world': 'Seed',
+        'world': 'Seed ChunkBiomeSampler Sampler ChunkHeightFiller',
+        'world/biome': 'AquiferLookahead BiomeBlendType BiomeNoise',
+        'world/shore': 'ShoreBlendType ShoreNoise ShoreNoiseSampler',
         'util': 'IArtist',
-        'world/river': 'River MidpointFractal RiverHelpers Flow',
-        'world/noise': 'Noise2D Noise3D OpenSimplex2D OpenSimplex3D Cellular2D Metaballs2D Metaballs3D',
+        'world/volcano': 'CenteredFeatureNoise CenteredFeatureBlendType CenteredFeatureNoiseSampler',
+        'world/river': 'RiverInfo RiverNoise RiverBlendType RiverNoiseSampler River MidpointFractal RiverHelpers Flow',
+        'world/noise': 'Kernel Noise2D Noise3D OpenSimplex2D OpenSimplex3D Cellular2D Metaballs2D Metaballs3D',
         'world/layer': 'RegionLayer RegionRockLayer SmoothLayer UniformLayer ZoomLayer ForestInitLayer ForestEdgeLayer ForestRandomizeLayer ForestRandomizeSmallLayer RegionBiomeLayer RegionEdgeBiomeLayer ShoreAndRiverLayer MoreShoresLayer IceSheetEdgeLayer',
         'world/layer/framework': '''Area AreaSource AreaFactory AreaContext ConcurrentArea CenterTransformLayer AdjacentTransformLayer SourceLayer TransformLayer
             TypedArea TypedAreaSource TypedAreaFactory TypedSourceLayer''',
@@ -74,14 +83,100 @@ def port_regions(upstream, target):
     def read(name):
         return (source / (name + '.java')).read_text()
 
-    # The layer pipeline only requires stable biome identifiers. Retain upstream
-    # ID ordering without initializing the old NeoForge biome registry.
-    biomes = dict(re.findall(r'BiomeExtension (\w+) = register\("([^"]+)"', read('world/biome/TFCBiomes')))
-    layers = read('world/layer/TFCLayers')
-    layers = layers.replace('import net.dries007.tfc.world.biome.BiomeExtension;', 'import net.minecraft.resources.Identifier;')
-    layers = layers.replace('import net.dries007.tfc.world.biome.TFCBiomes;', 'import net.dries007.tfc.LFC;')
-    layers = re.sub(r'idFor\(TFCBiomes\.(\w+)\)', lambda m: 'idFor(LFC.id("' + biomes[m[1]] + '"))', layers)
-    emit('world/layer/TFCLayers', layers.replace('BiomeExtension', 'Identifier'))
+    variant = read('world/volcano/VolcanoVariant')
+    variant = variant[:variant.index('    /**\n     * @return {@code true}')] + '}\n'
+    emit('world/volcano/VolcanoVariant', variant.replace('import net.dries007.tfc.world.surface.SurfaceBuilderContext;', ''))
+    variants = read('world/volcano/VolcanoVariants')
+    variants = omit(variants, '    // Bare stone, following strata patterns', '    private static double distortOceanicFootprint')
+    variants = re.sub(r'^            @Override\n            public boolean buildSurface\(.*?^            }\n',
+                      '', variants, flags=re.S | re.M)
+    variants = re.sub(r'^import .*?(?:world\.surface\.|tfc\.common\.|BlockPos|BlockState|Fluids|Cellular1D).*\n',
+                      '', variants, flags=re.M)
+    emit('world/volcano/VolcanoVariants', variants)
+
+    # Bind the original biome keys to Fabric's dynamic registry. Keep the layer
+    # order and the river exceptions defined by the upstream biome builders.
+    biomes = re.findall(r'BiomeExtension (\w+) = register\("([^"]+)"(.*?);', read('world/biome/TFCBiomes'))
+    names = {path for _, path, _ in biomes}
+    data = source.parents[3] / 'resources/data/tfc/worldgen/biome'
+    if len(names) != len(biomes) or names != {file.stem for file in data.glob('*.json')}:
+        raise ValueError('Upstream biome declarations and biome files disagree')
+    # Keep upstream noise and biome builders. Only surface material assignment
+    # and the legacy placed-feature cache depend on the old terrain pipeline.
+    sampler = read('world/BiomeNoiseSampler')
+    sampler = omit(sampler, '    /**\n     * This is called once, before', '    /**\n     * This is called once before')
+    sampler = re.sub(r'^import (?!net.dries007.tfc.world.noise.Noise2D;).*\n', '', sampler, flags=re.M)
+    emit('world/BiomeNoiseSampler', sampler)
+    builder = read('world/biome/BiomeBuilder')
+    builder = omit(builder, '    public BiomeBuilder surface(', '    public BiomeBuilder carving(')
+    builder = builder.replace('noiseFactory, surfaceBuilderFactory,', 'noiseFactory,')
+    builder = re.sub(r'^.*(?:surface\.builder\.|surfaceBuilderFactory).*\n', '', builder, flags=re.M)
+    emit('world/biome/BiomeBuilder', builder)
+    definition = read('world/biome/BiomeExtension')
+    definition = definition[:definition.index('    public SurfaceBuilder createSurfaceBuilder')] + '}\n'
+    definition = definition.replace('SurfaceBuilderFactory surfaceBuilderFactory, ', '')
+    definition = re.sub(r'^.*(?:surface\.builder\.|surfaceBuilderFactory|PlacedFeature|prevBiome).*\n', '', definition, flags=re.M)
+    definition = re.sub(r'^import .*\.(?:List|Set|Collectors|Holder|HolderSet);\n', '', definition, flags=re.M)
+    emit('world/biome/BiomeExtension', definition)
+    original = read('world/biome/TFCBiomes')
+    declarations = original[original.index('    // Aquatic biomes'):original.index('    public static BiomeExtension getExtensionOrThrow')]
+    declarations = re.sub(r'\.surface\(\w+\.\w+\)', '', declarations)
+    emit('world/biome/TFCBiomes', header + '''package net.dries007.tfc.world.biome;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.dries007.tfc.LFC;
+import net.dries007.tfc.world.river.RiverBlendType;
+import net.dries007.tfc.world.shore.ShoreBlendType;
+
+import static net.dries007.tfc.world.biome.BiomeBuilder.*;
+
+public final class TFCBiomes
+{
+    static final List<BiomeExtension> REGISTRY = new ArrayList<>();
+
+''' + declarations + '''    private static BiomeExtension register(String name, BiomeBuilder builder)
+    {
+        final BiomeExtension extension = builder.build(ResourceKey.create(Registries.BIOME, LFC.id(name)));
+        REGISTRY.add(extension);
+        return extension;
+    }
+}
+''')
+    emit('world/layer/TFCLayers', read('world/layer/TFCLayers'))
+    extension = read('world/biome/BiomeSourceExtension')
+    extension = omit(extension, '    /**\n     * Optimized version', '    default void initRandomState')
+    extension = re.sub(r'^import .*?(?:TerraFirmaCraft|settings.Settings|Predicate|BlockPos|RandomSource|Climate);\n', '', extension, flags=re.M)
+    extension = omit(extension, '    /**\n     * Specialized variant', '    default Holder<Biome> getBiome(')
+    emit('world/biome/BiomeSourceExtension', extension)
+    provider = read('world/biome/RegionBiomeSource')
+    provider = provider.replace('import org.jetbrains.annotations.Nullable;', 'import net.minecraft.world.level.biome.NoiseBiomeResolver;')
+    provider = provider[:provider.index('    @Override\n    public Holder<Biome> getNoiseBiome(')] + '''    @Override
+    public NoiseBiomeResolver createResolver(Climate.Sampler sampler)
+    {
+        return (x, y, z) -> getBiome(x, z);
+    }
+
+    @Override
+    public NoiseBiomeResolver createResolverForChunk(Climate.Sampler sampler, int x, int y, int z, int width, int height, int depth)
+    {
+        // Region biomes are two-dimensional. Sample once per quart column.
+        @SuppressWarnings("unchecked")
+        final Holder<Biome>[] columns = (Holder<Biome>[]) new Holder<?>[width * depth];
+        for (int dz = 0; dz < depth; dz++)
+            for (int dx = 0; dx < width; dx++)
+                columns[dz * width + dx] = getBiome(x + dx, z + dz);
+        return (qx, qy, qz) -> {
+            final int dx = qx - x;
+            final int dz = qz - z;
+            return dx >= 0 && dx < width && dz >= 0 && dz < depth ? columns[dz * width + dx] : getBiome(qx, qz);
+        };
+    }
+}
+'''
+    emit('world/biome/RegionBiomeSource', provider)
 
     karst = read('world/region/KarstSurfaceRocks').replace('import net.dries007.tfc.world.settings.RockSettings;', '')
     karst = karst.replace('            final RockSettings surfaceRock = regionGenerator.getSurfaceRock(point);\n', '')

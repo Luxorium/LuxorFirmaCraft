@@ -8,16 +8,16 @@ package net.dries007.tfc.fabric;
 
 import com.google.gson.JsonObject;
 import net.minecraft.util.Mth;
-import net.minecraft.resources.Identifier;
 
 import net.dries007.tfc.fabric.util.IArtist;
+import net.dries007.tfc.fabric.world.Seed;
+import net.dries007.tfc.fabric.world.biome.BiomeExtension;
+import net.dries007.tfc.fabric.world.biome.RegionBiomeSource;
 import net.dries007.tfc.fabric.world.chunkdata.ForestType;
 import net.dries007.tfc.fabric.world.chunkdata.RegionEnvironment;
-import net.dries007.tfc.fabric.world.layer.framework.ConcurrentArea;
-
-import net.dries007.tfc.fabric.world.Seed;
 import net.dries007.tfc.fabric.world.layer.TFCLayers;
 import net.dries007.tfc.fabric.world.layer.framework.Area;
+import net.dries007.tfc.fabric.world.layer.framework.ConcurrentArea;
 import net.dries007.tfc.fabric.world.noise.Noise2D;
 import net.dries007.tfc.fabric.world.noise.OpenSimplex2D;
 import net.dries007.tfc.fabric.world.region.Region;
@@ -54,7 +54,7 @@ final class GeologyRegion
     private final RegionGenerator generator;
     private final ThreadLocal<Grid> climateGrid = ThreadLocal.withInitial(Grid::new);
     private final ConcurrentArea<ForestType> forests;
-    final ConcurrentArea<Identifier> biomes;
+    private final ConcurrentArea<BiomeExtension> biomes;
     final ThreadLocal<Area> rocks;
     final Noise2D height, skewX, skewZ, tuff;
 
@@ -74,6 +74,11 @@ final class GeologyRegion
         forests = new ConcurrentArea<>(TFCLayers.createOverworldForestLayer(forestSeed, IArtist.nope()), ForestType::valueOf);
         biomes = new ConcurrentArea<>(TFCLayers.createRegionBiomeLayer(generator, sequence), TFCLayers::getFromLayerId);
         tuff = new OpenSimplex2D(forestSeed).octaves(2).spread(0.006f);
+    }
+
+    void bind(RegionBiomeSource source)
+    {
+        source.initRandomState(generator, biomes);
     }
 
     RegionEnvironment environment(int x, int z)

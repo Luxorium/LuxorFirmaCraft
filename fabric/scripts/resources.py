@@ -119,6 +119,44 @@ def translate_brand(target):
         store(target / 'lang' / path.name, lang)
 
 
+def region_biomes(output):
+    # Keep the upstream world selection and other dimensions. The overworld
+    # still delegates terrain heights and carving to Minecraft.
+    preset = json.loads((GENERATED / 'data/tfc/worldgen/world_preset/overworld.json').read_text())
+    generator = preset['dimensions']['minecraft:overworld']['generator']
+    generator.pop('tfc_settings')
+    generator['type'] = 'minecraft:noise'
+    store(output / 'data/tfc/worldgen/world_preset/overworld.json', preset)
+    store(output / 'data/minecraft/tags/worldgen/world_preset/normal.json', {'values': ['tfc:overworld']})
+
+    names = []
+    for file in sorted((MAIN / 'data/tfc/worldgen/biome').glob('*.json')):
+        old = json.loads(file.read_text())
+        biome = {k: old[k] for k in ('has_precipitation', 'temperature', 'downfall')}
+        colors = {key: f'#{color:06x}' for key, color in old['effects'].items()}
+        biome['effects'] = {'water_color': colors.pop('water_color')}
+        attributes = {'minecraft:visual/' + k: v for k, v in colors.items()}
+        spawns = {}
+        for group, entries in old['spawners'].items():
+            for entry in entries:
+                if not entry['type'].startswith('minecraft:'):
+                    continue
+                lo, hi = entry['minCount'], entry['maxCount']
+                count = lo if lo == hi else {'type': 'minecraft:uniform', 'min_inclusive': lo, 'max_inclusive': hi}
+                spawns.setdefault(group, []).append({'type': entry['type'], 'count': count, 'weight': entry['weight']})
+        if spawns:
+            attributes['minecraft:gameplay/natural_mob_spawns'] = {
+                'modifier': 'overlay', 'argument': {'spawn_costs': {}, 'spawns_by_category': spawns}}
+        biome['attributes'] = attributes
+        biome['carvers'] = ['minecraft:cave', 'minecraft:cave_extra_underground', 'minecraft:canyon']
+        # Geology is attached once via BiomeModifications at runtime.
+        biome['features'] = []
+        store(output / 'data/tfc/worldgen/biome' / file.name, biome)
+        names.append('tfc:' + file.stem)
+    store(output / 'data/minecraft/tags/worldgen/biome/is_overworld.json', {'values': names})
+    print(f'{len(names)} original biomes in the opt-in LuxorFirmaCraft world preset')
+
+
 def generate(output):
     if output != FABRIC / 'build/generated/resources' or output.is_symlink():
         raise ValueError('Expected the Fabric build resource directory')
@@ -130,6 +168,7 @@ def generate(output):
 
     target = output / 'assets/tfc'
     translate_brand(target)
+    region_biomes(output)
     for folder in ('patchouli_books/field_guide', 'textures/gui/book', 'textures/gui/knapping',
                    'textures/gui/knapping.png', 'textures/item/pan', 'textures/mob_effect/thirst.png'):
         copy(ASSETS / folder, target / folder)
