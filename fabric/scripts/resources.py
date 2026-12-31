@@ -120,12 +120,10 @@ def translate_brand(target):
 
 
 def region_biomes(output):
-    # Keep the upstream world selection and other dimensions. The overworld
-    # still delegates terrain heights and carving to Minecraft.
+    # Keep the original generator key and the other two dimensions unchanged.
     preset = json.loads((GENERATED / 'data/tfc/worldgen/world_preset/overworld.json').read_text())
     generator = preset['dimensions']['minecraft:overworld']['generator']
     generator.pop('tfc_settings')
-    generator['type'] = 'minecraft:noise'
     store(output / 'data/tfc/worldgen/world_preset/overworld.json', preset)
     store(output / 'data/minecraft/tags/worldgen/world_preset/normal.json', {'values': ['tfc:overworld']})
 
@@ -148,13 +146,13 @@ def region_biomes(output):
             attributes['minecraft:gameplay/natural_mob_spawns'] = {
                 'modifier': 'overlay', 'argument': {'spawn_costs': {}, 'spawns_by_category': spawns}}
         biome['attributes'] = attributes
-        biome['carvers'] = ['minecraft:cave', 'minecraft:cave_extra_underground', 'minecraft:canyon']
-        # Geology is attached once via BiomeModifications at runtime.
-        biome['features'] = []
+        biome['carvers'] = []
+        # Underground decoration, after terrain and rock placement. Keep ordinary worlds untouched.
+        biome['features'] = [[] for _ in range(7)] + [['tfc:geology']]
         store(output / 'data/tfc/worldgen/biome' / file.name, biome)
         names.append('tfc:' + file.stem)
     store(output / 'data/minecraft/tags/worldgen/biome/is_overworld.json', {'values': names})
-    print(f'{len(names)} original biomes in the opt-in LuxorFirmaCraft world preset')
+    print(f'{len(names)} original biomes in the default LuxorFirmaCraft world preset')
 
 
 def generate(output):

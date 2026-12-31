@@ -3,6 +3,8 @@ from pathlib import Path
 import re
 import sys
 
+from terrain import port_terrain
+
 def port_regions(upstream, target):
     source = Path(upstream) / 'net/dries007/tfc'
     output = Path(target) / 'net/dries007/tfc/fabric'
@@ -55,8 +57,8 @@ def port_regions(upstream, target):
         emit(name, code + '\npublic final class ' + clazz + '\n{\n' + '\n\n'.join(selected) + '\n}\n')
 
     # Avoid importing the incompatible 1.21.1 biome registry and loader-specific Helpers.
-    source_subset('util/Helpers', 'net.minecraft.world.level.ChunkPos net.minecraft.util.RandomSource net.minecraft.util.Mth',
-                  'packChunkPos diamondAngle hyperbolicSection hashDouble mix64 uniform triangle lerp lerp4')
+    source_subset('util/Helpers', 'net.minecraft.world.level.ChunkPos net.minecraft.util.RandomSource net.minecraft.util.Mth net.minecraft.world.level.block.Block net.minecraft.world.level.block.state.BlockState',
+                  'isBlock packChunkPos diamondAngle hyperbolicSection hashDouble mix64 uniform triangle lerp lerp4')
     for directory, classes in {
         'world': 'Seed ChunkBiomeSampler Sampler ChunkHeightFiller',
         'world/biome': 'AquiferLookahead BiomeBlendType BiomeNoise',
@@ -64,7 +66,7 @@ def port_regions(upstream, target):
         'util': 'IArtist',
         'world/volcano': 'CenteredFeatureNoise CenteredFeatureBlendType CenteredFeatureNoiseSampler',
         'world/river': 'RiverInfo RiverNoise RiverBlendType RiverNoiseSampler River MidpointFractal RiverHelpers Flow',
-        'world/noise': 'Kernel Noise2D Noise3D OpenSimplex2D OpenSimplex3D Cellular2D Metaballs2D Metaballs3D',
+        'world/noise': 'Kernel Noise2D Noise3D OpenSimplex2D OpenSimplex3D Cellular2D Cellular3D Metaballs2D Metaballs3D',
         'world/layer': 'RegionLayer RegionRockLayer SmoothLayer UniformLayer ZoomLayer ForestInitLayer ForestEdgeLayer ForestRandomizeLayer ForestRandomizeSmallLayer RegionBiomeLayer RegionEdgeBiomeLayer ShoreAndRiverLayer MoreShoresLayer IceSheetEdgeLayer',
         'world/layer/framework': '''Area AreaSource AreaFactory AreaContext ConcurrentArea CenterTransformLayer AdjacentTransformLayer SourceLayer TransformLayer
             TypedArea TypedAreaSource TypedAreaFactory TypedSourceLayer''',
@@ -82,6 +84,8 @@ def port_regions(upstream, target):
 
     def read(name):
         return (source / (name + '.java')).read_text()
+
+    port_terrain(read, emit, header)
 
     variant = read('world/volcano/VolcanoVariant')
     variant = variant[:variant.index('    /**\n     * @return {@code true}')] + '}\n'
@@ -135,21 +139,36 @@ import static net.dries007.tfc.world.biome.BiomeBuilder.*;
 
 public final class TFCBiomes
 {
-    static final List<BiomeExtension> REGISTRY = new ArrayList<>();
+    private static final List<BiomeExtension> ENTRIES = new ArrayList<>();
+    public static final List<BiomeExtension> REGISTRY = java.util.Collections.unmodifiableList(ENTRIES);
 
 ''' + declarations + '''    private static BiomeExtension register(String name, BiomeBuilder builder)
     {
         final BiomeExtension extension = builder.build(ResourceKey.create(Registries.BIOME, LFC.id(name)));
-        REGISTRY.add(extension);
+        ENTRIES.add(extension);
         return extension;
     }
 }
 ''')
     emit('world/layer/TFCLayers', read('world/layer/TFCLayers'))
     extension = read('world/biome/BiomeSourceExtension')
-    extension = omit(extension, '    /**\n     * Optimized version', '    default void initRandomState')
-    extension = re.sub(r'^import .*?(?:TerraFirmaCraft|settings.Settings|Predicate|BlockPos|RandomSource|Climate);\n', '', extension, flags=re.M)
+    extension = omit(extension, '    /**\n     * Optimized version', '    default BlockPos findSpawnBiome')
+    extension = re.sub(r'^import .*?(?:TerraFirmaCraft|settings.Settings|Predicate|Climate);\n', '', extension, flags=re.M)
     extension = omit(extension, '    /**\n     * Specialized variant', '    default Holder<Biome> getBiome(')
+    extension = extension.replace('TerraFirmaCraft.LOGGER', 'net.dries007.tfc.LFC.LOGGER')
+    extension = extension.replace('    default BlockPos findSpawnBiome(Settings settings,', '''    record SpawnSettings(int spawnDistance, int spawnCenterX, int spawnCenterZ) {}
+
+    default BlockPos findSpawnBiome(SpawnSettings settings,''')
+    # Each successive square revisits much of the same lattice. Retain the
+    # original reservoir sampling order but look up each biome only once.
+    extension = extension.replace('        BlockPos found = null;', '''        final int width = 1 + 2 * maxRadius / step;
+        final byte[] spawnable = new byte[width * width];
+        BlockPos found = null;''')
+    extension = extension.replace('''                    final BiomeExtension biome = getBiomeExtensionNoRiver(quartX, quartZ);
+                    if (biome.isSpawnable())''', '''                    final int index = (dx + maxRadius) / step * width + (dz + maxRadius) / step;
+                    if (spawnable[index] == 0)
+                        spawnable[index] = (byte) (getBiomeExtensionNoRiver(quartX, quartZ).isSpawnable() ? 1 : -1);
+                    if (spawnable[index] > 0)''')
     emit('world/biome/BiomeSourceExtension', extension)
     provider = read('world/biome/RegionBiomeSource')
     provider = provider.replace('import org.jetbrains.annotations.Nullable;', 'import net.minecraft.world.level.biome.NoiseBiomeResolver;')

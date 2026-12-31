@@ -13,10 +13,8 @@ import java.util.List;
 import java.util.Map;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import net.minecraft.core.BlockPos;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -111,7 +109,7 @@ final class GeologyLayers
         private final RandomSource random = new XoroshiroRandomSource(0);
         private final Rock[] cache = new Rock[256];
         private final long[] keys = new long[256];
-        private final Rock[] surface = new Rock[256];
+        private Rock[] column = new Rock[384];
 
         Rock sample(List<List<Layer>> groups, int point, int depth)
         {
@@ -131,62 +129,52 @@ final class GeologyLayers
         }
     }
 
-    Rock[] generate(GeologyRegion region, ChunkAccess chunk, int startX, int startZ)
+    // The caller consumes a column before the next sample on this worker.
+    Rock[] column(GeologyRegion region, int x, int z, int top, int minY)
     {
         final Sampler sampler = samplers.get();
+        if (sampler.column.length < top - minY + 1) sampler.column = new Rock[top - minY + 1];
         final Area cells = region.rocks.get();
-        final int minY = chunk.getMinY();
-        final Rock[] surface = sampler.surface;
-        final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        final int regionRock = cells.get(x, z);
+        final int tuffDepth = (regionRock & ChooseRocks.TYPE_MASK) == ChooseRocks.VOLCANIC
+            ? Math.clamp(Math.round(((float) region.tuff.noise(x, z) - 0.1f) * 60), 0, 20) : 0;
+        float layerTop = top > 125 ? 125 + 0.3f * (top - 125) : top;
+        int y = top;
+        for (int depth = 0; y >= minY; depth++)
+        {
+            final int offset = (depth & 7) * 2;
+            final int u = x + OFFSETS[offset], v = z + OFFSETS[offset + 1];
+            final float bottom = layerTop - (float) region.height.noise(u, v);
+            final float sx = (float) region.skewX.noise(u, v), sz = (float) region.skewZ.noise(u, v);
+            int lastSeed = 0;
+            Rock rock = null;
+            for (; y >= bottom && y >= minY; y--)
+            {
+                final float delta = layerTop - y + 12;
+                final int seed = cells.get(x + (int) (sx * delta), z + (int) (sz * delta));
+                if (rock == null || seed != lastSeed)
+                {
+                    rock = sampler.sample(groups, seed, depth);
+                    lastSeed = seed;
+                }
+                sampler.column[y - minY] = top - y < tuffDepth ? tuff : rock;
+            }
+            layerTop = bottom;
+        }
+        return sampler.column;
+    }
 
+    Rock[] surface(GeologyRegion region, ChunkAccess chunk, int startX, int startZ)
+    {
+        final Rock[] result = new Rock[256];
         for (int x = startX; x < startX + 16; x++)
         {
             for (int z = startZ; z < startZ + 16; z++)
             {
                 final int top = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
-                final int index = (x - startX) * 16 + z - startZ;
-                surface[index] = null;
-                final int regionRock = cells.get(x, z);
-                final int tuffDepth = (regionRock & ChooseRocks.TYPE_MASK) == ChooseRocks.VOLCANIC
-                    ? Math.clamp(Math.round(((float) region.tuff.noise(x, z) - 0.1f) * 60), 0, 20) : 0;
-                float layerTop = top > 125 ? 125 + 0.3f * (top - 125) : top;
-                int y = top;
-                for (int depth = 0; y >= minY; depth++)
-                {
-                    final int offset = (depth & 7) * 2;
-                    final int u = x + OFFSETS[offset], v = z + OFFSETS[offset + 1];
-                    final float bottom = layerTop - (float) region.height.noise(u, v);
-                    final float sx = (float) region.skewX.noise(u, v), sz = (float) region.skewZ.noise(u, v);
-                    int lastSeed = 0;
-                    Rock rock = null;
-                    for (; y >= bottom && y >= minY; y--)
-                    {
-                        cursor.set(x, y, z);
-                        final Block block = chunk.getBlockState(cursor).getBlock();
-                        final boolean stone = block == Blocks.STONE || block == Blocks.DEEPSLATE || block == Blocks.GRANITE
-                            || block == Blocks.ANDESITE || block == Blocks.DIORITE || block == Blocks.TUFF;
-                        if (!stone && block != Blocks.GRAVEL && y != top) continue;
-
-                        final float delta = layerTop - y + 12;
-                        final int seed = cells.get(x + (int) (sx * delta), z + (int) (sz * delta));
-                        if (rock == null || seed != lastSeed)
-                        {
-                            rock = sampler.sample(groups, seed, depth);
-                            lastSeed = seed;
-                        }
-                        final Rock host = top - y < tuffDepth ? tuff : rock;
-                        if (y == top) surface[index] = host;
-                        if (block == Blocks.GRAVEL) chunk.setBlockState(cursor, host.gravel);
-                        else if (stone)
-                        {
-                            final boolean exposedBelow = y > minY && chunk.getBlockState(cursor.setY(y - 1)).isAir();
-                            chunk.setBlockState(cursor.setY(y), exposedBelow ? host.hardened : host.raw);
-                        }
-                    }
-                    layerTop = bottom;
-                }
+                if (top >= chunk.getMinY()) result[(x & 15) * 16 + (z & 15)] = column(region, x, z, top, top)[0];
             }
         }
-        return surface;
+        return result;
     }
 }

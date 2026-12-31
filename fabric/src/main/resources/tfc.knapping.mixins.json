@@ -2,6 +2,8 @@
   "required": true,
   "package": "net.dries007.tfc.fabric.mixin",
   "compatibilityLevel": "JAVA_25",
-  "mixins": ["KnappingJavelinMixin", "RegionSeedMixin"],
+  "mixins": ["KnappingJavelinMixin", "RegionSeedMixin", "WorldPresetsMixin"],
+  "client": ["CreateWorldScreenMixin"],
+  "server": ["DedicatedServerPropertiesMixin"],
   "injectors": { "defaultRequire": 1 }
 }

@@ -51,6 +51,7 @@ final class GeologyRegion
     }
 
     private final long seed;
+    final long aquiferSeed;
     private final RegionGenerator generator;
     private final ThreadLocal<Grid> climateGrid = ThreadLocal.withInitial(Grid::new);
     private final ConcurrentArea<ForestType> forests;
@@ -73,6 +74,7 @@ final class GeologyRegion
         final long forestSeed = sequence.next();
         forests = new ConcurrentArea<>(TFCLayers.createOverworldForestLayer(forestSeed, IArtist.nope()), ForestType::valueOf);
         biomes = new ConcurrentArea<>(TFCLayers.createRegionBiomeLayer(generator, sequence), TFCLayers::getFromLayerId);
+        aquiferSeed = sequence.next();
         tuff = new OpenSimplex2D(forestSeed).octaves(2).spread(0.006f);
     }
 

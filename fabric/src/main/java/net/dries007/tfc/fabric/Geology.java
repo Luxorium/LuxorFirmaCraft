@@ -16,8 +16,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
-import net.fabricmc.fabric.api.biome.v1.BiomeModifications;
-import net.fabricmc.fabric.api.biome.v1.BiomeSelectors;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
@@ -33,14 +31,15 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
-import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.feature.Feature;
+import net.minecraft.world.level.levelgen.presets.WorldPreset;
 
 import net.dries007.tfc.fabric.world.biome.RegionBiomeSource;
 
 public final class Geology implements Feature
 {
+    public static final ResourceKey<WorldPreset> PRESET = ResourceKey.create(Registries.WORLD_PRESET, LFC.id("overworld"));
     private static final MapCodec<Geology> CODEC = Codec.STRING.listOf().fieldOf("veins").xmap(Geology::new, geology -> geology.names);
 
     public record Climate(float temperature, float rainfall, float rainfallVariance, float divergence) {}
@@ -52,7 +51,11 @@ public final class Geology implements Feature
 
     public static void bindBiomes(ChunkGenerator generator, long seed)
     {
-        if (generator.getBiomeSource() instanceof RegionBiomeSource source)
+        if (generator instanceof TFCChunkGenerator tfc)
+        {
+            tfc.initialize(seed);
+        }
+        else if (generator.getBiomeSource() instanceof RegionBiomeSource source)
         {
             GeologyRegion.get(seed).bind(source);
         }
@@ -61,10 +64,9 @@ public final class Geology implements Feature
     public static void register()
     {
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> GeologyRegion.clear());
+        Registry.register(BuiltInRegistries.CHUNK_GENERATOR, LFC.id("overworld"), TFCChunkGenerator.CODEC);
         Registry.register(BuiltInRegistries.BIOME_SOURCE, LFC.id("overworld"), RegionBiomeSource.CODEC);
         Registry.register(BuiltInRegistries.FEATURE_TYPE, LFC.id("geology"), CODEC);
-        BiomeModifications.addFeature(BiomeSelectors.foundInOverworld(), GenerationStep.Decoration.UNDERGROUND_DECORATION,
-            ResourceKey.create(Registries.PLACED_FEATURE, LFC.id("geology")));
     }
 
     static JsonObject template(String path)
@@ -99,12 +101,13 @@ public final class Geology implements Feature
     @Override
     public boolean place(WorldGenLevel level, ChunkGenerator generator, RandomSource random, BlockPos origin)
     {
+        if (!(generator instanceof TFCChunkGenerator)) return false;
         final ChunkAccess chunk = level.getChunk(origin);
         // Never run the terrain pass on finished chunks, including via /place.
         if (chunk.getPersistedStatus().isAfter(ChunkStatus.FEATURES)) return false;
         final int x = chunk.getPos().getMinBlockX(), z = chunk.getPos().getMinBlockZ();
         final GeologyRegion region = GeologyRegion.get(level.getSeed());
-        final GeologyLayers.Rock[] surface = layers.generate(region, chunk, x, z);
+        final GeologyLayers.Rock[] surface = layers.surface(region, chunk, x, z);
         GeologyVein.placeDeposits(level, chunk, random, layers, x, z);
         for (GeologyVein vein : veins)
         {
