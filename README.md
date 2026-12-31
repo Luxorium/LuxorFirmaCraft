@@ -27,7 +27,7 @@ Keep these notices, the license, a dated description of modifications and corres
 
 Find the JAR, source and SHA-256 checksums on [GitHub Releases](https://github.com/Luxorium/LuxorFirmaCraft/releases).
 
-Alpha focuses on porting. Beta will focus on stability. We plan a release candidate before 1.0.0. See the [release stages](fabric/PORT.md#release-stages).
+[Track all 617 tasks and release scores](fabric/PROGRESS.md). Alpha 7 targets the 156 partial items. Alpha 8 targets the other 410 open items. Beta and a release candidate follow.
 
 For each alpha, set a unique version in `fabric/build.gradle`, add `## Alpha N changes` to `fabric/PORT.md` and push to `fabric-26.4.x`. [GitHub Actions](.github/workflows/fabric-alpha.yml) builds the JAR, tags that commit and publishes a prerelease after verifying the uploads. Existing releases stay unchanged. To retry a failed release, rerun its original workflow run.
 

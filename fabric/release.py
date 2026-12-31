@@ -8,6 +8,8 @@ import subprocess
 import sys
 from zipfile import ZipFile
 
+from progress import publication
+
 REPO = 'Luxorium/LuxorFirmaCraft'
 BRANCH = 'fabric-26.4.x'
 ROOT = Path(__file__).resolve().parent
@@ -70,11 +72,16 @@ def assets(folder, stem, version, commit):
     return {p.name: (p, 'sha256:' + sha256(p.read_bytes()).hexdigest()) for p in (jar, source, sums)}
 
 
-def notes(number, mc, commit):
+def notes(number, mc, commit, coverage):
+    done, partial, opened, score = coverage
     text = (ROOT / 'PORT.md').read_text()
     section = re.search(rf'^## Alpha {re.escape(number)} changes\s*\n(.*?)(?=^## |\Z)', text, re.M | re.S)
     changes = section[1].strip() if section else 'See the linked source for changes in this snapshot.'
-    return f"""Experimental Fabric build for Minecraft {mc}. Use a separate instance and a fresh world.
+    return f"""**Port checklist · {score}** · {done} implemented · {partial} partial · {opened} open
+
+[View the reviewed checklist and roadmap](https://github.com/{REPO}/blob/{commit}/fabric/PROGRESS.md). Each partial item earns half credit. This score measures implementation coverage. Stability and world parity require separate checks.
+
+Experimental Fabric build for Minecraft {mc}. Use a separate instance and a fresh world.
 
 {changes}
 
@@ -117,6 +124,7 @@ def main():
     if release and not release['draft']:
         print(f'{tag} is already published. Leaving it unchanged.')
         return
+    coverage = publication(alpha[2])
     check_tag(tag, commit)
     mc, = re.findall(r'^minecraft_version=([0-9.]+)$', (ROOT / 'gradle.properties').read_text(), re.M)
     stem = f'LuxorFirmaCraft-Fabric-{mc}-{version}'
@@ -127,12 +135,12 @@ def main():
 
     folder = Path(os.environ['RUNNER_TEMP']) / 'release'
     files = assets(folder, stem, version, commit)
-    title = f'LuxorFirmaCraft {alpha[1]} Alpha {alpha[2]} · Fabric {mc}'
+    title = f'LuxorFirmaCraft {alpha[1]} Alpha {alpha[2]} · Fabric {mc} · {coverage[3]} checklist'
     make_tag(tag, title, commit)
     if not release:
         release = json.loads(run('gh', 'api', f'{API}/releases', '-f', f'tag_name={tag}',
                                  '-f', f'target_commitish={commit}', '-f', f'name={title}',
-                                 '-f', 'body=' + notes(alpha[2], mc, commit), '-F', 'draft=true', '-F', 'prerelease=true'))
+                                 '-f', 'body=' + notes(alpha[2], mc, commit, coverage), '-F', 'draft=true', '-F', 'prerelease=true'))
     if not release['draft'] or not release['prerelease'] or release['tag_name'] != tag or release['name'] != title:
         raise SystemExit('Refusing to modify an unrelated release')
     missing = verify(release, files, allow_missing=True)
