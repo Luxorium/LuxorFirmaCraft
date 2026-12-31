@@ -90,9 +90,13 @@ public final class LFC implements ModInitializer
         Casting.register();
         CalendarSystem.register();
         Survival.register();
+        Vegetation.register();
+        Firepit.register();
         Geology.register();
         FieldGuide.register();
 
+        addTab("wood", "wood/log/oak", "Wood", "wood/");
+        addTab("plants", "plant/bluegrass", "Plants", "plant/", "seeds/");
         addTab("earth", "rock/raw/granite", "Rocks", "rock/");
         addTab("ores", "ore/normal_native_copper", "Ores and Minerals", "ore/", "deposit/");
         addTab("metals", "metal/ingot/copper", "Metals", "metal/");

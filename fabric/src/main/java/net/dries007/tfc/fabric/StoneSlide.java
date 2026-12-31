@@ -8,6 +8,10 @@ package net.dries007.tfc.fabric;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.item.FallingBlockEntity;
@@ -19,6 +23,18 @@ import net.minecraft.world.level.redstone.Orientation;
 
 class StoneSlide extends Block
 {
+    private static SoundEvent slide;
+
+    static void registerSounds()
+    {
+        for (String key : new String[]{"dirt_slide_short", "rock_slide_long", "rock_slide_long_fake", "rock_slide_short", "rock_smash"})
+        {
+            final var id = LFC.id("random." + key);
+            final SoundEvent event = Registry.register(BuiltInRegistries.SOUND_EVENT, id, SoundEvent.createVariableRangeEvent(id));
+            if (key.equals("dirt_slide_short")) slide = event;
+        }
+    }
+
     StoneSlide(Properties properties)
     {
         super(properties);
@@ -68,6 +84,7 @@ class StoneSlide extends Block
             }
             if (exits == 0 || !level.removeBlock(pos, false)) return;
         }
+        level.playSound(null, pos, slide, SoundSource.BLOCKS, 0.4f, 1.0f);
         FallingBlockEntity.fall(level, destination, state).setHurtsEntities(0.8f, 10);
     }
 }

@@ -1,6 +1,6 @@
 # LuxorFirmaCraft
 
-An independent Fabric port of [TerraFirmaCraft 1.21.x](https://github.com/TerraFirmaCraft/TerraFirmaCraft/tree/bf5646cdc8f9a2130bb7e5f91e716a6d45bdb6a1), modified by Luxorium on December 30, 2026.
+An independent Fabric port of [TerraFirmaCraft 1.21.x](https://github.com/TerraFirmaCraft/TerraFirmaCraft/tree/ac809dfdbd605512de50f1aa87aba7b023930a6e), modified by Luxorium on December 30, 2026.
 
 **Experimental build for Minecraft 26.4.1.** Use a fresh test world. The port is incomplete and its save format can change. It keeps the `tfc` namespace. Never load both mods together or use this build to upgrade an existing world.
 
@@ -19,15 +19,17 @@ Find loose rocks on the ground. Pick up two of the same kind, then use the stack
 
 ## Development
 
-The port lives in `fabric/`. The repository root retains the NeoForge 1.21.1 reference project, its data and generators. The Fabric build directly reuses selected original Java sources and converts assets and recipes with the Python scripts in `fabric/scripts/`. It leaves the upstream soundtrack out of the build. See [port status](fabric/PORT.md) before testing.
+The port lives in `fabric/`. The repository root retains the NeoForge 1.21.1 reference project, its data and generators. The Fabric build directly reuses selected original Java sources and converts assets and recipes with the Python scripts in `fabric/scripts/`. Minecraft keeps its own music in this build. See [port status](fabric/PORT.md) before testing.
 
 Keep these notices, the license, a dated description of modifications and corresponding source with distributed builds. Check the separately licensed legacy material before release. Report problems with this port to its maintainer.
 
-## Alpha releases
+## Release plan
 
 Find the JAR, source and SHA-256 checksums on [GitHub Releases](https://github.com/Luxorium/LuxorFirmaCraft/releases).
 
-When an alpha is ready, set a new version such as `0.1.0-alpha.4` in `fabric/build.gradle`, describe it under `## Alpha 4 changes` in `fabric/PORT.md` and push that commit to `fabric-26.4.x`. Use one new version per push. [GitHub Actions](.github/workflows/fabric-alpha.yml) builds the JAR, tags that commit and publishes a prerelease after verifying the uploads. Existing releases stay unchanged. To retry a failed release, rerun its original workflow run.
+Alpha focuses on porting. Beta will focus on stability. We plan a release candidate before 1.0.0. See the [release stages](fabric/PORT.md#release-stages).
+
+For each alpha, set a unique version in `fabric/build.gradle`, add `## Alpha N changes` to `fabric/PORT.md` and push to `fabric-26.4.x`. [GitHub Actions](.github/workflows/fabric-alpha.yml) builds the JAR, tags that commit and publishes a prerelease after verifying the uploads. Existing releases stay unchanged. To retry a failed release, rerun its original workflow run.
 
 ## License and third-party notices
 
@@ -35,14 +37,16 @@ Licensed under the [EUPL, Version 1.2](LICENSE.txt) unless otherwise noted.
 
 - `FastNoiseLite.java` is licensed under the [MIT License](https://github.com/Auburn/FastNoiseLite/blob/72d212e005e62c886c06f55f740571116f361571/LICENSE) and is modified from [FastNoiseLite](https://github.com/Auburn/FastNoiseLite)
 - `resources/bsc5p_radec_min.json` is a catalog and is used under the [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.en) unmodified from [BSC5P-JSON-XYZ](https://github.com/frostoven/BSC5P-JSON-XYZ)
-- Sounds are used under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) unless otherwise noted.
-- `rock_slide_long_3` is licensed under [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), and has been modified from the [original work](https://freesound.org/people/Benboncan/sounds/60085/).
+
+## Audio credits
+
+- TerraFirmaCraft supplies the sound effects under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) except where noted.
+- TerraFirmaCraft adapted Benboncan’s [Rockfall in mine.wav](https://freesound.org/people/Benboncan/sounds/60085/) as `rock_slide_long_3`. Both use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Mike “Menoch” Pelaez composed TerraFirmaCraft’s original soundtrack. This Fabric build excludes the five recordings.
 
 ## Upstream acknowledgments
 
 Based on original work by Robert "Bioxx" Anthony, Amanda "Kittychanley" Halek and others.
-
-Music by Mike "Menoch" Pelaez
 
 Parts of this project are edited source code from the original TerraFirmaCraft for 1.7.10 mod. They are used under a different license with permission from the original author (Bioxx).
 

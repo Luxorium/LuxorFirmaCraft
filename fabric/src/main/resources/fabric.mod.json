@@ -5,7 +5,11 @@
   "name": "LuxorFirmaCraft",
   "description": "Experimental Fabric port of TerraFirmaCraft. Modified by Luxorium on 2026-12-30. Use a separate test world.",
   "authors": ["Luxorium"],
-  "contributors": ["TerraFirmaCraft contributors"],
+  "contributors": [
+    "TerraFirmaCraft contributors",
+    "Benboncan (original rockfall recording)",
+    "Mike Menoch Pelaez (original TerraFirmaCraft soundtrack, excluded from this build)"
+  ],
   "license": "EUPL-1.2",
   "environment": "*",
   "mixins": ["tfc.knapping.mixins.json"],

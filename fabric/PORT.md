@@ -1,6 +1,6 @@
 # LuxorFirmaCraft · Fabric 26.4.1
 
-The Fabric port is based on TerraFirmaCraft 1.21.x at bf5646cdc. It needs JDK 25, Python 3.10 or newer, Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.1. Run `./gradlew jar` from the Fabric directory. Build output is under `build/libs`. The original root build targets NeoForge.
+The Fabric port is based on TerraFirmaCraft 1.21.x at ac809dfdb. It needs JDK 25, Python 3.10 or newer, Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.1. Run `./gradlew jar` from the Fabric directory. Build output is under `build/libs`. The original root build targets NeoForge.
 
 ## Source and data
 
@@ -11,17 +11,22 @@ The source of truth is the original `../src` tree. Keep the `tfc` namespace. Nev
 - Implemented subsets include regional terrain, rocks and ores, panning, tools, knapping, pottery, quern, kiln, casting, heat, food, thirst, calendar and climate. Device logic and native screens are incomplete.
 - Agriculture, animals, wood, machinery, progression, physics, rendering and integrations still need work. Use fresh worlds only. There is no save migration.
 
-## Alpha 4.1 changes
+## Alpha 5 changes
 
-Use this build in place of Alpha 4 for new worlds. It corrects the crash in terrain generation when the surface builder read an unassigned solid block. The surface, rock and air checks now handle Minecraft 26.4.1’s solid marker. This fixes the cause shown in the Alpha 4 crash report. World creation still needs in-game verification.
+Start a fresh LuxorFirmaCraft world to see the new forests, grasses and clay deposits. The generator uses upstream climate ranges, 56 tree configurations and 20 wood species. Six kinds of indicator plants can mark nearby clay. Look for wild crops and collect seeds. The 27 varieties mature from June through October on the local hemisphere’s calendar.
 
-## Alpha 4 changes
+- Pick up twigs, cut grass with a knife for straw and use an axe to fell or strip logs. A saw turns wood into lumber.
+- Drop three sticks and a fuel log together on solid ground. Hold the firestarter on the ground under them. Kindling improves the chance of ignition. Open the firepit to feed it, cook food or heat items. Bellows boost the heat.
+- This build incorporates the upstream pit kiln changes through ac809dfdb. A loaded or burning kiln rejects extra logs. It also restores several dirt and rock sound effects.
 
-LuxorFirmaCraft is now the default for new worlds. You can still choose a vanilla preset. A dedicated server with an explicit level-type keeps that choice.
+Cultivation, full forest ecology and many device recipes are still in progress. Clay, dirt, grass blocks and fresh water use vanilla materials. The port still lacks major cave, river and animal systems. This alpha has no confirmed fix for the intermittent Vulkan timeout reported on Alpha 3.
 
-The 125 regional biomes now drive terrain. The generator uses upstream height blending, river, shore and volcano sampling, aquifers, slope calculations, bedrock and layered rock. It looks for a spawn biome using the original seeded search. Repeated column queries share a worker-local sampling grid. Geology features are restricted to the LFC preset.
+## Release stages
 
-This build still uses vanilla grass blocks, dirt and fresh water. Full cave generation, special surfaces, salt water, flowing rivers, vegetation and animal populations are unfinished. The build has not been playtested. It does not include a confirmed fix for the intermittent Vulkan timeout seen on Alpha 3.
+- **Alpha** ports and connects the remaining upstream systems.
+- **Beta** begins after gameplay coverage is complete. Focus on stability, multiplayer, performance, compatibility and fixes.
+- **Release candidate** is planned after Beta. Check the exact proposed build with fresh and saved worlds, a dedicated server, and the supported rendering setup. Fix any blocking regressions and repeat those checks on the new candidate.
+- **1.0.0** is reserved for a complete, stable Fabric 26.4.x port with documented compatibility, licensing and release artifacts. Only alphas publish automatically.
 
 ## Review
 

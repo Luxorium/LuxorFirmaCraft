@@ -27,7 +27,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
 import net.minecraft.util.Prediction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.ContainerHelper;
@@ -61,6 +62,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 final class PotteryKiln extends Block implements EntityBlock
 {
+    private static final TagKey<Item> LOGS = TagKey.create(Registries.ITEM, LFC.id("pit_kiln_logs"));
     private static final int READY = 15, LIT = 16, PLACED = 17, BURN_TIME = 7200;
     private static final IntegerProperty STAGE = IntegerProperty.create("stage", 0, 20);
     private static final VoxelShape[] SHAPES = shapes();
@@ -190,6 +192,8 @@ final class PotteryKiln extends Block implements EntityBlock
     {
         if (hand != InteractionHand.MAIN_HAND || !player.mayBuild()) return InteractionResult.PASS;
         final int stage = state.getValue(STAGE);
+        // Stop placement above a full kiln on both the client and the server.
+        if ((stage == READY || stage == LIT) && stack.is(LOGS)) return InteractionResult.CONSUME;
         if (stage == READY && (stack.is(LFC.item("firestarter")) || stack.is(Items.FLINT_AND_STEEL) || stack.is(Items.FIRE_CHARGE)))
             return InteractionResult.PASS;
         if (stack.isEmpty()) return InteractionResult.TRY_WITH_EMPTY_HAND;
@@ -208,7 +212,7 @@ final class PotteryKiln extends Block implements EntityBlock
                 next = current + straw;
                 data.add(stack, 4 + next, player);
             }
-            else if (current >= 7 && current < READY && stack.is(ItemTags.LOGS_THAT_BURN))
+            else if (current >= 7 && current < READY && stack.is(LOGS))
             {
                 next = current + 1;
                 data.add(stack, 4 + next, player);
@@ -359,7 +363,7 @@ final class PotteryKiln extends Block implements EntityBlock
             if (stacks.getFirst().isEmpty()) return false;
             int straw = 0;
             for (int i = 4; i < 12; i++) straw += strawValue(stacks.get(i));
-            for (int i = 12; i < 20; i++) if (!stacks.get(i).is(ItemTags.LOGS_THAT_BURN)) return false;
+            for (int i = 12; i < 20; i++) if (!stacks.get(i).is(LOGS)) return false;
             return straw == 8;
         }
 

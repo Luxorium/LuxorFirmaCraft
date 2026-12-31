@@ -32,6 +32,7 @@ public final class LFCClient implements ClientModInitializer
         SurvivalClient.register();
         MetalClient.register();
         CastingClient.register();
+        FirepitClient.register();
         FieldGuideClient.register();
     }
 }

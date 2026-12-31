@@ -56,6 +56,7 @@ enum Stone
 
     static void register()
     {
+        StoneSlide.registerSounds();
         for (Stone stone : values())
         {
             stone.registerBlocks();

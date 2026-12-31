@@ -23,6 +23,7 @@ def generate(output):
     output = Path(output)
     assets = output / 'assets/tfc'
     data = output / 'data/tfc'
+    write(data / 'tags/item/pit_kiln_logs.json', read(DATA / 'tags/item/pit_kiln_logs.json'))
 
     def copy(path):
         out = assets / path
