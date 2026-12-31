@@ -45,10 +45,10 @@ import net.minecraft.world.level.Level;
 
 final class SurvivalGrain extends CustomRecipe
 {
-    private static final SurvivalGrain INSTANCE = new SurvivalGrain();
+    static final SurvivalGrain INSTANCE = new SurvivalGrain();
     private static final RecipeSerializer<SurvivalGrain> SERIALIZER = new RecipeSerializer<>(MapCodec.unit(INSTANCE), StreamCodec.unit(INSTANCE));
     private static final TagKey<Item> KNIFE = TagKey.create(Registries.ITEM, Identifier.parse("c:tools/knife"));
-    private static final Map<Item, Process> PROCESSES = new HashMap<>();
+    static final Map<Item, Process> PROCESSES = new HashMap<>();
 
     // CraftingRecipe.assemble has no level. Sample the shared calendar once per server tick.
     private static long playerTicks;
@@ -184,5 +184,5 @@ final class SurvivalGrain extends CustomRecipe
         return SERIALIZER;
     }
 
-    private record Process(Item result, boolean knife) {}
+    record Process(Item result, boolean knife) {}
 }

@@ -7,7 +7,6 @@ import com.mojang.serialization.MapCodec;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
@@ -28,7 +27,7 @@ record PotMachineRecipe(JsonObject json, FirepitPotRecipes.Recipe value) impleme
     {
         MapCodec<PotMachineRecipe> codec = MachineRecipeCodec.create(type, FIELDS,
             (json, ops) -> new PotMachineRecipe(json.deepCopy(), FirepitPotRecipes.parse(null, json, ops)), PotMachineRecipe::json);
-        return new RecipeSerializer<>(codec, ByteBufCodecs.fromCodecWithRegistriesTrusted(codec.codec()));
+        return new RecipeSerializer<>(codec, RecipeSync.json(codec.codec()));
     }
     static final RecipeSerializer<PotMachineRecipe> SIMPLE = serializer("tfc:pot"), SOUP = serializer("tfc:pot_soup"), JAM = serializer("tfc:pot_jam");
     static void register()

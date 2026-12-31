@@ -1,6 +1,6 @@
-# LuxorFirmaCraft · 33.5% checklist coverage
+# LuxorFirmaCraft · 33.7% checklist coverage
 
-Alpha 7 review · **207 implemented** · **0 partial** · **410 open**
+Alpha 7.1 review · **208 implemented** · **0 partial** · **409 open**
 
 [All 617 tasks](checklist.csv) · [Change history](milestones.csv) · [Source audit](port-plan.csv)
 
@@ -9,7 +9,7 @@ Each finding earns one point for an implemented change, half for a working subse
 ## Road to 1.0.0
 
 - **Alpha 7** · 156/156 · finish every partial item from Alpha 6.
-- **Alpha 8** · 0/410 · implement the remaining Alpha 6 findings.
+- **Alpha 8** · 1/410 · implement the remaining Alpha 6 findings.
 - **Beta** · Compare worlds at identical seeds, coordinates and settings. Play through progression. Check save and reload, dedicated servers, multiplayer, performance and Vulkan compatibility.
 - **Release candidate** · Verify the exact proposed build, fix blockers and repeat the affected checks.
 - **1.0.0** · Ship the complete Fabric port with verified behavior, attribution, source and checksums.
@@ -27,12 +27,13 @@ Each finding earns one point for an implemented change, half for a working subse
 | Blocks & crops | 24 | 0 | 26 | 48.0% |
 | Entities & tools | 9 | 0 | 45 | 16.7% |
 | Devices & metals | 25 | 0 | 54 | 31.6% |
-| Networking & integrations | 21 | 0 | 20 | 51.2% |
+| Networking & integrations | 22 | 0 | 19 | 53.7% |
 
 ## Release history
 
 | Tag | Implemented | Partial | Open | Coverage |
 |---|---:|---:|---:|---:|
+| [v0.1.0-alpha.7.1](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.1) | 208 | 0 | 409 | 33.7% |
 | [v0.1.0-alpha.7](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7) | 207 | 0 | 410 | 33.5% |
 | [v0.1.0-alpha.6](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.6) | 51 | 156 | 410 | 20.9% |
 | [v0.1.0-alpha.5.1](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.5.1) | 51 | 155 | 411 | 20.8% |

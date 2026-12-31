@@ -76,6 +76,7 @@ final class Liquids
         FluidStorage.combinedItemApiProvider(Items.MILK_BUCKET).register(LiquidMilkStorage::new);
         FluidStorage.combinedItemApiProvider(Items.BUCKET).register(LiquidEmptyMilkStorage::new);
     }
+    static boolean ownsMilk() { return MILK instanceof MilkFluid; }
     private static Fluid.Properties properties(ResourceKey<net.minecraft.world.item.Item> bucket)
     {
         return Fluid.Properties.of().bucketItem(bucket).soundEvent(SoundEvents.BUCKET_FILL)

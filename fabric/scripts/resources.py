@@ -231,7 +231,7 @@ def generate(output):
         pool['conditions'] = [c for c in pool.get('conditions', []) if c['condition'] != 'tfc:not_predated']
     store(output / loot_path, loot)
     copy(ASSETS / 'textures/entity/animal/bison.png', target / 'textures/entity/animal/bison.png')
-    for folder in ('textures/gui/icons/overlay.png', 'textures/gui/icons.png', 'textures/gui/player_calendar.png',
+    for folder in ('textures/gui/icons/overlay.png', 'textures/gui/icons.png', 'textures/gui/jei', 'textures/gui/player_calendar.png',
                    'textures/gui/player_nutrition.png', 'textures/gui/player_climate.png', 'patchouli_books/field_guide', 'textures/gui/book', 'textures/gui/knapping',
                    'textures/gui/knapping.png', 'textures/item/pan', 'textures/mob_effect/thirst.png',
                    'textures/misc/ink_splatter.png', 'textures/misc/glow_ink_splatter.png',

@@ -90,6 +90,17 @@ final class AnvilMenu extends AbstractContainerMenu
         super.broadcastChanges();
     }
 
+    /** Selects a plan by recipe id. Only plans that fit the current input and anvil tier are accepted. */
+    void choose(ServerPlayer player, net.minecraft.resources.Identifier recipe)
+    {
+        if (anvil == null || !stillValid(player)) return;
+        for (RecipeHolder<AnvilRecipe> option : anvil.options())
+            if (option.id().identifier().equals(recipe)) { anvil.choose(option); return; }
+    }
+
+    int tier(net.minecraft.world.level.Level level)
+    { return level.getBlockState(pos).getBlock() instanceof AnvilBlock block ? block.tier : 0; }
+
     @Override public boolean clickMenuButton(Player player, int id)
     {
         if (!(player instanceof ServerPlayer server) || anvil == null || !stillValid(player)) return false;

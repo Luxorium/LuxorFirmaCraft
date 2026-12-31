@@ -27,6 +27,9 @@ final class FirepitPotMenu extends AbstractContainerMenu
     final SimpleContainerData meters;
     final DataSlot locked, fluid, boiling, finished;
     static void register() { Registry.register(BuiltInRegistries.MENU, LFC.id("pot"), TYPE); }
+    /** The fluid that the client can see in the pot. */
+    net.minecraft.world.level.material.Fluid visibleFluid(net.minecraft.world.level.Level level)
+    { return level.getBlockEntity(pos) instanceof FirepitPotData data ? data.visualFluid().getFluid() : net.minecraft.world.level.material.Fluids.EMPTY; }
     static void open(ServerPlayer player, FirepitPotData pot)
     {
         player.openMenu(new ExtendedMenuProvider<BlockPos>() {

@@ -173,6 +173,8 @@ public final class LFC implements ModInitializer
         FieldGuide.register();
         Particles.register();
         WorldRules.register();
+        AnvilPlan.register();
+        RecipeSync.register();
 
         // These are plain register(name) declarations in the source TFCItems.
         for (String name : new String[]{"blank_disc", "blubber", "pure_nitrogen", "pure_phosphorus", "pure_potassium", "soot"})

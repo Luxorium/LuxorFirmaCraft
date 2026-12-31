@@ -24,5 +24,11 @@ final class GlassPowder
         String result = OPERATIONS.get(id.getPath().substring("powder/".length()));
         return result == null ? null : LFC.id(result);
     }
+    static java.util.List<ItemStack> items(Identifier operation)
+    {
+        return OPERATIONS.entrySet().stream().filter(entry -> LFC.id(entry.getValue()).equals(operation)).map(java.util.Map.Entry::getKey).sorted()
+            .map(name -> new ItemStack(BuiltInRegistries.ITEM.getValue(LFC.id("powder/" + name)))).toList();
+    }
+
     private GlassPowder() {}
 }

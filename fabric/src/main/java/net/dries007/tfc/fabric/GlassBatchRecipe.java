@@ -18,7 +18,7 @@ import net.minecraft.world.level.Level;
 /** Combines exactly one glass batch and one empty blowpipe, retaining the batch stack. */
 final class GlassBatchRecipe extends CustomRecipe
 {
-    private static final GlassBatchRecipe INSTANCE = new GlassBatchRecipe();
+    static final GlassBatchRecipe INSTANCE = new GlassBatchRecipe();
     private static final RecipeSerializer<GlassBatchRecipe> SERIALIZER = new RecipeSerializer<>(MapCodec.unit(INSTANCE), StreamCodec.unit(INSTANCE));
     private static final TagKey<Item> BATCHES = TagKey.create(Registries.ITEM, LFC.id("glass_batches"));
     static void register() { Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, LFC.id("glass_batch_attach"), SERIALIZER); }

@@ -13,7 +13,7 @@ cd fabric
 ./gradlew build
 ```
 
-Install the JAR from `fabric/build/libs/` in a separate Minecraft 26.4.1 profile with Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.1. Use matching versions on the server. The native Field Guide reads the original book data without Patchouli. A few guide pages describe screens and integrations still awaiting their port.
+Install the JAR from `fabric/build/libs/` in a separate Minecraft 26.4.1 profile with Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.1. Use matching versions on the server. The native Field Guide reads the original book data without Patchouli. JEI is optional and shows TFC recipes. A few guide pages describe screens and integrations still awaiting their port.
 
 Find loose rocks on the ground. Pick up two of the same kind, then use the stack in the air to knap a tool head. Combine the head with a stick. Try cutting grass with a knife for straw or shaping five clay balls into pottery.
 
@@ -27,7 +27,7 @@ Keep these notices, the license, a dated description of modifications and corres
 
 Find the JAR, source and SHA-256 checksums on [GitHub Releases](https://github.com/Luxorium/LuxorFirmaCraft/releases).
 
-[Track all 617 tasks and release scores](fabric/PROGRESS.md). Alpha 7 completes the 156 partial items. Alpha 8 targets the other 410 open items. Beta and a release candidate follow.
+[Track all 617 tasks and release scores](fabric/PROGRESS.md). Alpha 7 completes the 156 partial items and Alpha 7.1 adds JEI support. Alpha 8 targets the remaining open items. Beta and a release candidate follow.
 
 For each alpha, set a unique version in `fabric/build.gradle`, add `## Alpha N changes` to `fabric/PORT.md` and push to `fabric-26.4.x`. [GitHub Actions](.github/workflows/fabric-alpha.yml) builds the JAR, tags that commit and publishes a prerelease after verifying the uploads. Existing releases stay unchanged. To retry a failed release, rerun its original workflow run.
 

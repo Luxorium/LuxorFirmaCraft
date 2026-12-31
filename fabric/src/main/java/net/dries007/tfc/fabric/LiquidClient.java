@@ -21,6 +21,9 @@ public final class LiquidClient
             FluidRenderingRegistry.register(entry.flowing(), model);
             FluidRenderingRegistry.setBlockTransparency(entry.block(), entry.definition().translucent());
         }
+        // Another mod may provide milk, along with its own appearance.
+        if (Liquids.ownsMilk())
+            FluidRenderingRegistry.register(Liquids.MILK, new FluidModel.Unbaked(still, flow, overlay, BlockTintSources.constant(0xfffffbe8)));
     }
     private static Material material(String name) { return new Material(Identifier.withDefaultNamespace("block/" + name)); }
 }

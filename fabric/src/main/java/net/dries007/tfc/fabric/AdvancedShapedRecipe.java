@@ -64,11 +64,11 @@ final class AdvancedShapedRecipe extends ShapedRecipe
         Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, Identifier.fromNamespaceAndPath("tfc", "advanced_shaped_crafting"), SERIALIZER);
     }
 
-    private final ShapedRecipePattern shape;
-    private final RecipeOutput result;
-    private final Optional<RecipeOutput> remainder;
-    private final int inputRow, inputColumn;
-    private final List<RecipeCondition> conditions;
+    final ShapedRecipePattern shape;
+    final RecipeOutput result;
+    final Optional<RecipeOutput> remainder;
+    final int inputRow, inputColumn;
+    final List<RecipeCondition> conditions;
 
     private AdvancedShapedRecipe(CommonInfo info, CraftingBookInfo book, ShapedRecipePattern shape,
         RecipeOutput result, Optional<RecipeOutput> remainder, int inputRow, int inputColumn, List<RecipeCondition> conditions)

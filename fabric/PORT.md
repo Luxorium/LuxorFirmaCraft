@@ -11,22 +11,23 @@ The source of truth is the original `../src` tree. Keep the `tfc` namespace. Nev
 - Generated terrain, features and carvers run through the port's own code, so their upstream datapack entries are not registered. Add-ons that edit them need changes.
 - Use fresh worlds for play. The 1.21.1 importer is experimental and can lose unsupported data. Never open an original save with this build.
 
-## Alpha 7 changes
+## Alpha 7.1 changes
 
-This alpha finishes all 156 items that Alpha 6 had only started.
+This alpha adds optional [JEI](https://modrinth.com/mod/jei) support, ported from TFC's own integration.
 
-- **Progression.** The 195 vanilla recipes TFC disables are off and the 66 it replaces are replaced, so vanilla crafting no longer skips TFC's stages. All 115 advancements work.
-- **World.** Terrain, caves, rivers, volcanoes, ores, trees, crops, reefs and ground cover follow upstream generation. Climate, wind, snow, ice, weathering and plant seasons are active, with TFC's sky, rain, fog and leaf effects.
-- **Animals.** Livestock, horses, pets, predators, prey, pests, fish and sea life have their upstream behavior, products and familiarity.
-- **Workshop.** Metalworking, glass, pottery, barrels, looms, sewing, scribing, composters, kegs, boats, minecarts, signs and mechanical power work. Breaking an open barrel drops its contents and spills its fluid.
-- **Items.** Plant, egg, glass, food and heat tooltips, heat bars, armor trims, 3D javelins, filled molds and the two-handed pan match upstream.
+- **Recipes.** JEI shows TFC's crafting recipes and 25 device categories, including knapping, anvil, welding, pots, barrels, casting, alloying, glass and sewing. JEI also needs Mezz Config.
+- **Buttons.** Clicking the arrow in a device screen opens its recipes. The + button moves ingredients into anvils, firepits, grills, pots, barrels and crucibles. On an anvil it also picks the plan. On a server, + needs JEI there too.
+- **Servers.** Minecraft 26.4 no longer sends recipes to players, so the mod sends TFC's when they join.
+- **Fixes.** Barrels dye and bleach leather armor again. Milk has a texture in fluid displays.
+
+[Alpha 7](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7) finished the 156 items that Alpha 6 had only started.
 
 Known differences:
 
 - The soundtrack stays out until its composer permits it. TFC's disc recipes are absent, and vanilla disc and jukebox recipes are untouched.
 - Vanilla recipes added after 1.21.1 are off when they belong to a family TFC disables, such as copper tools.
 - `enableForcedTFCGameRules` is off by default. Glow arrows are also tagged as arrows. Two advancements use corrected icons, because upstream's icons fail to load.
-- Some screens, block outlines, the world settings screen and Jade support are planned for Alpha 8.
+- Some screens, block outlines, the world settings screen, EMI and Jade support are planned for Alpha 8.
 
 ## Release stages
 

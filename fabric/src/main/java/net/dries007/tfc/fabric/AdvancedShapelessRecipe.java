@@ -61,12 +61,12 @@ final class AdvancedShapelessRecipe implements CraftingRecipe
 
     private final Recipe.CommonInfo info;
     private final CraftingBookInfo book;
-    private final List<Ingredient> ingredients;
-    private final RecipeOutput result;
-    private final Optional<RecipeOutput> remainder;
-    private final Optional<Ingredient> primary;
-    private final List<RecipeCondition> conditions;
-    private final Optional<RecipeCondition> primaryCondition;
+    final List<Ingredient> ingredients;
+    final RecipeOutput result;
+    final Optional<RecipeOutput> remainder;
+    final Optional<Ingredient> primary;
+    final List<RecipeCondition> conditions;
+    final Optional<RecipeCondition> primaryCondition;
     private final ShapelessRecipe delegate;
 
     private AdvancedShapelessRecipe(Recipe.CommonInfo info, CraftingBookInfo book, List<Ingredient> ingredients,
