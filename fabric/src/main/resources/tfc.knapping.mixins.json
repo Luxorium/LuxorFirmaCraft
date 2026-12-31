@@ -95,7 +95,8 @@
     "client.BlowpipeHandMixin",
     "client.TutorialToastMixin",
     "client.EffectOffsetMixin",
-    "client.PanHandsMixin"
+    "client.PanHandsMixin",
+    "client.FluidRendererJoinMixin"
   ],
   "server": [
     "DedicatedServerPropertiesMixin"

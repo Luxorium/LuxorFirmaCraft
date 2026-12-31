@@ -12,7 +12,7 @@
   ],
   "license": "EUPL-1.2",
   "environment": "*",
-  "mixins": ["tfc.knapping.mixins.json"],
+  "mixins": ["tfc.knapping.mixins.json", "tfc.shaders.mixins.json"],
   "entrypoints": {
     "main": ["net.dries007.tfc.fabric.LFC"],
     "client": ["net.dries007.tfc.fabric.LFCClient"],

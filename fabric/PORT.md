@@ -11,11 +11,16 @@ The source of truth is the original `../src` tree. Keep the `tfc` namespace. Nev
 - Generated terrain, features and carvers run through the port's own code, so their upstream datapack entries are not registered. Add-ons that edit them need changes.
 - Use fresh worlds for play. The 1.21.1 importer is experimental and can lose unsupported data. Never open an original save with this build.
 
-## Alpha 7.2 changes
+## Alpha 7.3 changes
 
-This hotfix stops a world crash that Alpha 7 and 7.1 share. Wolves and penguins lacked the tempt range that Minecraft 26.4 requires, so the game crashed when one came near a player. Affected worlds open normally again. A new check runs the AI, goals and attacks of every TFC creature.
+TFC water now works with shaders on any Iris shader pack, with no special pack or edits.
 
-[Alpha 7.1](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.1) added optional [JEI](https://modrinth.com/mod/jei) support, ported from TFC's own integration.
+- Packs treat river, salt and spring water as water. TFC leaves, plants, soils, molten metal and torches get the effects of their vanilla counterparts. If a pack lists a TFC block itself, its choice wins.
+- Different kinds of water join without a step or wall between them, with or without Sodium.
+
+[Alpha 7.2](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.2) stopped a crash when a wolf or penguin came near a player.
+
+[Alpha 7.1](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.1) added optional [JEI](https://modrinth.com/mod/jei) support.
 
 - JEI shows TFC's crafting recipes and 25 device categories. It also needs Mezz Config.
 - Clicking the arrow in a device screen opens its recipes. The + button moves ingredients in. On a server, + needs JEI there too.
