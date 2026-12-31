@@ -137,6 +137,7 @@ def generate(output):
     # Read-only guide reference data. Only ported recipes enter the live recipe registry.
     copy(GENERATED / 'data/tfc/recipe', target / 'field_guide/recipe')
     copy(MAIN / 'data/tfc/worldgen/configured_feature/vein', output / 'tfc/geology/vein')
+    copy(GENERATED / 'data/tfc/tfc/worldgen/rock_settings', output / 'tfc/geology/rock_settings')
     copy(GENERATED / 'data/tfc/worldgen/world_preset/overworld.json', output / 'tfc/geology/overworld.json')
 
     blocks = manifest('stone') | manifest('ore') | manifest('metal-block')

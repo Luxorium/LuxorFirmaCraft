@@ -1,6 +1,6 @@
 # LuxorFirmaCraft · Fabric 26.4.1
 
-Alpha 1 is a local source port based on TerraFirmaCraft 1.21.x at bf5646cdc. It needs JDK 25, Python 3.10 or newer, Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.1. Run `./gradlew jar` from the Fabric directory. Build output is under `build/libs`. The original root build targets NeoForge.
+Alpha 2 is a local source port based on TerraFirmaCraft 1.21.x at bf5646cdc. It needs JDK 25, Python 3.10 or newer, Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.1. Run `./gradlew jar` from the Fabric directory. Build output is under `build/libs`. The original root build targets NeoForge.
 
 ## Source and data
 
@@ -10,6 +10,12 @@ The source of truth is the original `../src` tree. Keep the `tfc` namespace. Nev
 - All 15 data managers now have source adapters. The JAR includes 933 definition files. Thirteen managers have client sync codecs. Some references remain optional until the rest of the content is registered.
 - Implemented subsets include regional sampling over vanilla terrain, rock and ore families, panning, tools, knapping, pottery, quern, kiln, casting, heat, food, thirst, calendar and climate. Device logic and native screens are incomplete.
 - This snapshot lacks complete TFC terrain, agriculture, animal behavior, wood, machinery, crafting progression, physics, rendering and integrations. No upgrade support for existing worlds. Keep existing saves separate.
+
+## Alpha 2 changes
+
+The region generator now runs the original karst, river and lake, and biome choice stages after rock selection. The build includes the 125 upstream biome identifiers in layer order, forest layers, river partitioning, and chunk climate and groundwater sampling. Per-worker caches and a shared read-only rock table reduce duplicate work.
+
+Minecraft still supplies the terrain heights and visible biomes. This build does not yet place the full TFC river system or populate its forests. It is a development snapshot and has only been compiled and packaged. The original audit records the alpha 1 baseline.
 
 ## Review
 

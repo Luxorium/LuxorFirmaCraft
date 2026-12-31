@@ -71,7 +71,7 @@ public final class Geology implements Feature
 
     private final List<String> names;
     private final List<GeologyVein> veins;
-    private final GeologyLayers layers = new GeologyLayers();
+    private final GeologyLayers layers = GeologyRegion.LAYERS;
 
     private Geology(List<String> names)
     {

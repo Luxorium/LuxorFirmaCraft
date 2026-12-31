@@ -40,62 +40,107 @@ def port_regions(upstream, target):
             matches = re.findall(pattern, original, re.M | re.S)
             if not matches:
                 raise ValueError(f'Upstream method {name}.{method} could not be extracted')
-            selected.extend(matches if method in ('uniform', 'triangle') else matches[:1])
+            selected.extend(matches if method in ('uniform', 'triangle', 'lerp') else matches[:1])
         code = header + 'package net.dries007.tfc.' + package.replace('/', '.') + ';\n\n'
         code += ''.join('import ' + i + ';\n' for i in imports.split())
         emit(name, code + '\npublic final class ' + clazz + '\n{\n' + '\n\n'.join(selected) + '\n}\n')
 
     # Avoid importing the incompatible 1.21.1 biome registry and loader-specific Helpers.
     source_subset('util/Helpers', 'net.minecraft.world.level.ChunkPos net.minecraft.util.RandomSource',
-                  'packChunkPos diamondAngle hashDouble mix64 uniform triangle')
+                  'packChunkPos diamondAngle hashDouble mix64 uniform triangle lerp lerp4')
     source_subset('world/biome/BiomeNoise', '''net.minecraft.util.Mth net.dries007.tfc.world.region.Units
         net.dries007.tfc.world.noise.Cellular2D net.dries007.tfc.world.noise.OpenSimplex2D net.dries007.tfc.world.noise.Noise2D''',
         'continentCellNoise activeHotSpots dormantHotSpots extinctHotSpots ancientHotSpots hotSpotIntensity hotSpotWarp hotSpotAge mapAges plateRegions')
-    source_subset('world/layer/TFCLayers', '''java.util.Random net.dries007.tfc.world.Seed net.dries007.tfc.world.region.Region
-        net.dries007.tfc.world.region.RegionGenerator net.dries007.tfc.world.region.Units net.dries007.tfc.world.layer.framework.AreaFactory
-        net.dries007.tfc.world.layer.framework.TypedAreaFactory''', 'createUniformLayer createOverworldRockLayer')
-
     for directory, classes in {
         'world': 'Seed',
+        'util': 'IArtist',
+        'world/river': 'River MidpointFractal RiverHelpers Flow',
         'world/noise': 'Noise2D Noise3D OpenSimplex2D OpenSimplex3D Cellular2D Metaballs2D Metaballs3D',
-        'world/layer': 'RegionLayer RegionRockLayer SmoothLayer UniformLayer ZoomLayer',
-        'world/layer/framework': '''Area AreaSource AreaFactory AreaContext AdjacentTransformLayer SourceLayer TransformLayer
+        'world/layer': 'RegionLayer RegionRockLayer SmoothLayer UniformLayer ZoomLayer ForestInitLayer ForestEdgeLayer ForestRandomizeLayer ForestRandomizeSmallLayer RegionBiomeLayer RegionEdgeBiomeLayer ShoreAndRiverLayer MoreShoresLayer IceSheetEdgeLayer',
+        'world/layer/framework': '''Area AreaSource AreaFactory AreaContext ConcurrentArea CenterTransformLayer AdjacentTransformLayer SourceLayer TransformLayer
             TypedArea TypedAreaSource TypedAreaFactory TypedSourceLayer''',
         'world/region': '''RegionTask Units Init AnnotateDistanceToCellEdge AnnotateBoundaryTypes AddContinentsAndSetOceanDepths
             FloodFillSmallOceans AddHotspots AnnotateDistanceToOcean AnnotateDistanceToDeepOcean AnnotateBaseLandHeight
-            AnnotateDistanceToWestCoast AddMountainsAndBarrierIslands AddIslands AnnotateBiomeAltitude AnnotateClimate ChooseRocks'''
+            AnnotateDistanceToWestCoast AddMountainsAndBarrierIslands AddIslands AnnotateBiomeAltitude AnnotateClimate ChooseRocks Region RegionPartition RiverEdge ChooseBiomes AddRiversAndLakes'''
     }.items():
         for clazz in classes.split():
             name = directory + '/' + clazz
             emit(name, (source / (name + '.java')).read_text())
 
-    # End at ChooseRocks. River partitions, karst and biome selection depend on later stages.
     def omit(text, start, end):
         begin = text.index(start)
         return text[:begin] + text[text.index(end, begin):]
 
-    region = (source / 'world/region/Region.java').read_text()
-    region = omit(region, '    public void setRivers(', '    public double noise()')
-    emit('world/region/Region', re.sub(r'^.*(?:RiverEdge|TFCLayers).*$\n?', '', region, flags=re.M))
+    def read(name):
+        return (source / (name + '.java')).read_text()
+
+    # The layer pipeline only requires stable biome identifiers. Retain upstream
+    # ID ordering without initializing the old NeoForge biome registry.
+    biomes = dict(re.findall(r'BiomeExtension (\w+) = register\("([^"]+)"', read('world/biome/TFCBiomes')))
+    layers = read('world/layer/TFCLayers')
+    layers = layers.replace('import net.dries007.tfc.world.biome.BiomeExtension;', 'import net.minecraft.resources.Identifier;')
+    layers = layers.replace('import net.dries007.tfc.world.biome.TFCBiomes;', 'import net.dries007.tfc.LFC;')
+    layers = re.sub(r'idFor\(TFCBiomes\.(\w+)\)', lambda m: 'idFor(LFC.id("' + biomes[m[1]] + '"))', layers)
+    emit('world/layer/TFCLayers', layers.replace('BiomeExtension', 'Identifier'))
+
+    karst = read('world/region/KarstSurfaceRocks').replace('import net.dries007.tfc.world.settings.RockSettings;', '')
+    karst = karst.replace('            final RockSettings surfaceRock = regionGenerator.getSurfaceRock(point);\n', '')
+    karst = karst.replace('surfaceRock.karst().isPresent() ? surfaceRock.karst().get() : false',
+                          'regionGenerator.isSurfaceRockKarst(point.rock)')
+    emit('world/region/KarstSurfaceRocks', karst)
     generator = omit(generator, '    public ChunkDataGenerator chunkDataGenerator()', '    /**\n     * @return A double representing')
-    generator = omit(generator, '    /**\n     * @return The estimated surface rock', '    public Region.Point getOrCreateRegionPoint(')
-    generator = omit(generator, '        ANNOTATE_KARST_SURFACE(', '        ;')
-    generator = re.sub(r'^.*(?:chunkdata\.|settings\.(?:RockSettings|Settings);|partitionCache|chunkDataGenerator|Both of these caches).*$\n?', '', generator, flags=re.M)
-    generator = generator.replace('    private static double triangle(', '''    public record Settings(float continentalness, boolean finiteContinents, int temperatureScale, float temperatureConstant, int rainfallScale, float rainfallConstant) {}
+    generator = omit(generator, '    /**\n     * @return The estimated surface rock', '    public RegionPartition.Point getOrCreatePartitionPoint(')
+    generator = re.sub(r'^.*(?:chunkdata\.|settings\.(?:RockSettings|Settings);|chunkDataGenerator).*$\n?', '', generator, flags=re.M)
+    generator = generator.replace('    private static double triangle(', '''    public record Settings(float continentalness, boolean finiteContinents, int temperatureScale, float temperatureConstant, int rainfallScale, float rainfallConstant, java.util.function.IntPredicate karst) {}
+
+    boolean isSurfaceRockKarst(int rock)
+    {
+        return settings.karst().test(rock);
+    }
 
     private static double triangle(''')
-    # One cell contains roughly 9,000 points and covers 12 km. Coalesce cache
-    # misses across adjacent worldgen workers without direct-map collisions.
+    # Adjacent workers often request the same region and partition concurrently.
     generator = generator.replace('import net.dries007.tfc.world.FastConcurrentCache;',
                                   'import com.google.common.cache.CacheBuilder;\nimport java.util.concurrent.ConcurrentMap;')
-    generator = generator.replace('FastConcurrentCache<Region>', 'ConcurrentMap<Long, Region>')
-    generator = generator.replace('{@link FastConcurrentCache}', '{@link ConcurrentMap}')
-    generator = generator.replace('new FastConcurrentCache<>(256)', 'CacheBuilder.newBuilder().maximumSize(32).<Long, Region>build().asMap()')
-    generator = omit(generator, '        Region entry = cellCache.getIfPresent(', '        return entry;')
-    generator = generator.replace('        return entry;', '''        final long key = Helpers.packChunkPos(cellX, cellZ);
-        final Region cached = cellCache.get(key);
-        return cached != null ? cached : cellCache.computeIfAbsent(key, k -> createRegion(cell, (id, r) -> {}));''')
-    emit('world/region/RegionGenerator', generator)
+    for key, typ, bound in [('partition', 'RegionPartition', 16), ('cell', 'Region', 32)]:
+        generator = generator.replace('FastConcurrentCache<' + typ + '>', 'ConcurrentMap<Long, ' + typ + '>')
+        generator = generator.replace('this.' + key + 'Cache = new FastConcurrentCache<>(256)',
+                                      f'this.{key}Cache = CacheBuilder.newBuilder().maximumSize({bound}).<Long, {typ}>build().asMap()')
+        start = generator.index('        ' + typ + ' entry = ' + key + 'Cache.getIfPresent(')
+        end = generator.index('        return entry;', start) + len('        return entry;')
+        create = 'createRegion(cell, (id, r) -> {})' if key == 'cell' else 'createPartition(cellX, cellZ)'
+        generator = generator[:start] + f'''        final long key = Helpers.packChunkPos(cellX, cellZ);
+        final {typ} cached = {key}Cache.get(key);
+        return cached != null ? cached : {key}Cache.computeIfAbsent(key, k -> {create});''' + generator[end:]
+    emit('world/region/RegionGenerator', generator.replace('{@link FastConcurrentCache}', '{@link ConcurrentMap}'))
+
+    lerp = read('world/chunkdata/LerpFloatLayer')
+    emit('world/chunkdata/LerpFloatLayer', re.sub(r'nbt.getFloat\("(\d\d)"\)', r'nbt.getFloatOr("\1", 0f)', lerp))
+    # Keep the upstream chunk interpolation, river influence, and forest stages.
+    chunk = read('world/chunkdata/RegionChunkDataGenerator')
+    constants = chunk[chunk.index('    private static final int MIN_RIVER_WIDTH'):chunk.index('    private final RegionGenerator')]
+    sample = chunk[chunk.index('        final int gridX = Units.blockToGrid(blockX)'):chunk.index('        data.generatePartial(')]
+    adjust = chunk[chunk.index('    private float adjustGroundwaterNearRiver'):chunk.index('    @Override\n    public RockSettings generateRock')]
+    emit('world/chunkdata/RegionEnvironment', header + '''package net.dries007.tfc.world.chunkdata;
+
+import net.minecraft.util.Mth;
+import net.dries007.tfc.world.layer.framework.ConcurrentArea;
+import net.dries007.tfc.world.region.Region;
+import net.dries007.tfc.world.region.RegionGenerator;
+import net.dries007.tfc.world.region.RiverEdge;
+import net.dries007.tfc.world.region.Units;
+import net.dries007.tfc.world.river.MidpointFractal;
+
+public record RegionEnvironment(LerpFloatLayer rainfall, LerpFloatLayer rainfallVariance,
+                                LerpFloatLayer baseGroundwater, LerpFloatLayer temperature, ForestType forestType)
+{
+''' + constants + '''
+    public static RegionEnvironment sample(RegionGenerator regionGenerator, ConcurrentArea<ForestType> forestTypeLayer, int blockX, int blockZ)
+    {
+''' + sample + '''        return new RegionEnvironment(rainfallLayer, rainfallVarianceLayer, baseGroundwaterLayer, temperatureLayer, forestType);
+    }
+
+''' + adjust.replace('private float adjustGroundwater', 'private static float adjustGroundwater') + '}\n')
 
 if __name__ == '__main__':
     port_regions(*sys.argv[1:])

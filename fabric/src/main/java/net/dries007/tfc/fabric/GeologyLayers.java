@@ -35,12 +35,13 @@ final class GeologyLayers
         for (int i = 0; i < OFFSETS.length; i++) OFFSETS[i] = random.nextInt(100_000);
     }
 
-    record Rock(String id, BlockState raw, BlockState hardened, BlockState gravel, BlockState loose, BlockState mossy)
+    record Rock(String id, BlockState raw, BlockState hardened, BlockState gravel, BlockState loose, BlockState mossy, boolean karst)
     {
         Rock(String name)
         {
             this(name, LFC.block("rock/raw/" + name).defaultBlockState(), LFC.block("rock/hardened/" + name).defaultBlockState(),
-                LFC.block("rock/gravel/" + name).defaultBlockState(), LFC.block("rock/loose/" + name).defaultBlockState(), LFC.block("rock/mossy_loose/" + name).defaultBlockState());
+                LFC.block("rock/gravel/" + name).defaultBlockState(), LFC.block("rock/loose/" + name).defaultBlockState(), LFC.block("rock/mossy_loose/" + name).defaultBlockState(),
+                Geology.template("rock_settings/" + name).get("karst").getAsBoolean());
         }
     }
 
@@ -91,6 +92,11 @@ final class GeologyLayers
         }
         // Indexed by the low two bits set in ChooseRocks.
         groups = List.of(layers.get("ocean_floor"), layers.get("volcanic"), layers.get("land"), layers.get("uplift"));
+    }
+
+    boolean isKarst(int point)
+    {
+        return samplers.get().sample(groups, point, 0).karst();
     }
 
     Rock rock(Block block)

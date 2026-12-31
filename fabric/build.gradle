@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.luxorium'
-version = '0.1.0-alpha.1'
+version = '0.1.0-alpha.2'
 base.archivesName = "LuxorFirmaCraft-Fabric-${minecraft_version}"
 
 repositories {
@@ -32,7 +32,7 @@ def portSources = { String module, List sources ->
     sourceSets.main.java.srcDir adapter
 }
 
-portSources('regions', ['util/Helpers.java', 'world'])
+portSources('regions', ['util/Helpers.java', 'util/IArtist.java', 'world'])
 portSources('item_sizes', ['common/component/size'])
 portSources('data', ['util/data', 'common/component/food', 'util/PhysicalDamage.java',
                      'util/climate/ClimateRange.java', 'network/DataManagerSyncPacket.java',
