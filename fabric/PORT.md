@@ -11,19 +11,13 @@ The source of truth is the original `../src` tree. Keep the `tfc` namespace. Nev
 - Implemented subsets include regional terrain, rocks and ores, panning, tools, knapping, pottery, quern, kiln, casting, heat, food, thirst, calendar and climate. Device logic and native screens are incomplete.
 - Agriculture, animals, wood, machinery, progression, physics, rendering and integrations still need work. Use fresh worlds only. There is no save migration.
 
-## Alpha 5.1 changes
+## Alpha 6 changes
 
-Use this build instead of Alpha 5. It fixes a startup crash by creating lumber stacks when the saw recipe is crafted, after Minecraft binds item components. It also fixes missing twig and lumber textures and converts loot conditions for tools, crop maturity and double plants to the 26.4.1 format. A local check reached the menu and spawned in a new LuxorFirmaCraft survival world using software OpenGL.
+The survival HUD now uses TFC’s original health, hunger and thirst bars. The server sends the heat contribution to thirst. The native Field Guide has a two-page layout, category icons, descriptions, item illustrations and previews of supported structures. Unavailable items can have guide icons before they are playable. Some diagrams still use layer plans. Page breaks, entity previews and controls can differ from upstream.
 
-## Alpha 5 changes
+Climate sampling now follows the upstream chunk interpolation order. Workers reuse immutable climate layers. For eight seeds, 2,048 RNG samples and 45,056 samples from 44 terrain noise functions matched the reference source. A separate 8,192-case check matched climate interpolation with fixed inputs. Full worlds still differ, including caves, fluids, surfaces and vegetation.
 
-Start a fresh LuxorFirmaCraft world to see the new forests, grasses and clay deposits. The generator uses upstream climate ranges, 56 tree configurations and 20 wood species. Six kinds of indicator plants can mark nearby clay. Look for wild crops and collect seeds. The 27 varieties mature from June through October on the local hemisphere’s calendar.
-
-- Pick up twigs, cut grass with a knife for straw and use an axe to fell or strip logs. A saw turns wood into lumber.
-- Drop three sticks and a fuel log together on solid ground. Hold the firestarter on the ground under them. Kindling improves the chance of ignition. Open the firepit to feed it, cook food or heat items. Bellows boost the heat.
-- This build incorporates the upstream pit kiln changes through ac809dfdb. A loaded or burning kiln rejects extra logs. It also restores several dirt and rock sound effects.
-
-Cultivation, full forest ecology and many device recipes are still in progress. Clay, dirt, grass blocks and fresh water use vanilla materials. The port still lacks major cave, river and animal systems. This alpha has no confirmed fix for the intermittent Vulkan timeout reported on Alpha 3.
+A disposable survival world on seed `129286` loaded on Vulkan with Sodium, Iris, Lithium, Distant Horizons and Complementary Unbound. The local check opened the guide, turned pages and knapped a stone axe head. Distant Horizons warns about the custom generator. Distant generation, mounted HUD, multiplayer and long sessions still need verification.
 
 ## Release stages
 

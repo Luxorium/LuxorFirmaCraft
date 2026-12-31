@@ -45,6 +45,8 @@ public final class Survival
         builder -> builder.persistent(Codec.floatRange(0, 100)).syncWith(ByteBufCodecs.FLOAT, AttachmentSyncPredicate.targetOnly()));
     private static final AttachmentType<Long> LAST_DRINK = AttachmentRegistry.createPersistent(LFC.id("last_drink"), Codec.LONG);
     private static final AttachmentType<Float> LAST_FOOD = AttachmentRegistry.create(LFC.id("last_food"));
+    private static final AttachmentType<Float> OVERHEAT = AttachmentRegistry.create(LFC.id("overheat"),
+        builder -> builder.syncWith(ByteBufCodecs.FLOAT, AttachmentSyncPredicate.targetOnly()));
     static final AttachmentType<Long> FOOD_CLOCK = AttachmentRegistry.create(LFC.id("food_clock"),
         builder -> builder.syncWith(ByteBufCodecs.VAR_LONG, AttachmentSyncPredicate.targetOnly()));
 
@@ -153,6 +155,11 @@ public final class Survival
         player.level().playSound(null, player, SoundEvents.GENERIC_DRINK, SoundSource.PLAYERS, 1f, 1f);
     }
 
+    static float overheat(Player player)
+    {
+        return ((AttachmentTarget) player).getAttachedOrElse(OVERHEAT, 0f);
+    }
+
     private static void tick(ServerPlayer player)
     {
         if (!player.isAlive()) return;
@@ -178,13 +185,16 @@ public final class Survival
         final var food = player.getFoodData();
         final float reserve = food.getFoodLevel() + food.getSaturationLevel();
         final Float last = data.getAttached(LAST_FOOD);
+        if (player.tickCount % 20 == 0 || last == null || last > reserve)
+        {
+            final float heat = level.dimension() == Level.OVERWORLD
+                ? Math.clamp((SurvivalClimate.temperature(level, player.blockPosition()) - 22f) / 12f, 0f, 1f) : 0;
+            if (overheat(player) != heat) data.setAttached(OVERHEAT, heat);
+        }
         if (last != null && last > reserve)
         {
             // A vanilla exhaustion cycle consumes one saturation or hunger point.
-            // Only sample climate at exhaustion, rather than on every player tick.
-            final float heat = level.dimension() == Level.OVERWORLD
-                ? Math.clamp((SurvivalClimate.temperature(level, player.blockPosition()) - 22f) / 12f, 0f, 1f) : 0;
-            hydrate(player, -5f * (1f + 0.4f * heat));
+            hydrate(player, -5f * (1f + 0.4f * overheat(player)));
         }
         if (last == null || last != reserve) data.setAttached(LAST_FOOD, reserve);
         if (player.getXRot() <= -80 && level.isRainingAt(player.blockPosition().above()))

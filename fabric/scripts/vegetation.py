@@ -72,7 +72,7 @@ def generate(output):
     species = sorted(path.stem for path in (ASSETS / 'blockstates/wood/log').glob('*.json'))
     atlas = read(MAIN / 'assets/minecraft/atlases/blocks.json')
     palette = next(s for s in atlas['sources'] if 'tfc:item/wood/twig' in s.get('textures', []))
-    palette['textures'] = ['tfc:item/wood/twig', 'tfc:item/wood/lumber']
+    palette['textures'] = ['tfc:item/wood/twig', 'tfc:item/wood/lumber', 'tfc:item/wood/chest_minecart_cover', 'tfc:item/wood/water_wheel']
     # The palette loader now resolves IDs under textures/palettes, separate from base sprites.
     def copy_palette(key):
         path = key.removeprefix('tfc:color_palettes/')

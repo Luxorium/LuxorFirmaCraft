@@ -16,6 +16,9 @@ import com.google.gson.JsonObject;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
@@ -25,7 +28,11 @@ import static net.dries007.tfc.fabric.FieldGuideBook.*;
 
 final class FieldGuidePages
 {
-    record Page(List<FormattedCharSequence> lines, Figure figure) {}
+    static final int LINE_HEIGHT = 9;
+    record Page(List<FormattedCharSequence> lines, Figure figure, int figureSize)
+    {
+        int textOffset() { return figure == null ? 0 : figureSize + 4; }
+    }
 
     interface Figure
     {
@@ -36,7 +43,6 @@ final class FieldGuidePages
     private final int width;
     private final int rows;
     private final FieldGuideBook book;
-    final int figureSize;
     final List<Page> pages = new ArrayList<>();
     final Map<String, Integer> anchors = new HashMap<>();
 
@@ -45,8 +51,7 @@ final class FieldGuidePages
         this.book = book;
         this.font = font;
         this.width = width;
-        rows = Math.max(1, height / 12);
-        figureSize = Math.min(height, width / 2 - 8);
+        rows = Math.max(1, height / LINE_HEIGHT);
         for (JsonElement element : entry.data().getAsJsonArray("pages"))
         {
             final JsonObject page = element.getAsJsonObject();
@@ -85,7 +90,7 @@ final class FieldGuidePages
                 if (page.has("item")) body.append("\n\n").append(label(text(page, "item").split("\\[", 2)[0]));
                 if (page.has("entity") && title.isBlank()) body.append("\n\n").append(label(text(page, "entity").split("\\{", 2)[0]));
                 if (page.has("multiblock_id") && title.isBlank()) body.append("\n\n").append(label(text(page, "multiblock_id")));
-                if (!body.getString().isBlank()) add(body, null);
+                if (!body.getString().isBlank() || text(page, "type").endsWith(":empty")) add(body, null);
             }
         }
         if (pages.isEmpty()) add(Component.literal(entry.name()), null);
@@ -93,11 +98,58 @@ final class FieldGuidePages
 
     private void add(Component body, Figure figure)
     {
-        final List<FormattedCharSequence> lines = font.split(body, width - (figure == null ? 0 : figureSize + 12));
-        for (int i = 0; i == 0 || i < lines.size(); i += rows)
+        final List<FormattedCharSequence> lines = font.split(body, width);
+        final int size = figure == null ? 0 : Math.min(100, Math.max(64, (rows - lines.size()) * LINE_HEIGHT - 4));
+        final int first = Math.min(lines.size(), figure == null ? rows : Math.max(1, rows - Math.ceilDiv(size + 4, LINE_HEIGHT)));
+        pages.add(new Page(List.copyOf(lines.subList(0, first)), figure, size));
+        for (int i = first; i < lines.size(); i += rows)
+            pages.add(new Page(List.copyOf(lines.subList(i, Math.min(i + rows, lines.size()))), null, 0));
+    }
+
+    static ItemStack stack(String key)
+    {
+        final Identifier id = Identifier.tryParse(key.split("\\[", 2)[0]);
+        if (id == null) return ItemStack.EMPTY;
+        if (id.equals(LFC.id("groundcover/stick"))) return new ItemStack(net.minecraft.world.item.Items.STICK);
+        final ItemStack known = BuiltInRegistries.ITEM.getOptional(id).map(ItemStack::new).orElse(ItemStack.EMPTY);
+        if (!known.isEmpty() || !id.getNamespace().equals("tfc")) return known;
+        final Identifier model = LFC.id("field_guide/" + id.getPath());
+        if (net.minecraft.client.Minecraft.getInstance().getResourceManager().getResource(LFC.id("items/" + model.getPath() + ".json")).isEmpty())
+            return ItemStack.EMPTY;
+        final ItemStack display = new ItemStack(LFC.item("field_guide"));
+        display.set(DataComponents.ITEM_MODEL, model);
+        return display;
+    }
+
+    private static ItemStack ingredientStack(JsonElement spec)
+    {
+        if (spec == null || spec.isJsonNull()) return ItemStack.EMPTY;
+        if (spec.isJsonPrimitive()) return stack(spec.getAsString());
+        if (spec.isJsonArray())
         {
-            pages.add(new Page(lines.subList(i, Math.min(i + rows, lines.size())), figure));
+            for (JsonElement option : spec.getAsJsonArray())
+            {
+                final ItemStack candidate = ingredientStack(option);
+                if (!candidate.isEmpty()) return candidate;
+            }
         }
+        else if (spec.isJsonObject())
+        {
+            final JsonObject value = spec.getAsJsonObject();
+            if (value.has("item")) return ingredientStack(value.get("item"));
+            if (value.has("id")) return ingredientStack(value.get("id"));
+            if (value.has("tag"))
+            {
+                final Identifier id = Identifier.tryParse(text(value, "tag"));
+                if (id != null)
+                {
+                    final var tag = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, id);
+                    return BuiltInRegistries.ITEM.get(tag).flatMap(group -> group.stream().findFirst())
+                        .map(holder -> new ItemStack(holder.value())).orElse(ItemStack.EMPTY);
+                }
+            }
+        }
+        return ItemStack.EMPTY;
     }
 
     private void table(MutableComponent body, JsonObject page)
@@ -160,6 +212,10 @@ final class FieldGuidePages
             final JsonArray pattern = recipe.getAsJsonArray("pattern");
             final boolean knapping = recipe.has("knapping_type");
             final boolean keepOutside = !recipe.has("default_on") || recipe.get("default_on").getAsBoolean();
+            final Map<Character, ItemStack> ingredients = new HashMap<>();
+            if (recipe.has("key")) recipe.getAsJsonObject("key").entrySet().forEach(part -> {
+                if (!part.getKey().isEmpty()) ingredients.put(part.getKey().charAt(0), ingredientStack(part.getValue()));
+            });
             add(body, (gui, x, y, size) -> {
                 final int grid = knapping ? 5 : 3;
                 final int step = Math.min(22, size / grid);
@@ -172,7 +228,12 @@ final class FieldGuidePages
                         final char symbol = col < line.length() ? line.charAt(col) : knapping && keepOutside ? '#' : ' ';
                         final int left = x + inset + col * step, top = y + inset + row * step;
                         gui.fill(left, top, left + step - 1, top + step - 1, symbol == ' ' ? 0xffcdbb97 : 0xff625747);
-                        if (!knapping && symbol != ' ') gui.centeredText(font, String.valueOf(symbol), left + step / 2, top + step / 2 - 4, 0xffffffff);
+                        if (!knapping && symbol != ' ')
+                        {
+                            final ItemStack stack = ingredients.getOrDefault(symbol, ItemStack.EMPTY);
+                            if (stack.isEmpty()) gui.centeredText(font, String.valueOf(symbol), left + step / 2, top + step / 2 - 4, 0xffffffff);
+                            else gui.item(stack, left + (step - 16) / 2, top + (step - 16) / 2);
+                        }
                     }
                 }
             });

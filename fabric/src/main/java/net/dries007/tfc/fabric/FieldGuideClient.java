@@ -21,6 +21,10 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
+import net.minecraft.client.gui.GuiPipeline;
 
 import net.dries007.tfc.fabric.FieldGuideBook.Chapter;
 
@@ -42,7 +46,9 @@ public final class FieldGuideClient extends Screen
     private String anchor;
     private FieldGuidePages article;
     private int page, pageCount;
-    private int left, top, span, bottom;
+    private static final int SHEET = 116, STEP = 126, HEIGHT = 144;
+    private static final int INK = 0xff292016, LINK = 0xff784422;
+    private int left, top;
     private Button previous, next;
     private EditBox search;
 
@@ -55,30 +61,29 @@ public final class FieldGuideClient extends Screen
     @Override
     protected void init()
     {
-        span = Math.min(460, width - 52);
-        left = (width - span) / 2;
-        top = Math.max(40, (height - 250) / 2);
-        bottom = height - top;
-        previous = button(Component.literal("<"), left, bottom + 6, 25, () -> turn(-1));
-        next = button(Component.literal(">"), left + span - 25, bottom + 6, 25, () -> turn(1));
-        button(Component.translatable(history.isEmpty() ? "gui.done" : "gui.back"), left + 29, bottom + 6, 65, this::back);
-        if (!history.isEmpty()) button(Component.translatable("gui.done"), left + span - 94, bottom + 6, 65, this::onClose);
-
+        left = (width - 272) / 2 + 15;
+        top = (height - 180) / 2 + 18;
+        previous = button(Component.literal("<"), left - 4, top + 143, 17, () -> turn(-1));
+        next = button(Component.literal(">"), left + STEP + SHEET - 14, top + 143, 17, () -> turn(1));
+        button(Component.translatable(history.isEmpty() ? "gui.done" : "gui.back"), left + 16, top + 143, 43, this::back);
+        if (!history.isEmpty()) button(Component.translatable("gui.done"), left + STEP + 58, top + 143, 43, this::onClose);
         buttons.clear();
         search = null;
         article = null;
         if (current != null && current.data().has("pages"))
         {
-            article = new FieldGuidePages(book, current, font, span, bottom - top - 2);
-            pageCount = article.pages.size();
-            if (anchor != null) page = article.anchors.getOrDefault(anchor, 0);
+            article = new FieldGuidePages(book, current, font, SHEET, HEIGHT);
+            pageCount = Math.ceilDiv(article.pages.size(), 2);
+            if (anchor != null) page = article.anchors.getOrDefault(anchor, 0) / 2;
             anchor = null;
         }
         else
         {
             final Component hint = Component.translatable("gui.recipebook.search_hint");
-            search = addRenderableWidget(new EditBox(font, left + 1, top, span - 2, 18, hint));
-            search.setHint(hint);
+            search = addRenderableWidget(new EditBox(font, left + STEP + 3, top + 2, SHEET - 7, 12, hint));
+            search.setBordered(false);
+            search.setTextColor(INK);
+            search.setHint(hint.copy().withColor(0x80684e));
             search.setValue(query);
             search.setResponder(value -> {
                 query = value;
@@ -86,13 +91,10 @@ public final class FieldGuideClient extends Screen
                 filter();
                 updatePage();
             });
-            final int columns = span >= 390 ? 2 : 1;
-            final int rows = Math.max(1, (bottom - top - 23) / 20);
-            final int cell = (span + 4) / columns;
-            for (int i = 0; i < columns * rows; i++)
+            for (int i = 0; i < 7; i++)
             {
                 final int index = i;
-                buttons.add(button(Component.empty(), left + (i / rows) * cell, top + 23 + (i % rows) * 20, cell - 4,
+                buttons.add(button(Component.empty(), left + STEP, top + 17 + i * 18, SHEET,
                     () -> visit(contents.get(page * buttons.size() + index), null)));
             }
             filter();
@@ -102,7 +104,64 @@ public final class FieldGuideClient extends Screen
 
     private Button button(Component label, int x, int y, int width, Runnable action)
     {
-        return addRenderableWidget(Button.builder(label, button -> action.run()).bounds(x, y, width, 18).build());
+        return addRenderableWidget(new BookButton(label, x, y, width, action));
+    }
+
+    private final class BookButton extends Button
+    {
+        private ItemStack icon = ItemStack.EMPTY;
+        private Identifier image;
+
+        BookButton(Component label, int x, int y, int width, Runnable action)
+        {
+            super(x, y, width, width == SHEET ? 18 : 12, label, b -> action.run(), DEFAULT_NARRATION);
+        }
+
+        void chapter(Chapter chapter)
+        {
+            setMessage(book.format(chapter.name()));
+            final String key = FieldGuideBook.text(chapter.data(), "icon");
+            image = key.endsWith(".png") ? Identifier.tryParse(key) : null;
+            icon = image == null ? FieldGuidePages.stack(key) : ItemStack.EMPTY;
+        }
+
+        @Override
+        protected void extractContents(GuiGraphicsExtractor gui)
+        {
+            final boolean entry = getWidth() == SHEET;
+            final boolean hovered = isHovered() || isFocused();
+            final int x = getX(), y = getY();
+            if (hovered && active) gui.fill(x, y, x + getWidth(), y + getHeight(), 0x33895128);
+            final int color = !active ? 0xffa29276 : hovered ? 0xffa13a1b : entry ? INK : LINK;
+            final String label = getMessage().getString();
+            if (entry)
+            {
+                if (!icon.isEmpty()) gui.item(icon, x, y + 1);
+                else if (image != null) gui.blit(GuiPipeline.TEXTURED, image, x, y + 1, 0, 0, 16, 16, 1, 1, 1, 1);
+                else gui.text(font, "◆", x + 4, y + 5, LINK, false);
+                final List<FormattedCharSequence> lines = font.split(getMessage(), SHEET - 18);
+                if (lines.size() == 2)
+                {
+                    gui.text(font, lines.getFirst(), x + 18, y, color, false);
+                    gui.text(font, lines.getLast(), x + 18, y + 9, color, false);
+                }
+                else
+                {
+                    gui.text(font, truncate(label, SHEET - 18), x + 18, y + 5, color, false);
+                    if (hovered && lines.size() > 2) gui.setTooltipForNextFrame(getMessage(), gui.mouseX(), gui.mouseY());
+                }
+            }
+            else
+            {
+                final String name = truncate(label, getWidth());
+                gui.text(font, name, x + (getWidth() - font.width(name)) / 2, y + 2, color, false);
+            }
+        }
+    }
+
+    private String truncate(String text, int width)
+    {
+        return font.width(text) <= width ? text : font.getSplitter().plainHeadByWidth(text, width - font.width("…"), Style.EMPTY) + "…";
     }
 
     private void filter()
@@ -125,7 +184,7 @@ public final class FieldGuideClient extends Screen
             final Button row = buttons.get(i);
             final int index = page * buttons.size() + i;
             row.setVisible(index < contents.size());
-            if (row.isVisible()) row.setMessage(book.format(contents.get(index).name()));
+            if (row.isVisible()) ((BookButton) row).chapter(contents.get(index));
         }
     }
 
@@ -186,15 +245,23 @@ public final class FieldGuideClient extends Screen
         return true;
     }
 
+    private FieldGuidePages.Page sheet(int side)
+    {
+        final int index = page * 2 + side;
+        return article == null || index >= article.pages.size() ? null : article.pages.get(index);
+    }
+
     private String linkAt(double x, double y)
     {
-        if (article == null || x < left || y < top) return null;
-        final List<FormattedCharSequence> lines = article.pages.get(page).lines();
-        final int line = (int) (y - top) / 12;
-        if (line >= lines.size()) return null;
-        final float[] offset = {left};
+        final int side = x >= left + STEP ? 1 : 0;
+        final int origin = left + side * STEP;
+        final FieldGuidePages.Page sheet = sheet(side);
+        if (sheet == null || x < origin || x >= origin + SHEET || y < top + sheet.textOffset()) return null;
+        final int line = (int) (y - top - sheet.textOffset()) / FieldGuidePages.LINE_HEIGHT;
+        if (line >= sheet.lines().size()) return null;
+        final float[] offset = {origin};
         final String[] link = {null};
-        lines.get(line).accept((i, style, point) -> {
+        sheet.lines().get(line).accept((i, style, point) -> {
             offset[0] += font.getSplitter().stringWidth(FormattedCharSequence.codepoint(point, style));
             if (x >= offset[0]) return true;
             link[0] = style.getInsertion();
@@ -211,12 +278,14 @@ public final class FieldGuideClient extends Screen
             back();
             return true;
         }
-        if (article != null && event.isLeftMouse() && article.pages.get(page).figure() instanceof FieldGuideDiagram diagram)
+        final int side = event.x() >= left + STEP ? 1 : 0;
+        final FieldGuidePages.Page sheet = sheet(side);
+        if (sheet != null && event.isLeftMouse() && sheet.figure() instanceof FieldGuideDiagram diagram)
         {
-            final double x = event.x() - (left + span - article.figureSize);
-            if (x >= 0 && x < article.figureSize && event.y() >= top && event.y() < top + article.figureSize)
+            final double x = event.x() - (left + STEP * side + (SHEET - sheet.figureSize()) / 2);
+            if (x >= 0 && x < sheet.figureSize() && event.y() >= top && event.y() < top + sheet.figureSize())
             {
-                diagram.step(x < article.figureSize / 2 ? -1 : 1);
+                diagram.step(x < sheet.figureSize() / 2 ? -1 : 1);
                 return true;
             }
         }
@@ -230,28 +299,69 @@ public final class FieldGuideClient extends Screen
         return super.mouseClicked(event, doubleClick);
     }
 
+    private void binding(GuiGraphicsExtractor gui)
+    {
+        final int x = left - 15, y = top - 18, mid = x + 136;
+        gui.fill(x + 1, y + 3, x + 271, y + 180, 0xff382217);
+        gui.fill(x + 3, y + 2, x + 269, y + 178, 0xff743e24);
+        gui.fill(x + 5, y + 4, x + 267, y + 176, 0xffac7140);
+        for (int side = 0; side < 2; ++side)
+        {
+            final int start = side == 0 ? x + 7 : mid;
+            final int end = side == 0 ? mid : x + 265;
+            gui.fill(start, y + 8, end, y + 175, 0xff957343);
+            gui.fill(start, y + 7, end, y + 173, 0xffceb689);
+            gui.fill(start + 1, y + 5, end - 1, y + 171, 0xffead5aa);
+            gui.fill(start + 2, y + 6, end - 2, y + 169, 0xffffefcf);
+            gui.fill(start + 3, y + 7, end - 3, y + 168, 0xfff6e7c8);
+        }
+        for (int i = 6; i >= 0; i--)
+        {
+            final int alpha = i == 0 ? 92 : 12;
+            gui.fill(mid - i - 1, y + 7, mid + i + 1, y + 171, alpha << 24 | 0x6c4522);
+        }
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor gui)
     {
-        final int x = left - 13;
-        gui.fill(x - 3, top - 34, x + span + 29, bottom + 35, 0xff45301e);
-        gui.fill(x, top - 31, x + span + 26, bottom + 32, 0xfff1e5c9);
-        gui.fill(x, top - 31, x + span + 26, top - 7, 0xff28483e);
-        gui.fill(x, top - 8, x + span + 26, top - 6, 0xffc09c5b);
-        final String heading = current == null ? "LuxorFirmaCraft  ·  " + title.getString() : book.format(current.name()).getString();
-        gui.centeredText(font, font.getSplitter().plainHeadByWidth(heading, span, net.minecraft.network.chat.Style.EMPTY), width / 2, top - 23, 0xffffefcd);
-        final String indicator = article == null && contents.isEmpty() ? "—" : (page + 1) + " / " + pageCount;
-        gui.text(font, indicator, (width - font.width(indicator)) / 2, bottom + 11, 0xff45301e, false);
-        if (article != null)
+        binding(gui);
+        if (article == null)
         {
-            final FieldGuidePages.Page sheet = article.pages.get(page);
-            int y = top + 2;
-            for (FormattedCharSequence line : sheet.lines())
+            final String title = current == null ? Component.translatable("tfc.field_guide.book_name").getString() : book.format(current.name()).getString();
+            final Component description = current == null ? Component.translatable("tfc.field_guide.book_landing_text")
+                : book.format(FieldGuideBook.text(current.data(), "description"));
+            int y = top;
+            for (FormattedCharSequence line : font.split(Component.literal(title).withStyle(net.minecraft.ChatFormatting.BOLD), SHEET))
             {
-                gui.text(font, line, left, y, 0xff372719, false);
-                y += 12;
+                gui.text(font, line, left + (SHEET - font.width(line)) / 2, y, LINK, false);
+                y += 10;
             }
-            if (sheet.figure() != null) sheet.figure().draw(gui, left + span - article.figureSize, top, article.figureSize);
+            gui.fill(left + 3, y + 1, left + SHEET - 3, y + 2, 0xffb69766);
+            y += 8;
+            for (FormattedCharSequence line : font.split(description, SHEET))
+            {
+                if (y + 9 > top + HEIGHT) break;
+                gui.text(font, line, left, y, INK, false);
+                y += 9;
+            }
+            gui.fill(left + STEP, top + 12, left + STEP + SHEET, top + 13, 0xffb69766);
+        }
+        else
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                final FieldGuidePages.Page sheet = sheet(side);
+                if (sheet == null) continue;
+                final int x = left + STEP * side;
+                if (sheet.figure() != null) sheet.figure().draw(gui, x + (SHEET - sheet.figureSize()) / 2, top, sheet.figureSize());
+                int y = top + sheet.textOffset();
+                for (FormattedCharSequence line : sheet.lines())
+                {
+                    gui.text(font, line, x, y, INK, false);
+                    y += FieldGuidePages.LINE_HEIGHT;
+                }
+            }
             final String link = linkAt(gui.mouseX(), gui.mouseY());
             if (link != null)
             {
@@ -259,6 +369,8 @@ public final class FieldGuideClient extends Screen
                 if (target != null) gui.setTooltipForNextFrame(book.format(target.name()), gui.mouseX(), gui.mouseY());
             }
         }
+        final String indicator = contents != null && article == null && contents.isEmpty() ? "—" : (page + 1) + " / " + pageCount;
+        gui.text(font, indicator, left + 84 - font.width(indicator) / 2, top + 145, LINK, false);
         super.extractRenderState(gui);
     }
 }

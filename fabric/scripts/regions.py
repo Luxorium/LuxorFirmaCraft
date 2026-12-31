@@ -246,12 +246,14 @@ import net.dries007.tfc.world.region.Units;
 import net.dries007.tfc.world.river.MidpointFractal;
 
 public record RegionEnvironment(LerpFloatLayer rainfall, LerpFloatLayer rainfallVariance,
-                                LerpFloatLayer baseGroundwater, LerpFloatLayer temperature, ForestType forestType)
+                                LerpFloatLayer baseGroundwater, LerpFloatLayer temperature, ForestType forestType, LerpFloatLayer divergence)
 {
 ''' + constants + '''
     public static RegionEnvironment sample(RegionGenerator regionGenerator, ConcurrentArea<ForestType> forestTypeLayer, int blockX, int blockZ)
     {
-''' + sample + '''        return new RegionEnvironment(rainfallLayer, rainfallVarianceLayer, baseGroundwaterLayer, temperatureLayer, forestType);
+''' + sample + '''        final LerpFloatLayer divergence = new LerpFloatLayer(point00.divergence, point01.divergence, point10.divergence, point11.divergence);
+        return new RegionEnvironment(rainfallLayer, rainfallVarianceLayer, baseGroundwaterLayer, temperatureLayer, forestType,
+            divergence.scaled(deltaX, deltaZ, dG));
     }
 
 ''' + adjust.replace('private float adjustGroundwater', 'private static float adjustGroundwater') + '}\n')

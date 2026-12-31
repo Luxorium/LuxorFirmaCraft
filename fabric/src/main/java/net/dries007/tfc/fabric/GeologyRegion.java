@@ -7,7 +7,6 @@
 package net.dries007.tfc.fabric;
 
 import com.google.gson.JsonObject;
-import net.minecraft.util.Mth;
 
 import net.dries007.tfc.fabric.util.IArtist;
 import net.dries007.tfc.fabric.world.Seed;
@@ -20,9 +19,7 @@ import net.dries007.tfc.fabric.world.layer.framework.Area;
 import net.dries007.tfc.fabric.world.layer.framework.ConcurrentArea;
 import net.dries007.tfc.fabric.world.noise.Noise2D;
 import net.dries007.tfc.fabric.world.noise.OpenSimplex2D;
-import net.dries007.tfc.fabric.world.region.Region;
 import net.dries007.tfc.fabric.world.region.RegionGenerator;
-import net.dries007.tfc.fabric.world.region.Units;
 
 /** Seeded region and rock layers shared by terrain, climate and vegetation. */
 final class GeologyRegion
@@ -65,7 +62,8 @@ final class GeologyRegion
         final Seed sequence = Seed.of(seed);
         final RegionGenerator.Settings settings = new RegionGenerator.Settings(
             SETTINGS.get("continentalness").getAsFloat(), SETTINGS.get("finite_continents").getAsBoolean(),
-            SETTINGS.get("temperature_scale").getAsInt(), 5f, SETTINGS.get("rainfall_scale").getAsInt(), 250f, LAYERS::isKarst);
+            SETTINGS.get("temperature_scale").getAsInt(), constant("temperature_constant"),
+            SETTINGS.get("rainfall_scale").getAsInt(), constant("rainfall_constant"), LAYERS::isKarst);
         generator = new RegionGenerator(settings, sequence);
         rocks = ThreadLocal.withInitial(TFCLayers.createOverworldRockLayer(generator, sequence.next()));
         height = new OpenSimplex2D(sequence.next()).octaves(3).scaled(43, 63).spread(0.014f);
@@ -83,40 +81,36 @@ final class GeologyRegion
         source.initRandomState(generator, biomes);
     }
 
+    private static float constant(String key)
+    {
+        return SETTINGS.has(key) ? SETTINGS.get(key).getAsFloat() : 0f;
+    }
+
     RegionEnvironment environment(int x, int z)
     {
-        return RegionEnvironment.sample(generator, forests, x & ~15, z & ~15);
+        // The climate layers are immutable. Reuse them between features on this worker.
+        final Grid grid = climateGrid.get();
+        final int cx = x & ~15, cz = z & ~15;
+        if (grid.environment == null || grid.x != cx || grid.z != cz)
+        {
+            grid.environment = RegionEnvironment.sample(generator, forests, cx, cz);
+            grid.x = cx;
+            grid.z = cz;
+        }
+        return grid.environment;
     }
 
     Geology.Climate climate(int x, int z)
     {
-        final Grid grid = climateGrid.get();
-        final int gx = Units.blockToGrid(x), gz = Units.blockToGrid(z);
-        if (grid.x != gx || grid.z != gz)
-        {
-            grid.a = generator.getOrCreateRegionPoint(gx, gz);
-            grid.b = generator.getOrCreateRegionPoint(gx + 1, gz);
-            grid.c = generator.getOrCreateRegionPoint(gx, gz + 1);
-            grid.d = generator.getOrCreateRegionPoint(gx + 1, gz + 1);
-            grid.x = gx;
-            grid.z = gz;
-        }
-        final float du = (float) (Units.blockToGridExact(x) - gx), dv = (float) (Units.blockToGridExact(z) - gz);
-        return new Geology.Climate(
-            interpolate(du, dv, grid.a.temperature, grid.b.temperature, grid.c.temperature, grid.d.temperature),
-            interpolate(du, dv, grid.a.rainfall, grid.b.rainfall, grid.c.rainfall, grid.d.rainfall),
-            interpolate(du, dv, grid.a.rainfallVariance, grid.b.rainfallVariance, grid.c.rainfallVariance, grid.d.rainfallVariance),
-            interpolate(du, dv, grid.a.divergence, grid.b.divergence, grid.c.divergence, grid.d.divergence));
-    }
-
-    private static float interpolate(float x, float z, float a, float b, float c, float d)
-    {
-        return Mth.lerp(z, Mth.lerp(x, a, b), Mth.lerp(x, c, d));
+        final RegionEnvironment env = environment(x, z);
+        final float u = (x & 15) / 16f, v = (z & 15) / 16f;
+        return new Geology.Climate(env.temperature().getValue(u, v), env.rainfall().getValue(u, v),
+            env.rainfallVariance().getValue(u, v), env.divergence().getValue(u, v));
     }
 
     private static final class Grid
     {
-        int x = Integer.MIN_VALUE, z = Integer.MIN_VALUE;
-        Region.Point a, b, c, d;
+        int x, z;
+        RegionEnvironment environment;
     }
 }
