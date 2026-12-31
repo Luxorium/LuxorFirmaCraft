@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "net.dries007.tfc.fabric.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": ["KnappingJavelinMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

@@ -1,0 +1,71 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.20.2'
+}
+
+group = 'dev.luxorium'
+version = '0.1.0-alpha.1'
+base.archivesName = "LuxorFirmaCraft-Fabric-${minecraft_version}"
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+def upstream = file('../src/main')
+def portSources = { String module, List sources ->
+    def output = layout.buildDirectory.dir("generated/sources/$module")
+    def adapter = tasks.register("port" + module.capitalize(), Exec) {
+        inputs.file("scripts/${module}.py")
+        inputs.files(sources.collect { new File(upstream, "java/net/dries007/tfc/$it") })
+        outputs.dir(output)
+        commandLine 'python3', '-B', "scripts/${module}.py", '../src/main/java', output.get().asFile
+    }
+    sourceSets.main.java.srcDir adapter
+}
+
+portSources('regions', ['util/Helpers.java', 'world'])
+portSources('item_sizes', ['common/component/size'])
+portSources('data', ['util/data', 'common/component/food', 'util/PhysicalDamage.java',
+                     'util/climate/ClimateRange.java', 'network/DataManagerSyncPacket.java',
+                     'util/calendar', 'common/effect/ThirstEffect.java', 'world/placement/ClimatePlacement.java',
+                     'world/chunkdata/ForestType.java', 'common/entities/Fauna.java',
+                     'common/recipes', 'common/component/heat/HeatDefinition.java', 'util/collections/IndirectHashCollection.java'])
+portSources('heat', ['common/component/heat/HeatCapability.java', 'config/ServerConfig.java'])
+
+sourceSets.main.java {
+    srcDir new File(upstream, 'java')
+    include 'net/dries007/tfc/fabric/**'
+    include 'net/dries007/tfc/util/data/KnappingPattern.java'
+    include 'net/dries007/tfc/world/noise/FastNoiseLite.java'
+}
+
+def generated = layout.buildDirectory.dir('generated/resources')
+def portResources = tasks.register('portResources', Exec) {
+    inputs.files(fileTree('scripts') { include '*.py' })
+    inputs.dir(new File(upstream, 'resources'))
+    inputs.dir('../src/generated/resources')
+    outputs.dir(generated)
+    commandLine 'python3', '-B', 'scripts/resources.py', generated.get().asFile
+}
+
+processResources {
+    inputs.property 'version', project.version
+    dependsOn(portResources)
+    from(generated)
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+
+jar {
+    from(files('../LICENSE.txt', '../README.md')) {
+        into 'META-INF'
+    }
+}

@@ -1,36 +1,29 @@
-![TerraFirmaCraft Splash Image](./img/splash-1.png)
+# LuxorFirmaCraft
 
-*Survival Mode As It Should've Been*
+An independent Fabric port of [TerraFirmaCraft 1.21.x](https://github.com/TerraFirmaCraft/TerraFirmaCraft/tree/bf5646cdc8f9a2130bb7e5f91e716a6d45bdb6a1), modified by Luxorium on December 30, 2026.
 
-### About
+**Experimental build for Minecraft 26.4.1.** Use a fresh test world. The port is incomplete and its save format can change. It keeps the `tfc` namespace. Never load both mods together or use this build to upgrade an existing world.
 
-TerraFirmaCraft (TFC) is a total conversion mod that overhauls and reinvents survival mode. The goal of the mod is to create a believable, challenging survival experience, in a brand new immersive setting. It completely overhauls Minecraft world generation - from adding plate tectonics, to flowing rivers, to mountain ranges, to varied and diverse forests, flora, and fauna. Below is a list of some of the features of this mod:
+## Build and play
 
-- The underground has been completely reimagined, with layers of different types of rock, and massive sparse ore deposits of several different types.
-- A fully fledged technology tree, from pottery and pit kilns, to charcoal production, producing iron with a bloomery, steel making and more.
-- Seasons, weather, and a realistic climate and calendar model cause the player to need to stockpile food for winter to survive.
-- The world is alive, with many different plants, wild crops, wild fruits, animals - both passive and predators - to find
-- The player must manage their food's expiration, nutrition, and thirst using our detailed food and cooking mechanics.
+Use a JDK 25 and Python 3.10 or newer. Build from the Fabric directory.
 
-In order to understand all of these new features, TerraFirmaCraft comes with a detailed in-game Field Guide, which is available from the moment you spawn in, and will guide you through the art of surviving in this brand-new world.
+```sh
+cd fabric
+./gradlew build
+```
 
-### Links
+Install the JAR from `fabric/build/libs/` in a separate Minecraft 26.4.1 profile with Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.1. Use matching versions on the server. The native Field Guide reads the original book data without Patchouli. Some guide pages describe features still awaiting their port.
 
-- [Download on CurseForge](https://www.curseforge.com/minecraft/mc-mods/terrafirmacraft)
-- [Discuss on Discord](https://discord.gg/PRuAKvY)
-- [Read the Field Guide (Players)](https://terrafirmacraft.github.io/Field-Guide/en_us/)
-- [Read the API Documentation (Pack Makers / Addons)](https://terrafirmacraft.github.io/Documentation/)
+Find loose rocks on the ground. Pick up two of the same kind, then use the stack in the air to knap a tool head. Combine the head with a stick. Try cutting grass with a knife for straw or shaping five clay balls into pottery.
 
-### Contributing
+## Development
 
- - Firstly, join our [Discord](https://invite.gg/terrafirmacraft), as it's where all discussion surrounding development, tasks, and decisions happens.
- - As per the Github terms of service, you grant us the right to use your contribution under the same license as this project.
- - In addition, we request that you give us the right to change the license in the future.
- - Import & use the project's Code Style. (Recommend using Intellij as that's what our code style xml is based on)
-- Before creating a Pull Request, run `gradlew updateLicenses`. This will apply the correct license header to all project files.
-- We use python for data and asset generation, among other things. In order to run the generation scripts (all found in `/resources`), you will need to install the python modules `mcresources`, `pillow`, `nbtlib`, and `Levenshtein` (see `resources/requirements.txt`).
+The port lives in `fabric/`. The repository root retains the NeoForge 1.21.1 reference project, its data and generators. The Fabric build directly reuses selected original Java sources and converts assets and recipes with the Python scripts in `fabric/scripts/`. It leaves the upstream soundtrack out of the build. See [port status](fabric/PORT.md) before testing.
 
-### Legal
+Keep these notices, the license, a dated description of modifications and corresponding source with distributed builds. Check the separately licensed legacy material before release. Report problems with this port to its maintainer.
+
+## License and third-party notices
 
 Licensed under the [EUPL, Version 1.2](LICENSE.txt) unless otherwise noted.
 
@@ -39,7 +32,7 @@ Licensed under the [EUPL, Version 1.2](LICENSE.txt) unless otherwise noted.
 - Sounds are used under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) unless otherwise noted.
 - `rock_slide_long_3` is licensed under [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), and has been modified from the [original work](https://freesound.org/people/Benboncan/sounds/60085/).
 
-### Acknowledgments
+## Upstream acknowledgments
 
 Based on original work by Robert "Bioxx" Anthony, Amanda "Kittychanley" Halek and others.
 

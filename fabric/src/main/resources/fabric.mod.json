@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "tfc",
+  "version": "${version}",
+  "name": "LuxorFirmaCraft",
+  "description": "Experimental Fabric port of TerraFirmaCraft. Modified by Luxorium on 2026-12-30. Use a separate test world.",
+  "authors": ["Luxorium"],
+  "contributors": ["TerraFirmaCraft contributors"],
+  "license": "EUPL-1.2",
+  "environment": "*",
+  "mixins": ["tfc.knapping.mixins.json"],
+  "entrypoints": {
+    "main": ["net.dries007.tfc.fabric.LFC"],
+    "client": ["net.dries007.tfc.fabric.LFCClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "=26.4.1",
+    "java": ">=25",
+    "fabric-api": ">=0.170.1"
+  }
+}

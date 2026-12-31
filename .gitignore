@@ -53,3 +53,11 @@ __pycache__/
 /venv/
 /.idea/
 /src/generated/resources/.cache/**
+
+# Fabric 26.4.1
+!/fabric/**
+/fabric/build/
+/fabric/.gradle/
+/fabric/run/
+/fabric/.idea/
+/fabric/**/__pycache__/
