@@ -31,4 +31,4 @@ python3 scripts/world_entries.py unpacked-pack new-worldgen-pack
 
 Earlier development builds matched 43,170 crafting grids, 98,560 climate samples and all 115 advancement completions. Fresh scripted survival reached bronze in both games. Two clients recovered all 171 copper items through concurrent transfers, disconnect and restart. Repeated terrain comparisons found no consistent ID differences across 10,616,832 sampled positions. Individual generations still varied in both games.
 
-The [32-item work list](alpha-9.csv) separates source changes from earlier measurements. The final jar was built without launching the combined pack. Late-game survival, long sessions, save conversion, graphics compatibility and full parity remain unverified.
+The [32-item work list](alpha-9.csv) separates source changes from earlier measurements. The local playtest exposed missing advancement backgrounds. Both root tabs now use 26.4.1 texture IDs. Relaunch to load this change in existing worlds. Late-game survival, long sessions, save conversion, graphics compatibility and full parity remain unverified.

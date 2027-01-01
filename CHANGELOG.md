@@ -4,6 +4,7 @@
 
 [Playtest notes](fabric/ALPHA9.md) · [Full work list](fabric/alpha-9.csv)
 
+- Restored the mossy diorite and fluvisol mud backgrounds on the Story and World advancement tabs.
 - Fixed a case where breaking a mold could lose the finished tool head. Restored fired mold stacking, jam and drink behavior, crafting remainders and ingredient checks.
 - Updated tool speed, mining drops, logging, fire from hot devices, animal diets, piston reactions, light, fluid storage and ground cover.
 - Restored deposit-driven pans, eight disc recipes, custom loot and world generation overrides. Original soundtrack recordings remain excluded.

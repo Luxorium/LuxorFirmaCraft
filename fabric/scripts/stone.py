@@ -282,8 +282,14 @@ def generate_advancements(output, blocks, items):
         for name in sorted(ready):
             advancement = candidates[name]
             advancement.pop('__comment__', None)
+            display = advancement.get('display', {})
             if 'parent' in advancement:
-                advancement.get('display', {}).pop('background', None)
+                display.pop('background', None)
+            elif 'background' in display:
+                # ResourceTexture adds textures/ and .png when it resolves the asset.
+                namespace, sep, path = display['background'].rpartition(':')
+                if path.startswith('textures/') and path.endswith('.png'):
+                    display['background'] = namespace + sep + path.removeprefix('textures/').removesuffix('.png')
             write(data / 'tfc/advancement' / (name[4:] + '.json'), advancement)
         emitted.update(ready)
     missing = {'tfc:' + path.relative_to(source).with_suffix('').as_posix() for path in source.rglob('*.json')} - emitted
