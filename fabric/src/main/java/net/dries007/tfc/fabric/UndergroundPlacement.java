@@ -1,0 +1,33 @@
+/*
+ * Licensed under the EUPL, Version 1.2.
+ * You may obtain a copy of the Licence at:
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ */
+
+package net.dries007.tfc.fabric;
+
+import java.util.stream.Stream;
+import com.mojang.serialization.MapCodec;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.placement.PlacementContext;
+import net.minecraft.world.level.levelgen.placement.PlacementModifier;
+
+public class UndergroundPlacement implements PortPlacement
+{
+    public static final MapCodec<UndergroundPlacement> CODEC = MapCodec.unit(new UndergroundPlacement());
+
+    @Override
+    public Stream<BlockPos> getPositions(PlacementContext context, RandomSource random, BlockPos pos)
+    {
+        final int height = context.getHeight(Heightmap.Types.WORLD_SURFACE_WG, pos.getX(), pos.getZ());
+        return pos.getY() < height ? Stream.of(pos) : Stream.empty();
+    }
+
+    @Override
+    public MapCodec<UndergroundPlacement> codec()
+    {
+        return CODEC;
+    }
+}

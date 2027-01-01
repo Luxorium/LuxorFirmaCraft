@@ -115,6 +115,8 @@ def assets(output):
             (dest / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source / 'tfc' / path, dest / path)
             imported.add(key)
+    # The game no longer ships the howl that TFC used. See make_howl.py.
+    effects['entity.tfc_wolf.howl'] = {'subtitle': 'subtitles.entity.tfc.tfc_wolf.howl', 'sounds': ['tfc:entity/wolf/howl1', 'tfc:entity/wolf/howl2']}
     for namespace, definitions in [('tfc', effects), ('minecraft', vanilla)]:
         target = output / 'assets' / namespace / 'sounds.json'
         target.parent.mkdir(parents=True, exist_ok=True)

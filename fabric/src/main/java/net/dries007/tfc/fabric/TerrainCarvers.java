@@ -29,6 +29,9 @@ import net.minecraft.world.level.levelgen.carver.CaveWorldCarver;
 import net.minecraft.world.level.levelgen.carver.WorldCarver;
 import net.minecraft.world.level.levelgen.heightproviders.UniformHeight;
 import net.dries007.tfc.fabric.world.ChunkNoiseFiller;
+import net.dries007.tfc.fabric.carver.CarverSettings;
+import net.dries007.tfc.fabric.carver.TFCConfiguredCarver;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 /** Reuses the current game's carver geometry with the 1.21 TFC configuration. */
 public final class TerrainCarvers
@@ -60,6 +63,7 @@ public final class TerrainCarvers
                     : carver instanceof CanyonWorldCarver canyon ? random.nextFloat() < canyon.probability()
                     : carver.isStartChunk(random);
                 if (!start) continue;
+                output.configure(carver instanceof TFCConfiguredCarver tfc ? tfc.settings() : null, context);
                 LegacyWorldgenMath.carving(true);
                 try { carver.carve(context, random, target, origin, output); }
                 finally { LegacyWorldgenMath.carving(false); }
@@ -67,13 +71,20 @@ public final class TerrainCarvers
         }
     }
 
-    private static final class Output implements CarverOutput
+    static final class Output implements CarverOutput
     {
         private final ChunkAccess chunk;
         private final ChunkNoiseFiller filler;
         private final NoiseSettings settings;
         private final BitSet mask;
         private final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        private CarverSettings configuration;
+        private int lavaLevel;
+        void configure(CarverSettings configuration, VerticalAnchor.Context context)
+        {
+            this.configuration = configuration;
+            this.lavaLevel = configuration == null ? settings.minY() + 8 : configuration.lavaLevel().resolveY(context);
+        }
         Output(ChunkAccess chunk, ChunkNoiseFiller filler, NoiseSettings settings, BitSet mask)
         { this.chunk = chunk; this.filler = filler; this.settings = settings; this.mask = mask; }
         @Override public int minY() { return settings.minY() + 1; }
@@ -81,19 +92,39 @@ public final class TerrainCarvers
         @Override public void carve(int x, int y, int z)
         {
             final int index = CaveMask.index(x, y, z, settings.minY());
-            if (mask.get(index)) return;
+            if (mask.get(index) && (configuration == null || !configuration.debug().enabled())) return;
             mask.set(index);
             final ChunkPos cp = chunk.getPos();
             pos.set(cp.getBlockX(x), y, cp.getBlockZ(z));
             final BlockState state = chunk.getBlockState(pos);
-            if (!replaceable(state)) return;
-            final BlockState replacement = y <= settings.minY() + 8 ? Blocks.LAVA.defaultBlockState()
-                : filler.sampleCarverState(pos.getX(), y, pos.getZ());
+            if (configuration == null)
+            {
+                if (!replaceable(state)) return;
+            }
+            else if (!configuration.replaceable().contains(state.getBlock().builtInRegistryHolder()) && !configuration.debug().enabled()) return;
+            BlockState replacement;
+            if (y <= lavaLevel) replacement = Blocks.LAVA.defaultBlockState();
+            else
+            {
+                replacement = filler.sampleCarverState(pos.getX(), y, pos.getZ());
+                if (configuration != null && configuration.debug().enabled())
+                {
+                    final var debug = configuration.debug();
+                    if (replacement == null) replacement = debug.barrier();
+                    else if (replacement.is(Blocks.AIR)) replacement = debug.air();
+                    else if (replacement.is(Blocks.WATER))
+                    {
+                        replacement = debug.water();
+                        if (replacement.hasProperty(BlockStateProperties.WATERLOGGED)) replacement = replacement.setValue(BlockStateProperties.WATERLOGGED, true);
+                    }
+                    else if (replacement.is(Blocks.LAVA)) replacement = debug.lava();
+                }
+            }
             if (replacement != null) chunk.setBlockState(pos, replacement, 0);
         }
     }
 
-    private static boolean replaceable(BlockState state)
+    static boolean replaceable(BlockState state)
     {
         // TFC removes water from vanilla carver replaceables.
         if (state.is(Blocks.WATER)) return false;

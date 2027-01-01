@@ -245,13 +245,16 @@ final class WoodVehicles
             if(!target.state.is(BlockTags.RAILS)) return InteractionResult.FAIL;
             if(level instanceof ServerLevel server) {
                 RailShape shape=target.state.getBlock() instanceof BaseRailBlock rail ? target.state.getValue(rail.getShapeProperty()) : RailShape.NORTH_SOUTH;
-                CargoCart cart=CART.create(server,EntitySpawnReason.SPAWN_ITEM_USE); if(cart==null) return InteractionResult.FAIL;
-                cart.setInitialPos(target.pos.getX()+.5,target.pos.getY()+.0625+(shape.isSlope()?.5:0),target.pos.getZ()+.5);
-                ItemStack held=context.getItemInHand(); cart.setCartItem(held.copyWithCount(1)); cart.setChestItem(new ItemStack(LFC.item("wood/chest/"+wood)));
-                if(held.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)) cart.setCustomName(held.getHoverName());
-                if(!server.addFreshEntity(cart)) return InteractionResult.FAIL; held.shrink(1); server.gameEvent(context.getPlayer(),GameEvent.ENTITY_PLACE,target.pos);
+                if(!spawn(server,context.getItemInHand(),target.pos.getX()+.5,target.pos.getY()+.0625+(shape.isSlope()?.5:0),target.pos.getZ()+.5)) return InteractionResult.FAIL;
+                server.gameEvent(context.getPlayer(),GameEvent.ENTITY_PLACE,target.pos);
             }
             return InteractionResult.SUCCESS;
+        }
+        boolean spawn(ServerLevel server,ItemStack held,double x,double y,double z) {
+            CargoCart cart=CART.create(server,EntitySpawnReason.SPAWN_ITEM_USE); if(cart==null) return false;
+            cart.setInitialPos(x,y,z); cart.setCartItem(held.copyWithCount(1)); cart.setChestItem(new ItemStack(LFC.item("wood/chest/"+wood)));
+            if(held.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)) cart.setCustomName(held.getHoverName());
+            if(!server.addFreshEntity(cart)) return false; held.shrink(1); return true;
         }
         private record BlockPosAndState(net.minecraft.core.BlockPos pos,BlockState state) {BlockPosAndState(UseOnContext context) {this(context.getClickedPos(),context.getLevel().getBlockState(context.getClickedPos()));}}
     }

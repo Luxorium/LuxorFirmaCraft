@@ -125,12 +125,13 @@ final class PackPredator extends WildPredators
         final long time = Math.floorMod(server.getOverworldClockTime(), 24000);
         if (!howled && howls() && time > 18000 && time < 19000 && random.nextInt(10) == 0)
         {
-            playSound(howl(), getSoundVolume() * 1.2f, getVoicePitch()); howled = true;
+            playSound(HOWL, getSoundVolume() * 1.2f, getVoicePitch()); howled = true;
         }
         if (time > 19000) howled = false;
     }
-    /** The vanilla howl this used was replaced by per-variant wolf ambience, so the pack uses TFC's own wolf call. */
-    private net.minecraft.sounds.SoundEvent howl() { return BuiltInRegistries.SOUND_EVENT.getValue(LFC.id("entity.tfc_wolf.ambient")); }
+    /** The game no longer ships the howl that TFC used, so this is an original one. See scripts/make_howl.py. */
+    static final net.minecraft.sounds.SoundEvent HOWL = net.minecraft.core.Registry.register(BuiltInRegistries.SOUND_EVENT, LFC.id("entity.tfc_wolf.howl"),
+        net.minecraft.sounds.SoundEvent.createVariableRangeEvent(LFC.id("entity.tfc_wolf.howl")));
     void findAlpha()
     {
         int highest = respect(); PackPredator leader = this;

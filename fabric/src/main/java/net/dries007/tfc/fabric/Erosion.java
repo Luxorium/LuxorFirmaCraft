@@ -44,6 +44,7 @@ public final class Erosion implements Feature
         final ChunkAccess chunk = incoming instanceof ImposterProtoChunk impostor ? impostor.getWrapped() : incoming;
         chunk.setAttached(Salinity.DATA, salinity.clone());
     }
+    static boolean erode(WorldGenLevel level, ChunkGenerator generator, RandomSource random, BlockPos origin) { return INSTANCE.place(level, generator, random, origin); }
     @Override public MapCodec<Erosion> codec() { return CODEC; }
 
     @Override

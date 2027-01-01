@@ -8,27 +8,24 @@ The source of truth is the original `../src` tree. Keep the `tfc` namespace. Nev
 
 - The native Field Guide reads original book data without Patchouli. Some pages describe features pending implementation.
 - All 15 data managers load, reload and sync. `python3 scripts/validate_assets.py MINECRAFT_JAR` checks every model and texture reference after a build.
-- Generated terrain, features and carvers run through the port's own code, so their upstream datapack entries are not registered. Add-ons that edit them need changes.
+- All of TFC's feature, placement, carver, density and structure placement types are registered, so add-ons can use them. TFC's own entries run through the port's code and are not in the datapack, so an add-on that edits those entries still needs changes.
 - Use fresh worlds for play. The 1.21.1 importer is experimental and can lose unsupported data. Never open an original save with this build.
 
-## Alpha 7.4 changes
+## Alpha 7.5 changes
 
-Devices, survival, the world and animals were compared with TFC line by line and corrected.
+- Wolves howl again. The sound is original, because 26.4 no longer ships the one TFC used.
+- Stoves show their logs, each at its own burn stage.
+- Add-ons can use TFC's world generation types. Built-in terrain is unchanged.
+- Dispensers work as in TFC. They use TFC buckets, put chests on animals, place chest minecarts, light fires and fit handstones to querns.
 
-- Items stack by TFC weight. Ingots and logs stack to 16, most blocks to 32. Larger stacks in older worlds stay.
-- Open barrels, crucibles, forges, lobster traps and poured glass show their contents.
-- Leaves and distant water have their colors back. Sea animals no longer die after spawning.
-- Molten metal sets fires, charcoal piles merge and bamboo grows slowly. Zombies no longer carry vanilla spears.
-
-[7.3](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.3) made TFC water work with any shader pack. [7.2](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.2) fixed a crash near wolves and penguins. [7.1](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.1) added optional [JEI](https://modrinth.com/mod/jei), which needs Mezz Config. The + button needs JEI on the server too.
+[7.4](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.4) matched devices, survival, the world and animals to TFC. [7.3](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.3) made TFC water work with any shader pack. [7.2](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.2) fixed a crash near wolves and penguins. [7.1](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.1) added optional [JEI](https://modrinth.com/mod/jei), which needs Mezz Config. The + button needs JEI on the server too.
 
 Known differences:
 
 - The soundtrack stays out until its composer permits it. TFC's disc recipes are absent, and vanilla disc and jukebox recipes are untouched.
 - Vanilla recipes added after 1.21.1 are off when they belong to a family TFC disables, such as copper tools.
 - `enableForcedTFCGameRules` is off by default. Glow arrows are also tagged as arrows. Two advancements use corrected icons, because upstream's icons fail to load.
-- All logs in a firepit show one burn stage. Wolves do not howl, because 26.4 has no such sound.
-- Dispenser behaviors, some screens, block outlines, the world settings screen, EMI and Jade support are planned for Alpha 8.
+- Some screens, block outlines, the world settings screen, EMI and Jade support are planned for Alpha 8.
 
 ## Release stages
 

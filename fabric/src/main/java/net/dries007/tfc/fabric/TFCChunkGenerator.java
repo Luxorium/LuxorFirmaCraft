@@ -133,6 +133,14 @@ public final class TFCChunkGenerator extends ChunkGenerator
     }
 
     @Override
+    public ChunkGeneratorStructureState createState(net.minecraft.core.HolderLookup<net.minecraft.world.level.levelgen.structure.StructureSet> structures, RandomState random, long seed)
+    {
+        final ChunkGeneratorStructureState state = super.createState(structures, random, seed);
+        ClimateStructurePlacement.bind(state, this);
+        return state;
+    }
+
+    @Override
     public ChunkPos getOrigin(RandomState random)
     {
         return spawnOrigin(random.seed());

@@ -1,0 +1,59 @@
+/*
+ * Licensed under the EUPL, Version 1.2.
+ * You may obtain a copy of the Licence at:
+ * https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12
+ */
+
+package net.dries007.tfc.fabric;
+
+import java.util.stream.Stream;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.levelgen.placement.PlacementContext;
+import net.minecraft.world.level.levelgen.placement.PlacementModifier;
+
+import net.dries007.tfc.fabric.util.Helpers;
+
+public class ShallowWaterPlacement implements PortPlacement
+{
+    public static final MapCodec<ShallowWaterPlacement> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+        net.minecraft.util.ExtraCodecs.POSITIVE_INT.optionalFieldOf("min_depth", 0).forGetter(c -> c.minDepth),
+        net.minecraft.util.ExtraCodecs.POSITIVE_INT.optionalFieldOf("max_depth", 5).forGetter(c -> c.maxDepth)
+    ).apply(instance, ShallowWaterPlacement::new));
+
+    private final int minDepth;
+    private final int maxDepth;
+
+    public ShallowWaterPlacement(int minDepth, int maxDepth)
+    {
+        this.minDepth = minDepth;
+        this.maxDepth = maxDepth;
+    }
+
+    @Override
+    public Stream<BlockPos> getPositions(PlacementContext context, RandomSource random, BlockPos pos)
+    {
+        final BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos().set(pos);
+        for (int i = 0; i < maxDepth; i++)
+        {
+            mutablePos.move(0, -1, 0);
+            if (!context.level().isFluidAtPosition(mutablePos, state -> state.is(PlacementAdapters.ANY_INFINITE_WATER)))
+            {
+                if (i < minDepth)
+                {
+                    return Stream.empty();
+                }
+                return random.nextFloat() > (double) i / maxDepth ? Stream.of(pos) : Stream.empty();
+            }
+        }
+        return Stream.empty();
+    }
+
+    @Override
+    public MapCodec<ShallowWaterPlacement> codec()
+    {
+        return CODEC;
+    }
+}

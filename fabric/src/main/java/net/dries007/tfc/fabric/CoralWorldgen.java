@@ -65,6 +65,18 @@ final class CoralWorldgen
         return placed;
     }
 
+    /** One coral of the named shape. */
+    static boolean place(String shape, WorldGenLevel level, RandomSource random, BlockPos pos, BlockState coral)
+    {
+        return switch (shape)
+        {
+            case "coral_tree" -> tree(level, random, pos, coral);
+            case "coral_mushroom" -> mushroom(level, random, pos, coral);
+            case "coral_claw" -> claw(level, random, pos, coral);
+            default -> throw new IllegalArgumentException(shape);
+        };
+    }
+
     private static boolean coral(WorldGenLevel level, RandomSource random, BlockPos pos, BlockState coral)
     {
         final BlockPos above = pos.above();

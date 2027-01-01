@@ -1,0 +1,8 @@
+[
+  {
+    "type": "tfc:equip_chest"
+  },
+  {
+    "type": "minecraft:drop_item"
+  }
+]

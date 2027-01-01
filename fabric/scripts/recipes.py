@@ -149,7 +149,20 @@ def merge_tags(output, items, blocks):
                 removed.append({'id': name, 'required': False} if explicit_optional or not available(name, kind) else name)
         write(target, current)
         count += 1
+    for name, values in RETIRED_TAGS.items():
+        target = output / 'data' / name
+        current = read(target)
+        present = {entry_id(value) for value in current['values']}
+        current['values'] = [value for value in values if value not in present] + current['values']
+        write(target, current)
     return count
+
+
+# Vanilla tags that the game no longer has, but which TFC adds to and its add-ons refer to.
+RETIRED_TAGS = {'minecraft/tags/block/overworld_carver_replaceables.json': [
+    '#minecraft:base_stone_overworld', '#minecraft:dirt', '#minecraft:sand', '#minecraft:terracotta', '#minecraft:iron_ores',
+    '#minecraft:copper_ores', 'minecraft:gravel', 'minecraft:suspicious_gravel', 'minecraft:sandstone', 'minecraft:red_sandstone',
+    'minecraft:calcite', 'minecraft:snow', 'minecraft:packed_ice', 'minecraft:raw_iron_block', 'minecraft:raw_copper_block']}
 
 
 # These vanilla items are used by upstream recipes and retain their 26.4 IDs.

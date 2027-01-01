@@ -165,6 +165,10 @@ def import_assets(target, blocks, items):
     print(f'{len(blocks)} shared block states, {len(items)} item definitions, {len(copied)} linked models')
 
 
+HOWLS = {'de_de': 'Wolf heult', 'es_es': 'Lobo aúlla', 'ja_jp': 'オオカミが遠吠えする', 'ko_kr': '늑대가 울부짖음', 'pl_pl': 'Wilk wyje',
+         'pt_br': 'Lobo uiva', 'ru_ru': 'Волк воет', 'tr_tr': 'Kurt uluyor', 'uk_ua': 'Вовк виє', 'zh_cn': '狼：嚎叫', 'zh_hk': '狼：嚎叫', 'zh_tw': '狼：嚎叫'}
+
+
 def translate_brand(target):
     # Keep the original Field Guide, keys, placeholders, and all unrelated strings intact.
     keys = ('fml.menu.mods.info.description.tfc', 'generator.tfc.overworld',
@@ -177,6 +181,7 @@ def translate_brand(target):
             value = re.sub('TerraFirmaCraft|群峦传说|群巒傳說|羣巒傳説', 'LuxorFirmaCraft', lang[key], flags=re.I)
             lang[key] = re.sub('TFC', 'LuxorFirmaCraft' if key.endswith('.title') else 'LFC', value, flags=re.I)
         lang[keys[0]] = 'LuxorFirmaCraft'
+        lang['subtitles.entity.tfc.tfc_wolf.howl'] = HOWLS.get(path.stem, 'Wolf howls')
         store(target / 'lang' / path.name, lang)
 
 

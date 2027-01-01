@@ -1,0 +1,8 @@
+[
+  {
+    "type": "tfc:place_chest_minecart"
+  },
+  {
+    "type": "minecraft:drop_item"
+  }
+]

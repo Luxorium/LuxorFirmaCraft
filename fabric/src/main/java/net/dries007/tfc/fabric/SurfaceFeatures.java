@@ -114,6 +114,8 @@ record SurfaceFeatures(String group) implements Feature
         return content == null ? null : with(state, property, content.getSerializedName());
     }
 
+    static BlockState rootedSoil(BlockState soil) { return Run.rooted(soil); }
+
     private record Run(WorldGenLevel level, ChunkGenerator generator, RandomSource random, Vegetation.Site site)
     {
         boolean placed(String name, BlockPos origin)

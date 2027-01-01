@@ -115,6 +115,9 @@ final class SoilGrass extends StoneSlide
         if (current.getBlock() == this) level.setBlock(pos, connectAll(current, level, pos), Block.UPDATE_CLIENTS);
     }
 
+    /** The dirt below a grass block, or null for any other block. */
+    static BlockState dirtBelow(Block block) { return block instanceof SoilGrass grass ? grass.dirtState() : null; }
+
     BlockState dirtState()
     {
         return dirt.get().defaultBlockState();

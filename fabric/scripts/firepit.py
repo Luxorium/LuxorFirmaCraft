@@ -123,6 +123,25 @@ def finish(output):
     pot_parts = read(ASSETS / 'blockstates/pot.json')['multipart'] + parts[4:]
     write(assets / 'blockstates/pot.json', {'multipart': pot_parts})
 
+    # Stoves hold the same logs, three pixels higher on the brick base.
+    raised = []
+    for part in parts[4:]:
+        name = part['apply']['model'].removeprefix('tfc:block/')
+        if not (assets / f'models/block/stove_{name}.json').exists():
+            model = read(ASSETS / f'models/block/{name}.json')
+            shape = read(ASSETS / f'models/block/{model["parent"].removeprefix("tfc:block/")}.json') if 'parent' in model and model['parent'].startswith('tfc:') else model
+            elements = json.loads(json.dumps(shape['elements']))
+            for element in elements:
+                for corner in ('from', 'to'): element[corner][1] += 3
+                if 'rotation' in element: element['rotation']['origin'][1] += 3
+            write(assets / f'models/block/stove_{name}.json', {**shape, 'elements': elements, 'textures': {**shape.get('textures', {}), **model.get('textures', {})}})
+        raised.append({'when': part['when'], 'apply': {**part['apply'], 'model': f'tfc:block/stove_{name}'}})
+    for name in ('stove', 'stove_pot'):
+        original = read(ASSETS / f'blockstates/{name}.json')
+        base = original.get('multipart') or [{'when': dict(pair.split('=') for pair in condition.split(',')), 'apply': model}
+                                             for condition, model in original['variants'].items()]
+        write(assets / f'blockstates/{name}.json', {'multipart': base + raised})
+
     # The animated bellows block entity renders the moving back and folds.
     write(assets / 'models/block/bellows.json', read(ASSETS / 'models/block/bellows.json'))
     write(assets / 'blockstates/bellows.json', read(ASSETS / 'blockstates/bellows.json'))

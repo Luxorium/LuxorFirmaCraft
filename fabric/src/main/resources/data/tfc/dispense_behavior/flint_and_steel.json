@@ -1,0 +1,8 @@
+[
+  {
+    "type": "tfc:start_fire"
+  },
+  {
+    "type": "minecraft:ignite"
+  }
+]

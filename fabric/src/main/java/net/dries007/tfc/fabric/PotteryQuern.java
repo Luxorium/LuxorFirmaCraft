@@ -256,6 +256,15 @@ final class PotteryQuern extends BaseEntityBlock
             return visualNetwork && !slots.get(STONE).isEmpty() ? Math.abs(visualSpeed) : remaining > 0 ? (float) (Math.PI * 2d / MANUAL_TICKS) : 0;
         }
 
+        /** Takes one handstone from a dispenser, if this quern has none. */
+        void acceptHandstone(ItemStack stack)
+        {
+            if (unresolved != null || !slots.get(STONE).isEmpty() || !stack.is(HANDSTONES)) return;
+            slots.set(STONE, stack.split(1));
+            updateStone();
+            syncClient();
+        }
+
         private InteractionResult insert(Player player, InteractionHand hand, ItemStack stack, int slot)
         {
             if (!(level instanceof ServerLevel)) return InteractionResult.SUCCESS;
