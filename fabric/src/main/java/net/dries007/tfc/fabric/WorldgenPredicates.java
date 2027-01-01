@@ -145,6 +145,8 @@ final class WorldgenPredicates
     {
         if (state.getFluidState().getType() == fluid) return state;
         if (state.isAir()) return fluid.defaultFluidState().createLegacyBlock();
+        // River currents are a distinct fluid. The source IFluidLoggable properties never accepted them.
+        if (fluid == RiverWater.RIVER) return null;
         Property<?> property = state.getBlock().getStateDefinition().getProperty("fluid");
         if (property != null)
         {

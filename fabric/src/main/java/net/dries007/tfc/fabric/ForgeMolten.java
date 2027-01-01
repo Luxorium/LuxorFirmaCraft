@@ -19,7 +19,7 @@ import static net.minecraft.world.level.block.state.properties.BlockStatePropert
 final class ForgeMolten extends Block
 {
     static final IntegerProperty LAYERS = IntegerProperty.create("layers", 1, 4);
-    ForgeMolten(Properties p) { super(p.strength(-1f, 3600000f).noOcclusion().lightLevel(s -> s.getValue(LIT) ? 15 : 0)); registerDefaultState(defaultBlockState().setValue(LAYERS, 1).setValue(LIT, false)); }
+    ForgeMolten(Properties p) { super(p.requiresCorrectToolForDrops().strength(-1f, 3600000f).noOcclusion().lightLevel(s -> s.getValue(LIT) ? 15 : 0)); registerDefaultState(defaultBlockState().setValue(LAYERS, 1).setValue(LIT, false)); }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> b) { b.add(LAYERS, LIT); }
     @Override protected VoxelShape getShape(BlockState s, BlockGetter level, BlockPos pos, CollisionContext ctx) { return box(0, 0, 0, 16, 4 * s.getValue(LAYERS), 16); }
     @Override public void stepOn(Level level, BlockPos pos, BlockState state, Entity entity)

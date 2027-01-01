@@ -13,6 +13,7 @@ public final class TFCDensityFunctions
 {
     public static void register()
     {
+        Registry.register(BuiltInRegistries.DENSITY_FUNCTION_TYPE, Identifier.fromNamespaceAndPath("tfc", "cave_graph"), CaveGraph.CODEC);
         Registry.register(BuiltInRegistries.DENSITY_FUNCTION_TYPE, Identifier.fromNamespaceAndPath("tfc", "spaghetti2d"), Spaghetti2D.CODEC);
         Registry.register(BuiltInRegistries.DENSITY_FUNCTION_TYPE, Identifier.fromNamespaceAndPath("tfc", "spaghetti3d"), Spaghetti3D.CODEC);
     }

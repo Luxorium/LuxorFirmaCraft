@@ -35,15 +35,13 @@ final class MetalStructures
             };
             LFC.item("metal/unfinished_lamp/" + metal, p -> new Item(p.rarity(rarity)));
             final var color = MetalBlocks.color(metal);
-            final float resistance = MetalBlocks.resistance(metal);
             LFC.block("metal/bars/" + metal, p -> new IronBarsBlock(p.mapColor(color).requiresCorrectToolForDrops().strength(6, 7).sound(BlockSoundSets.METAL).noOcclusion()) {});
             LFC.block("metal/trapdoor/" + metal, p -> new TrapDoorBlock(BlockSetType.IRON, p.mapColor(color).requiresCorrectToolForDrops().strength(5).sound(BlockSoundSets.METAL).noOcclusion().isValidSpawn((state, level, pos, entity) -> false)) {});
             final boolean weathering = WEATHERING.contains(metal);
             Block previous = null;
             for (int age = 0; age < (weathering ? GRATES.length : 1); age++)
             {
-                final boolean ages = weathering && age < GRATES.length - 1;
-                final Block grate = LFC.block("metal/" + GRATES[age] + "/" + metal, p -> new MetalGrate(p, color, ages, resistance));
+                final Block grate = LFC.block("metal/" + GRATES[age] + "/" + metal, p -> new MetalGrate(p, color));
                 if (weathering) MetalBlocks.track(grate, age, previous);
                 previous = grate;
             }

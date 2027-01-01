@@ -56,7 +56,7 @@ final class WoodBookshelf extends ChiseledBookShelfBlock
     private static boolean unavailable(Level level,BlockPos pos,Player player)
     {
         if (level.getBlockEntity(pos) instanceof Data data && data.unresolved!=null)
-        { if (!level.isClientSide()) player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("This bookshelf contains unsupported saved data")); return true; }
+        { if (!level.isClientSide()) player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.fabric.recovery", level.getBlockState(pos).getBlock().getName())); return true; }
         return false;
     }
     @Override protected List<ItemStack> getDrops(BlockState state,LootParams.Builder params)

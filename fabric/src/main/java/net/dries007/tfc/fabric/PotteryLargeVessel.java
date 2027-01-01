@@ -31,7 +31,9 @@ import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.WorldlyContainer;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.item.component.SeededContainerLoot;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.world.InteractionHand;
@@ -107,7 +109,7 @@ final class PotteryLargeVessel extends BaseEntityBlock implements net.dries007.t
     }
     private PotteryLargeVessel(Properties p)
     {
-        super(p.strength(2.5f).sound(BlockSoundSets.STONE).noOcclusion().noLootTable());
+        super(p.strength(2.5f).sound(BlockSoundSets.STONE).noOcclusion());
         registerDefaultState(defaultBlockState().setValue(FACING, Direction.NORTH).setValue(SEALED, false).setValue(POWERED, false));
     }
     @Override public net.dries007.tfc.fabric.common.component.size.Size getSize(ItemStack stack)
@@ -122,6 +124,14 @@ final class PotteryLargeVessel extends BaseEntityBlock implements net.dries007.t
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new Data(pos, state); }
     @Override protected VoxelShape getShape(BlockState s, BlockGetter level, BlockPos pos, CollisionContext context) { return s.getValue(SEALED) ? CLOSED : OPEN; }
     @Override protected boolean canSurvive(BlockState s, LevelReader level, BlockPos pos) { return level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP); }
+    @Override protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params)
+    {
+        final List<ItemStack> drops = new ArrayList<>(super.getDrops(state, params));
+        if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof Data data && data.getLevel() != null)
+            ContainerLoot.transfer(drops, this, () -> data.vesselItem(state));
+        return drops;
+    }
+
     @Override public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData)
     {
         if(state.getValue(SEALED) && level.getBlockEntity(pos) instanceof Data data) return data.vesselItem(state);
@@ -149,7 +159,7 @@ final class PotteryLargeVessel extends BaseEntityBlock implements net.dries007.t
         {
             if (!data.ready())
             {
-                player.sendOverlayMessage(Component.literal("This vessel contains unsupported saved data"));
+                player.sendOverlayMessage(Component.translatable("tfc.fabric.recovery", state.getBlock().getName()));
                 return InteractionResult.CONSUME;
             }
             if (player.isShiftKeyDown()) data.setSealed(server, !state.getValue(SEALED), state.getValue(POWERED));
@@ -380,14 +390,15 @@ final class PotteryLargeVessel extends BaseEntityBlock implements net.dries007.t
         }
         @Override public void preRemoveSideEffects(BlockPos pos, BlockState state)
         {
-            super.preRemoveSideEffects(pos, state);
+            // BlockEntity would scatter every Container slot here, including a sealed inventory.
             if (!(level instanceof ServerLevel)) return;
-            final ItemStack vessel=vesselItem(state);
-            if(!state.getValue(SEALED) && pendingContents==null && pendingInventory==null && pendingInventoryRaw==null && pendingRootItemsRaw==null && pendingVanilla==null
-                && pendingVanillaRaw==null && pendingVanillaAlternates.isEmpty())
-                for(ItemStack item:items)if(!item.isEmpty())Block.popResource(level,pos,item.copy());
-            Block.popResource(level, pos, vessel);
-            items.clear();
+            // getDrops may run after removal. Keep sealed and unresolved data until the table is evaluated.
+            if (!state.getValue(SEALED) && pendingContents == null && pendingInventory == null && pendingInventoryRaw == null
+                && pendingRootItemsRaw == null && pendingVanilla == null && pendingVanillaRaw == null && pendingVanillaAlternates.isEmpty())
+            {
+                for (ItemStack item : items) if (!item.isEmpty()) Block.popResource(level, pos, item.copyAndClear());
+                items.clear();
+            }
         }
         @Override public int getContainerSize() { return 9; }
         @Override public boolean isEmpty() { return items.stream().allMatch(ItemStack::isEmpty); }

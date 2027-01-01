@@ -7,10 +7,10 @@
 package net.dries007.tfc.fabric;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -27,9 +27,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.item.ItemUtils;
-import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -47,11 +47,31 @@ public final class OrePan extends Item
     public static boolean isPan(ItemStack stack) { return stack.getItem() instanceof OrePan || stack.getItem() instanceof Empty; }
 
     private static final SoundEvent PANNING = SoundEvent.createVariableRangeEvent(LFC.id("item.pan.use"));
-    private static final Map<Block, Identifier> MODELS = new HashMap<>();
-    private static final Map<Identifier, Identifier> DEPOSITS = new HashMap<>();
+    static final int USE_TIME = 120;
+    // Old Fabric saves encoded the input in the item model. Never use a model to choose new loot.
+    private static final Map<Identifier, Block> LEGACY_MODELS = new HashMap<>();
+
+    record Contents(ItemStack stack)
+    {
+        @Override public boolean equals(Object other) { return other instanceof Contents contents && ItemStack.matches(stack, contents.stack); }
+        @Override public int hashCode() { return ItemStack.hashItemAndComponents(stack); }
+    }
+
+    static final DataComponentType<Contents> DEPOSIT = DataComponentType.<Contents>builder()
+        .persistent(ItemStack.CODEC.xmap(Contents::new, Contents::stack))
+        .networkSynchronized(ItemStack.STREAM_CODEC.map(Contents::new, Contents::stack)).build();
+
+    static Deposit definition(ItemStack pan)
+    {
+        final Contents contents = pan.get(DEPOSIT);
+        if (contents != null) return Deposit.get(contents.stack());
+        final Block legacy = LEGACY_MODELS.get(pan.get(DataComponents.ITEM_MODEL));
+        return legacy == null ? null : Deposit.get(new ItemStack(legacy));
+    }
 
     static void register()
     {
+        Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, LFC.id("deposit"), DEPOSIT);
         Registry.register(BuiltInRegistries.SOUND_EVENT, PANNING.location(), PANNING);
         for (String ore : Ores.DEPOSITS)
         {
@@ -59,8 +79,7 @@ public final class OrePan extends Item
             {
                 final Block deposit = LFC.block("deposit/" + ore + "/" + rock, p -> new Block(p.mapColor(MapColor.STONE).sound(BlockSoundSets.GRAVEL).strength(Stone.hardness(rock, 2f))));
                 final Identifier model = LFC.id("pan/" + ore + "/" + rock);
-                MODELS.put(deposit, model);
-                DEPOSITS.put(model, LFC.id(ore + "/" + rock));
+                LEGACY_MODELS.put(model, deposit);
             }
         }
         LFC.item("pan/empty", Empty::new);
@@ -80,16 +99,13 @@ public final class OrePan extends Item
             final Player player = context.getPlayer();
             final Level level = context.getLevel();
             final BlockPos pos = context.getClickedPos();
-            final Block deposit = level.getBlockState(pos).getBlock();
-            final Identifier model = MODELS.get(deposit);
-            if (player == null || model == null || !level.mayInteract(player, pos)) return InteractionResult.PASS;
-            final Deposit definition = Deposit.MANAGER.get(DEPOSITS.get(model));
-            if (definition == null || !definition.matches(new ItemStack(deposit))) return InteractionResult.PASS;
+            if (player == null || !level.mayInteract(player, pos)) return InteractionResult.PASS;
+            final ItemStack deposit = new ItemStack(level.getBlockState(pos).getBlock());
+            if (deposit.isEmpty() || Deposit.get(deposit) == null) return InteractionResult.PASS;
             if (level instanceof ServerLevel && level.destroyBlock(pos, false, player))
             {
                 final ItemStack filled = new ItemStack(LFC.item("pan/filled"));
-                filled.set(DataComponents.ITEM_MODEL, model);
-                filled.set(DataComponents.LORE, new ItemLore(List.of(Component.translatable("tfc.tooltip.pan.contents").append(deposit.getName()))));
+                filled.set(DEPOSIT, new Contents(deposit));
                 context.getItemInHand().consume(1, player);
                 player.getInventory().placeItemBackInInventory(filled, Prediction.SERVER_ONLY);
             }
@@ -105,8 +121,8 @@ public final class OrePan extends Item
     @Override
     public InteractionResult use(Level level, Player player, InteractionHand hand)
     {
-        if (hand != InteractionHand.MAIN_HAND || !DEPOSITS.containsKey(player.getItemInHand(hand).get(DataComponents.ITEM_MODEL))) return InteractionResult.PASS;
-        if (level.isWaterAt(player.blockPosition())) return ItemUtils.startUsingInstantly(level, player, hand);
+        if (hand != InteractionHand.MAIN_HAND || definition(player.getItemInHand(hand)) == null) return InteractionResult.PASS;
+        if (level.getFluidState(player.blockPosition()).is(SpawnFauna.ANY_WATER)) return ItemUtils.startUsingInstantly(level, player, hand);
         if (level instanceof ServerLevel) player.sendOverlayMessage(Component.translatable("tfc.tooltip.pan.water"));
         return InteractionResult.PASS;
     }
@@ -114,13 +130,14 @@ public final class OrePan extends Item
     @Override
     public int getUseDuration(ItemStack stack, LivingEntity entity)
     {
-        return 120;
+        return USE_TIME;
     }
 
     @Override
-    public ItemUseAnimation getUseAnimation(ItemStack stack)
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, java.util.function.Consumer<Component> tooltip, TooltipFlag flag)
     {
-        return ItemUseAnimation.BRUSH;
+        final Contents contents = stack.get(DEPOSIT);
+        if (contents != null) tooltip.accept(Component.translatable("tfc.tooltip.pan.contents").append(contents.stack().getHoverName()));
     }
 
     @Override
@@ -135,8 +152,7 @@ public final class OrePan extends Item
     @Override
     public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity)
     {
-        final Identifier id = DEPOSITS.get(stack.get(DataComponents.ITEM_MODEL));
-        final Deposit definition = id == null ? null : Deposit.MANAGER.get(id);
+        final Deposit definition = definition(stack);
         final ResourceKey<LootTable> key = definition == null ? null : definition.lootTable();
         if (key != null && level instanceof ServerLevel server && entity instanceof Player player)
         {

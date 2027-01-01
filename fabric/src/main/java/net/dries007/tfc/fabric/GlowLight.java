@@ -33,7 +33,7 @@ final class GlowLight extends Block implements WoodWater
     static final IntegerProperty LEVEL=BlockStateProperties.LEVEL;
     GlowLight(Properties p)
     {
-        super(p.mapColor(MapColor.NONE).replaceable().noCollision().noOcclusion().noLootTable().strength(-1,3600000).lightLevel(s -> s.getValue(LEVEL)).randomTicks());
+        super(p.mapColor(MapColor.NONE).replaceable().noCollision().noOcclusion().noLootTable().strength(-1,3600000.8f).lightLevel(s -> s.getValue(LEVEL)).randomTicks());
         registerDefaultState(defaultBlockState().setValue(LEVEL,15).setValue(FLUID,Content.EMPTY));
     }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder) { builder.add(LEVEL,FLUID); }

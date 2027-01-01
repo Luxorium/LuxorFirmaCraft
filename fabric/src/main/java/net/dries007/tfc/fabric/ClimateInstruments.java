@@ -69,7 +69,7 @@ public final class ClimateInstruments
 
     abstract static class Instrument extends BaseEntityBlock
     {
-        Instrument(Properties p) { super(p.strength(3f).requiresCorrectToolForDrops().noOcclusion()); }
+        Instrument(Properties p) { super(p.strength(3f).requiresCorrectToolForDrops()); }
         abstract BlockEntityType<Data> entityType();
         @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new Data(entityType(), pos, state); }
         @Override public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type)

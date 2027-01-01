@@ -39,9 +39,28 @@ final class FiremakingTargets
     }
     static boolean start(ServerLevel level,BlockPos pos,Direction face,Player player,boolean strong,float chance)
     {
-        BlockPos adjacent=pos.relative(face);
-        if(!level.getFluidState(adjacent).isEmpty()) return false;
-        final BlockState original=level.getBlockState(pos);
+        return attempt(level, pos, face, player, player == null ? ItemStack.EMPTY : player.getMainHandItem(), strong, chance) == TFCEvents.Action.HANDLED;
+    }
+
+    static TFCEvents.Action attempt(ServerLevel level, BlockPos pos, Direction face, Player player, ItemStack tool, boolean strong, float chance)
+    {
+        final BlockPos adjacent = pos.relative(face);
+        if (!level.getFluidState(adjacent).isEmpty()) return TFCEvents.Action.PASS;
+        final BlockState original = level.getBlockState(pos);
+        final TFCEvents.Action decision = intercept(level, pos, original, face, player, tool, strong);
+        if (decision != TFCEvents.Action.PASS) return decision;
+        return ignite(level, pos, original, adjacent, face, player, strong, chance) ? TFCEvents.Action.HANDLED : TFCEvents.Action.PASS;
+    }
+
+    static TFCEvents.Action intercept(ServerLevel level, BlockPos pos, BlockState original, Direction face, Player player, ItemStack tool, boolean strong)
+    {
+        final TFCEvents.Action decision = TFCEvents.START_FIRE.invoker().start(level, pos.immutable(), original, face, player, tool, strong);
+        if (decision == TFCEvents.Action.HANDLED) lit(player, original);
+        return decision;
+    }
+
+    private static boolean ignite(ServerLevel level, BlockPos pos, BlockState original, BlockPos adjacent, Direction face, Player player, boolean strong, float chance)
+    {
         if(Torches.light(level,pos) || special(level,pos,player)) return lit(player,original);
         if(strong)
         {

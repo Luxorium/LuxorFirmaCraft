@@ -21,6 +21,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import net.dries007.tfc.fabric.AlphaBlockStates;
 import net.dries007.tfc.fabric.LegacyChunkData;
 
 @Mixin(SerializableChunkData.class)
@@ -32,7 +33,14 @@ abstract class LegacyChunkDataMixin implements LegacyChunkData.ImportMarker
     private static void tfc$importLegacyAttachment(LevelHeightAccessor height, PalettedContainerFactory containers, CompoundTag root,
         CallbackInfoReturnable<SerializableChunkData> cir)
     {
+        AlphaBlockStates.upgrade(root);
         LegacyChunkData.importInto(root);
+    }
+
+    @Inject(method = "write", at = @At("RETURN"))
+    private void tfc$markBlockStates(CallbackInfoReturnable<CompoundTag> cir)
+    {
+        AlphaBlockStates.mark(cir.getReturnValue());
     }
 
     @Inject(method = "parse", at = @At("RETURN"))

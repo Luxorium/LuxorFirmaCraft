@@ -147,7 +147,7 @@ final class CalendarCommands
         final var clock = source.getLevel().dimensionType().defaultClock().orElse(null);
         if (clock == null)
         {
-            source.sendFailure(Component.literal("This dimension has no default clock."));
+            source.sendFailure(Component.translatable("tfc.fabric.calendar.clock"));
             return 0;
         }
         return CalendarTimeAccessor.tfc$setTimeMarker(source, clock, marker);
@@ -168,7 +168,7 @@ final class CalendarCommands
         }
         catch (ArithmeticException e)
         {
-            source.sendFailure(Component.literal("That time exceeds the calendar's range."));
+            source.sendFailure(Component.translatable("tfc.fabric.calendar.range"));
             return 0;
         }
         source.sendSuccess(() -> Component.translatableWithFallback("tfc.commands.time.skip_forward", "Skipping forward %s ticks", ticks), true);
@@ -189,7 +189,7 @@ final class CalendarCommands
     {
         final CommandSourceStack source = context.getSource();
         try { CalendarSystem.setMonthLength(source.getServer(), days); }
-        catch (ArithmeticException e) { source.sendFailure(Component.literal("That month length exceeds the calendar's range.")); return 0; }
+        catch (ArithmeticException e) { source.sendFailure(Component.translatable("tfc.fabric.calendar.month")); return 0; }
         source.sendSuccess(() -> Component.translatableWithFallback("tfc.commands.time.set_month_length", "Month length has been set to %s days/month", days), true);
         return show(context);
     }
@@ -208,7 +208,7 @@ final class CalendarCommands
         var level = source.getLevel();
         if (!SurvivalWeather.managed(level))
         {
-            source.sendFailure(Component.literal("This dimension does not use TFC weather."));
+            source.sendFailure(Component.translatable("tfc.fabric.calendar.weather"));
             return 0;
         }
         CalendarDate date = CalendarSystem.now(level);
@@ -218,7 +218,7 @@ final class CalendarCommands
         {
             final long tick;
             try { tick = Math.addExact(date.ticks(), delta); }
-            catch (ArithmeticException e) { source.sendFailure(Component.literal("That time exceeds the calendar's range.")); return 0; }
+            catch (ArithmeticException e) { source.sendFailure(Component.translatable("tfc.fabric.calendar.range")); return 0; }
             if (SurvivalWeather.precipitating(SurvivalWeather.rain(level.getSeed(), tick), rainfall) == rain) return add(context, delta);
         }
         return 1;

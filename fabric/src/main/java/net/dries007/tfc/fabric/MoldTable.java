@@ -33,6 +33,8 @@ import net.minecraft.world.level.block.state.*;
 import net.minecraft.world.level.block.state.properties.*;
 import net.minecraft.world.level.material.*;
 import net.minecraft.world.level.storage.*;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.*;
 
@@ -47,7 +49,15 @@ final class MoldTable extends BaseEntityBlock
         ItemStorage.SIDED.registerForBlockEntity((data,side)->ContainerStorage.of(data,side),TYPE);
         FluidStorage.SIDED.registerForBlockEntity(Data::fluid,TYPE);
     }
-    MoldTable(Properties p) { super(p.strength(4f).noOcclusion().noLootTable()); registerDefaultState(defaultBlockState().setValue(PipeBlock.NORTH,false).setValue(PipeBlock.EAST,false).setValue(PipeBlock.SOUTH,false).setValue(PipeBlock.WEST,false)); }
+    MoldTable(Properties p) { super(p.strength(3f)); registerDefaultState(defaultBlockState().setValue(PipeBlock.NORTH,false).setValue(PipeBlock.EAST,false).setValue(PipeBlock.SOUTH,false).setValue(PipeBlock.WEST,false)); }
+    @Override protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params)
+    {
+        // The block entity always drops a single recovery item for unreadable saves.
+        if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof Data data && (!data.unresolved.isEmpty() || data.pendingFlow != null))
+            return List.of();
+        return super.getDrops(state, params);
+    }
+
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b) { b.add(PipeBlock.NORTH,PipeBlock.EAST,PipeBlock.SOUTH,PipeBlock.WEST); }
     private BlockState connections(LevelReader level,BlockPos pos,BlockState state)
     { for(Direction d:Direction.Plane.HORIZONTAL) { BlockPos adjacent=pos.relative(d); if(level.hasChunkAt(adjacent)) state=state.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(d),level.getBlockState(adjacent).getBlock() instanceof CastingChannel); } return state; }
@@ -114,6 +124,7 @@ final class MoldTable extends BaseEntityBlock
             if (!(world instanceof ServerLevel level) || !data.unresolved.isEmpty()) return;
             if (data.pendingFlow!=null) { CastingChannel.restore(level,data); if(data.pendingFlow!=null)return; }
             ItemStack mold=data.items.get(0);
+            if(mold.getCount()>1) { data.finish(); return; }
             if(mold.getItem() instanceof MoldItem)
             { boolean legacy=MoldItem.hasLegacyFluid(mold); if(!MoldItem.migrate(mold,level))return; if(legacy)data.changed(); }
             if (!data.items.get(1).isEmpty()) { data.finish(); return; }
@@ -234,7 +245,6 @@ final class MoldTable extends BaseEntityBlock
         {
             super.preRemoveSideEffects(p,s); if(!(level instanceof ServerLevel))return; finish();
             if(!unresolved.isEmpty() || pendingFlow!=null) { ItemStack recovery=new ItemStack(LFC.item("mold_table")); CompoundTag raw=FirepitInventory.salvage(unresolved); if(pendingFlow!=null) { raw.putBoolean("lfcFlow",true);raw.put("lfcFlowRaw",pendingFlow.copy()); } recovery.set(DataComponents.BLOCK_ENTITY_DATA,TypedEntityData.of(TYPE,raw)); Block.popResource(level,p,recovery); }
-            else Block.popResource(level,p,new ItemStack(LFC.item("mold_table")));
             for(ItemStack stack:items) if(!stack.isEmpty()) Block.popResource(level,p,stack.copyAndClear());
         }
         @Override public int getContainerSize(){return 2;} @Override public boolean isEmpty(){return items.stream().allMatch(ItemStack::isEmpty);} @Override public ItemStack getItem(int slot){return items.get(slot);}

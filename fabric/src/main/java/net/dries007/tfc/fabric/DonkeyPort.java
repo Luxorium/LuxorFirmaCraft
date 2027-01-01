@@ -88,7 +88,7 @@ class DonkeyPort extends Donkey implements EquineMount {
     @Override public boolean hurtServer(ServerLevel server,net.minecraft.world.damagesource.DamageSource source,float amount){return !blocked()&&super.hurtServer(server,source,amount);}
     @Override public InteractionResult mobInteract(Player player,InteractionHand hand){
         ItemStack stack=player.getItemInHand(hand);
-        if(blocked()){if(!level().isClientSide())player.sendOverlayMessage(Component.literal("This animal contains unsupported saved data"));return InteractionResult.CONSUME;}
+        if(blocked()){if(!level().isClientSide())player.sendOverlayMessage(Component.translatable("tfc.fabric.recovery", getName()));return InteractionResult.CONSUME;}
         if(isFood(stack))return data.feed(player,stack);
         if(isTamed()&&!isBaby()&&player.isSecondaryUseActive()&&!pack().isEmpty()&&!hasChest()&&stack.isEmpty()){
             if(level() instanceof ServerLevel){player.getInventory().placeItemBackInInventory(pack().copy(),net.minecraft.util.Prediction.SERVER_ONLY);setPack(ItemStack.EMPTY);}

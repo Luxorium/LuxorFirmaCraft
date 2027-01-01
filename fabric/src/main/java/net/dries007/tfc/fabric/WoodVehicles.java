@@ -79,7 +79,7 @@ final class WoodVehicles
             var boat=Registry.register(BuiltInRegistries.ENTITY_TYPE,boatKey,EntityType.Builder.<PlainBoat>of((type,level)->new PlainBoat(type,level,wood),MobCategory.MISC).sized(1.375f,.5625f).clientTrackingRange(10).build(boatKey));
             var chest=Registry.register(BuiltInRegistries.ENTITY_TYPE,chestKey,EntityType.Builder.<CargoBoat>of((type,level)->new CargoBoat(type,level,wood),MobCategory.MISC).sized(1.375f,.5625f).clientTrackingRange(10).build(chestKey));
             BOATS.put(wood,boat); CHEST_BOATS.put(wood,chest);
-            LFC.item("wood/boat/"+wood,p->new BoatItem(p.stacksTo(1).spawns(boat)));
+            LFC.item("wood/boat/"+wood,p->new BoatItem(p.spawns(boat)));
             LFC.item("wood/chest_minecart/"+wood,p->new CartItem(p.stacksTo(1),wood));
         }
     }
@@ -92,7 +92,7 @@ final class WoodVehicles
         return input.read(field,ItemStack.CODEC).isPresent() ? null : raw;
     }
     private static void saveRawInventory(ValueOutput output,CompoundTag raw) { if(raw!=null && raw.contains("Items")) output.store("Items",PotteryLegacyComponents.RAW_TAG,raw.get("Items")); }
-    private static void warning(Player player) { if(!player.level().isClientSide()) player.sendOverlayMessage(Component.literal("This vehicle contains unsupported saved data")); }
+    private static void warning(Player player, Component vehicle) { if(!player.level().isClientSide()) player.sendOverlayMessage(Component.translatable("tfc.fabric.recovery", vehicle)); }
     private static SlotAccess restricted(SlotAccess inner,java.util.function.BooleanSupplier blocked) {
         if(inner==null) return null;
         return new SlotAccess() { @Override public ItemStack get() { return inner.get(); } @Override public boolean set(ItemStack stack) { return !blocked.getAsBoolean() && valid(stack) && inner.set(stack); } };
@@ -117,7 +117,7 @@ final class WoodVehicles
             super.addAdditionalSaveData(output); if(unresolved!=null) output.store("holdItem",CompoundTag.CODEC,unresolved); else if(!held().isEmpty()) output.store("holdItem",ItemStack.CODEC,held()); output.putInt("TNTFuse",fuse());
         }
         @Override public InteractionResult interact(Player player,InteractionHand hand,Vec3 hit) {
-            if(unresolved!=null) {warning(player);return InteractionResult.CONSUME;}
+            if(unresolved!=null) {warning(player, getName());return InteractionResult.CONSUME;}
             if(player.isSecondaryUseActive() && player.isShiftKeyDown() && player.getItemInHand(InteractionHand.MAIN_HAND).isEmpty()) {
                 if(level() instanceof ServerLevel server) {
                     var empty=net.minecraft.world.entity.EntityTypes.MINECART.create(server,EntitySpawnReason.CONVERSION); if(empty==null) return InteractionResult.FAIL;
@@ -197,7 +197,7 @@ final class WoodVehicles
         @Override public boolean canPlaceItem(int slot,ItemStack stack) { return !blocked() && valid(stack); }
         @Override public SlotAccess getSlot(int index) { return restricted(super.getSlot(index),this::blocked); }
         @Override public AbstractContainerMenu createMenu(int id,Inventory inv,Player player) {
-            if(blocked()) {warning(player); return null;} if(getContainerLootTable()!=null && player.isSpectator()) return null;
+            if(blocked()) {warning(player, getName()); return null;} if(getContainerLootTable()!=null && player.isSpectator()) return null;
             unpackLootTable(player); return new WoodChest.RestrictedMenu(WoodChest.menu2,id,inv,this,2);
         }
         @Override public boolean hurtServer(ServerLevel server,net.minecraft.world.damagesource.DamageSource source,float damage) { return !blocked() && super.hurtServer(server,source,damage); }
@@ -232,7 +232,7 @@ final class WoodVehicles
         @Override protected Item getDropItem() {return getPickResult().getItem();}
         @Override public BlockState getDisplayBlockState() {return chestItem().getItem() instanceof BlockItem item ? item.getBlock().defaultBlockState() : Blocks.AIR.defaultBlockState();}
         @Override public AbstractContainerMenu createMenu(int id,Inventory inv) {return blocked() ? null : new WoodChest.RestrictedMenu(WoodChest.menu2,id,inv,this,2);}
-        @Override public AbstractContainerMenu createMenu(int id,Inventory inv,Player player) {if(blocked()) {warning(player);return null;} return super.createMenu(id,inv,player);}
+        @Override public AbstractContainerMenu createMenu(int id,Inventory inv,Player player) {if(blocked()) {warning(player, getName());return null;} return super.createMenu(id,inv,player);}
         @Override public boolean hurtServer(ServerLevel server,net.minecraft.world.damagesource.DamageSource source,float damage) {return !blocked() && super.hurtServer(server,source,damage);}
         @Override public void destroy(ServerLevel server,net.minecraft.world.damagesource.DamageSource source) {if(!blocked()) super.destroy(server,source);}
     }

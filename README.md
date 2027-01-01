@@ -6,6 +6,8 @@ An independent Fabric port of [TerraFirmaCraft 1.21.x](https://github.com/TerraF
 
 An experimental survival mod for Minecraft Java Edition 26.4.1. Start with loose rocks and sticks, fire pottery in a pit kiln, grow food through the seasons and work your way up to steel.
 
+**Alpha 9** is the local playtest build for Fabric 26.4.1. [Playtest notes](fabric/ALPHA9.md) cover save compatibility, changes and the optional performance pack. Alpha 8 remains the public download.
+
 ## Play
 
 1. Create a separate Minecraft 26.4.1 instance with Java 25 and Fabric Loader 0.20.1.
@@ -21,7 +23,7 @@ For recipes, use JEI with Mezz Config or [EMI – Port Forward](https://modrinth
 
 Build with JDK 25 and Python 3.10 or newer. From `fabric/`, run `./gradlew check jar`. Find the JAR in `fabric/build/libs/`. The NeoForge source at the root is the reference. The port reuses its Java, data and assets. See [port notes](fabric/PORT.md).
 
-Alpha 8 closed all [617 implementation findings](fabric/PROGRESS.md). Paired tests found [32 follow-up items for Alpha 9](fabric/alpha-9.csv). Beta follows the parity work. A release candidate precedes 1.0.
+Alpha 8 closed all [617 implementation findings](fabric/PROGRESS.md). The [Alpha 9 work list](fabric/alpha-9.csv) separates changes from remaining verification. Beta follows the parity work. A release candidate precedes 1.0.
 
 Report port problems to Luxorium. Include versions, reproduction steps and relevant log excerpts with personal information removed. Keep the license, credit, dated modification notes and corresponding source with distributions. Review separately licensed legacy material before release.
 

@@ -180,12 +180,14 @@ public final class Torches
             final Level level = context.getLevel();
             final BlockPos pos = context.getClickedPos();
             final BlockState state = level.getBlockState(pos);
-            if (state.is(standing) || state.is(wall) || state.is(deadStanding) || state.is(deadWall))
+            final Player player = context.getPlayer();
+            if (level instanceof ServerLevel server && (player == null || level.mayInteract(player, pos)))
             {
-                final Player player = context.getPlayer();
-                if (level instanceof ServerLevel server && (player == null || level.mayInteract(player, pos))) light(server, pos);
-                return InteractionResult.SUCCESS;
+                final var decision = FiremakingTargets.attempt(server, pos, context.getClickedFace(), player, context.getItemInHand(), false, -1f);
+                if (decision == TFCEvents.Action.DENY) return InteractionResult.FAIL;
+                if (decision == TFCEvents.Action.HANDLED) return InteractionResult.SUCCESS;
             }
+            if (state.is(standing) || state.is(wall) || state.is(deadStanding) || state.is(deadWall)) return InteractionResult.SUCCESS;
             return super.useOn(context);
         }
     }

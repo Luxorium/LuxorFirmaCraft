@@ -24,9 +24,15 @@ record CraftingExamples(List<List<ItemStack>> inputs, int width, int height, int
             recipe.inputRow * recipe.shape.width() + recipe.inputColumn, recipe.result, recipe.remainder);
     }
 
-    static CraftingExamples of(JeiDisplayRecipe recipe)
+    static CraftingExamples of(SurvivalGrain recipe)
     {
-        return new CraftingExamples(recipe.inputs, 0, 0, recipe.outputs.size() > 1 ? 1 : -1, recipe.outputs, List.of());
+        final var source = List.of(JeiStacks.fresh(new ItemStack(recipe.ingredient)));
+        final var inputs = new ArrayList<>(java.util.Collections.nCopies(recipe.batch, source));
+        if (recipe.knife) inputs.add(JeiStacks.tag("c:tools/knife"));
+        else inputs.addFirst(JeiStacks.items(com.google.gson.JsonParser.parseString("{type:'tfc:fluid_content',fluid:{fluid:'minecraft:water',amount:100}}")));
+        final var output = JeiStacks.fresh(new ItemStack(recipe.result, recipe.batch));
+        final List<ItemStack> byproducts = recipe.knife ? List.of(new ItemStack(LFC.item("straw"))) : List.of();
+        return new CraftingExamples(inputs, 0, 0, recipe.knife ? 1 : 0, List.of(output), byproducts);
     }
 
     private static List<List<ItemStack>> inputs(List<java.util.Optional<Ingredient>> ingredients, List<RecipeCondition> conditions)

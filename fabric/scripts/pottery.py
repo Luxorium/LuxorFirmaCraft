@@ -180,7 +180,7 @@ def generate(output):
             recipe['key'] = {k: v['item'] if 'item' in v else '#' + v['tag'] for k, v in recipe['key'].items()}
             if path.stem == 'handstone':
                 recipe['key']['B'] = '#tfc:handstone_materials'
-                write(data / 'tags/item/handstone_materials.json', read(DATA.parent / 'c/tags/item/stones.json'))
+                write(data / 'tags/item/handstone_materials.json', {'values': ['#c:stones']})
         else:
             recipe['ingredients'] = [x['item'] for x in recipe['ingredients']]
         write(data / path.relative_to(DATA), recipe)

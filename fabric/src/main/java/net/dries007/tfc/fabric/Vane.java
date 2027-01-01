@@ -36,7 +36,7 @@ final class Vane extends BaseEntityBlock
         Block block=LFC.block("vane",Vane::new);
         type=Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,LFC.id("vane"),FabricBlockEntityTypeBuilder.create(Data::new,block).build());
     }
-    Vane(Properties p) { super(p.strength(3).sound(BlockSoundSets.METAL).requiresCorrectToolForDrops().noOcclusion()); registerDefaultState(defaultBlockState().setValue(ATTACHED,false)); }
+    Vane(Properties p) { super(p.strength(3).sound(BlockSoundSets.METAL).requiresCorrectToolForDrops()); registerDefaultState(defaultBlockState().setValue(ATTACHED,false)); }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder) { builder.add(ATTACHED); }
     private static boolean anemometer(BlockState state) { return LFC.id("anemometer").equals(BuiltInRegistries.BLOCK.getKey(state.getBlock())); }
     @Override public BlockState getStateForPlacement(BlockPlaceContext c) { return defaultBlockState().setValue(ATTACHED,anemometer(c.getLevel().getBlockState(c.getClickedPos().below()))); }

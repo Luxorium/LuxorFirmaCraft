@@ -77,8 +77,6 @@ public final class TFCConfig
             normalizeLegacy(file, old);
             legacy.putAll(old);
         }
-        // The Fabric port historically leaves game rules unchanged unless explicitly enabled.
-        if (builder == SERVER_BUILDER) legacy.putIfAbsent("enableForcedTFCGameRules", "false");
         if (client) readClient(directory.resolve("luxorfirmacraft-client.json"), legacy);
         Path path = directory.resolve(filename);
         try {

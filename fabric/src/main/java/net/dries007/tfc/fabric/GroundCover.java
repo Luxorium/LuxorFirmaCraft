@@ -19,6 +19,10 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.material.FlowingFluid;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.ScheduledTickAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.sounds.BlockSoundSets;
@@ -67,9 +71,10 @@ final class GroundCover
     private static class Cover extends GroundFluidBlock
     {
         private final VoxelShape shape;
-        Cover(Properties p, VoxelShape shape)
+        Cover(Properties p, VoxelShape shape) { this(p.mapColor(MapColor.PLANT).sound(BlockSoundSets.NETHER_WART), shape, PushReaction.POPPED); }
+        Cover(Properties p, VoxelShape shape, PushReaction reaction)
         {
-            super(p.mapColor(MapColor.PLANT).strength(0.05f, 0).sound(BlockSoundSets.NETHER_WART).noCollision().pushReaction(PushReaction.POPPED));
+            super(p.strength(0.05f, 0).noCollision().pushReaction(reaction));
             this.shape = shape;
             registerDefaultState(defaultBlockState().setValue(FLUID, Content.EMPTY));
         }
@@ -78,6 +83,26 @@ final class GroundCover
         {
             return withPlacementFluid(defaultBlockState(), c.getLevel().getFluidState(c.getClickedPos()));
         }
+        private static boolean washesAway(FluidState fluid)
+        {
+            return fluid.getType() instanceof FlowingFluid && Content.of(fluid) == null;
+        }
+
+        @Override
+        public boolean canPlaceLiquid(LivingEntity entity, BlockGetter level, BlockPos pos, BlockState state, FluidState fluid)
+        {
+            return washesAway(fluid) || super.canPlaceLiquid(entity, level, pos, state, fluid);
+        }
+
+        @Override
+        public boolean placeLiquid(LevelAccessor level, BlockPos pos, BlockState state, FluidState fluid)
+        {
+            if (!washesAway(fluid)) return super.placeLiquid(level, pos, state, fluid);
+            final boolean drops = level instanceof ServerLevel server && server.getServer().isSameThread();
+            level.destroyBlock(pos, level.isClientSide() || drops);
+            return level.setBlock(pos, fluid.createLegacyBlock(), UPDATE_CLIENTS);
+        }
+
         @Override protected VoxelShape getShape(BlockState s, BlockGetter l, BlockPos p, CollisionContext c) { return shape; }
         @Override protected boolean canSurvive(BlockState s, LevelReader l, BlockPos p) { return l.getBlockState(p.below()).isFaceSturdy(l, p.below(), Direction.UP); }
         @Override protected BlockState updateShape(BlockState s, LevelReader l, ScheduledTickAccess ticks, BlockPos p, Direction d, BlockPos n, BlockState neighbor, RandomSource random)
@@ -111,13 +136,31 @@ final class GroundCover
             };
         }
     }
+    static Block twig(Block.Properties properties)
+    {
+        return new Cover(properties.noOcclusion().ignitedByLava().sound(BlockSoundSets.WOOD), box(2, 0, 2, 14, 2, 14), PushReaction.PUSH_PULL);
+    }
+
     static boolean isFallenLeaves(net.minecraft.world.level.block.state.BlockState state) { return state.getBlock() instanceof Fallen; }
     private static final class Fallen extends Cover implements FoliageBlock
     {
         private static final IntegerProperty LAYERS = BlockStateProperties.LAYERS;
         private final String wood;
-        Fallen(Properties p, String wood) { super(p.noOcclusion().ignitedByLava(), Shapes.block()); this.wood = wood; registerDefaultState(defaultBlockState().setValue(LAYERS,1)); }
+        Fallen(Properties p, String wood) { super(p.noOcclusion().ignitedByLava().randomTicks().sound(BlockSoundSets.CROP), Shapes.block(), PushReaction.PUSH_PULL); this.wood = wood; registerDefaultState(defaultBlockState().setValue(LAYERS,1)); }
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> b) { super.createBlockStateDefinition(b); b.add(LAYERS); }
+        @Override
+        protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
+            Direction direction, BlockPos neighborPos, BlockState neighbor, RandomSource random)
+        {
+            if (state.getValue(LAYERS) == 8)
+            {
+                final WoodWater.Content content = WoodWater.of(state.getFluidState());
+                if (content != WoodWater.Content.EMPTY || state.getFluidState().isEmpty())
+                    return LFC.block("wood/leaves/" + wood).defaultBlockState().setValue(BlockStateProperties.PERSISTENT, true).setValue(WoodWater.FLUID, content);
+            }
+            return super.updateShape(state, level, ticks, pos, direction, neighborPos, neighbor, random);
+        }
+
         @Override protected VoxelShape getShape(BlockState s, BlockGetter l, BlockPos p, CollisionContext c) { return box(0,0,0,16,s.getValue(LAYERS)*2,16); }
         @Override protected InteractionResult useItemOn(ItemStack held, BlockState s, Level l, BlockPos p, Player player, InteractionHand hand, BlockHitResult hit)
         {

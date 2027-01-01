@@ -90,7 +90,7 @@ final class WoodToolRack extends Block implements EntityBlock, WoodWater
         if (!player.mayBuild()) return InteractionResult.PASS;
         if (!(level instanceof ServerLevel)) return InteractionResult.SUCCESS;
         if (!(level.getBlockEntity(pos) instanceof WoodStorageData data)) return InteractionResult.PASS;
-        if(data.blocked()) { player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("This tool rack contains unsupported saved data")); return InteractionResult.CONSUME; }
+        if(data.blocked()) { player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.fabric.recovery", state.getBlock().getName())); return InteractionResult.CONSUME; }
         double horizontal=state.getValue(FACING).getAxis()==Direction.Axis.Z ? hit.getLocation().x()-pos.getX() : hit.getLocation().z()-pos.getZ();
         int slot=(horizontal>0.5 ? 1:0)+(hit.getLocation().y()-pos.getY()<0.5 ? 2:0);
         boolean insert=held.is(TOOLS); ItemStack old=data.items.get(slot);

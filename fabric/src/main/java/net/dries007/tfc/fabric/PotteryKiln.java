@@ -56,7 +56,6 @@ import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
-import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
@@ -114,7 +113,7 @@ final class PotteryKiln extends Block implements EntityBlock
             final BlockPos pos = hit.getBlockPos().above();
             if (!canFire(level, stack) || !level.isEmptyBlock(pos) || !level.mayInteract(player, pos) || !valid(level, pos))
                 return InteractionResult.PASS;
-            if (level instanceof ServerLevel && level.setBlock(pos, kiln.defaultBlockState(), UPDATE_ALL)
+            if (level instanceof ServerLevel && level.setBlock(pos, kiln.defaultBlockState().setValue(STAGE, PLACED), UPDATE_ALL)
                 && level.getBlockEntity(pos) instanceof KilnData data)
             {
                 data.add(stack, 0, player);
@@ -149,9 +148,9 @@ final class PotteryKiln extends Block implements EntityBlock
 
     private PotteryKiln(Properties properties)
     {
-        super(properties.strength(0.4f).noOcclusion().noLootTable().sound(BlockSoundSets.GRASS)
-            .pushReaction(PushReaction.IMMOVEABLE).lightLevel(s -> s.getValue(STAGE) == LIT ? 15 : 0));
-        registerDefaultState(defaultBlockState().setValue(STAGE, PLACED));
+        super(properties.strength(0.6f).noOcclusion().noLootTable().sound(BlockSoundSets.WOOD)
+            .lightLevel(s -> s.getValue(STAGE) == LIT ? 15 : 0));
+        registerDefaultState(defaultBlockState().setValue(STAGE, 0));
     }
 
     private static VoxelShape[] shapes()
@@ -244,7 +243,7 @@ final class PotteryKiln extends Block implements EntityBlock
     {
         if (hand != InteractionHand.MAIN_HAND || !player.mayBuild()) return InteractionResult.PASS;
         if (level instanceof ServerLevel && level.getBlockEntity(pos) instanceof KilnData kiln && kiln.unresolved != null)
-        { player.sendOverlayMessage(Component.literal("This kiln contains unsupported saved data")); return InteractionResult.CONSUME; }
+        { player.sendOverlayMessage(Component.translatable("tfc.fabric.recovery", state.getBlock().getName())); return InteractionResult.CONSUME; }
         final int stage = state.getValue(STAGE);
         // Stop placement above a full kiln on both the client and the server.
         if ((stage == READY || stage == LIT) && stack.is(LOGS)) return InteractionResult.CONSUME;
@@ -301,7 +300,7 @@ final class PotteryKiln extends Block implements EntityBlock
     {
         if (!player.mayBuild()) return InteractionResult.PASS;
         if (level instanceof ServerLevel && level.getBlockEntity(pos) instanceof KilnData data && data.unresolved != null)
-        { player.sendOverlayMessage(Component.literal("This kiln contains unsupported saved data")); return InteractionResult.CONSUME; }
+        { player.sendOverlayMessage(Component.translatable("tfc.fabric.recovery", state.getBlock().getName())); return InteractionResult.CONSUME; }
         if (level instanceof ServerLevel && level.getBlockEntity(pos) instanceof KilnData data)
         {
             final int stage = state.getValue(STAGE);
@@ -452,14 +451,16 @@ final class PotteryKiln extends Block implements EntityBlock
 
         void describe(Player player, int stage)
         {
+            final Component name = getBlockState().getBlock().getName();
             if (stage == LIT && level instanceof ServerLevel server)
-                player.sendOverlayMessage(Component.literal("Pit kiln · " + Math.max(0, (litAt + burnTimeTicks() - CalendarSystem.playerTicks(server) + 19) / 20) + " s"));
+                player.sendOverlayMessage(Component.translatable("tfc.fabric.kiln.time", name,
+                    Math.max(0, (litAt + burnTimeTicks() - CalendarSystem.playerTicks(server) + 19) / 20)));
             else if (stage == READY)
-                player.sendOverlayMessage(Component.literal("Pit kiln · Ready to light"));
+                player.sendOverlayMessage(Component.translatable("tfc.fabric.kiln.ready", name));
             else if (stage >= PLACED)
-                player.sendOverlayMessage(Component.literal("Pit kiln · " + (stage - PLACED + 1) + " / 4 · ").append(stacks.get(stage - PLACED).getHoverName()));
+                player.sendOverlayMessage(Component.translatable("tfc.fabric.kiln.item", name, stage - PLACED + 1, stacks.get(stage - PLACED).getHoverName()));
             else
-                player.sendOverlayMessage(Component.literal("Pit kiln · " + Math.min(8, stage + 1) + " / 8 straw · " + Math.max(0, stage - 7) + " / 8 logs"));
+                player.sendOverlayMessage(Component.translatable("tfc.fabric.kiln.fuel", name, Math.min(8, stage + 1), Math.max(0, stage - 7)));
         }
 
         void fire(ServerLevel level, float temperature, RandomSource random)

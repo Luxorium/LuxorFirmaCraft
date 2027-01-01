@@ -30,7 +30,8 @@ final class CropDead extends Block implements CropFreshWater
         super(Crops.properties(p)); this.def = def;
         BlockState state = defaultBlockState().setValue(CropState.MATURE, false);
         if (def.tall()) state = state.setValue(CropState.PART, WildCropSeason.Part.BOTTOM);
-        if (def.stick()) state = state.setValue(CropState.STICK, false);
+        // 1.21.1 dead climbing crops default to a support. Live crops copy their actual stick state on death.
+        if (def.stick()) state = state.setValue(CropState.STICK, true);
         if (def.flooded()) state = state.setValue(CropState.FLUID, CropState.Fluid.EMPTY);
         registerDefaultState(state);
     }

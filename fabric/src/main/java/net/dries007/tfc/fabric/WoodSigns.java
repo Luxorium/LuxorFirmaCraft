@@ -43,7 +43,7 @@ final class WoodSigns
     {
         final List<Block> signs = new ArrayList<>(), hanging = new ArrayList<>();
         for (String metal : METALS)
-            LFC.block("metal/chain/" + metal, p -> new WoodSignChain(p.mapColor(MapColor.METAL).requiresCorrectToolForDrops().strength(5,6).sound(BlockSoundSets.CHAIN).noOcclusion()));
+            LFC.block("metal/chain/" + metal, p -> new WoodSignChain(p.mapColor(MapColor.METAL).requiresCorrectToolForDrops().strength(5,6).sound(BlockSoundSets.CHAIN)));
         for (String name : species)
         {
             final WoodType wood = new WoodType("tfc:" + name, BlockSetType.DEFAULT_WOOD);
@@ -58,7 +58,7 @@ final class WoodSigns
                 final String suffix = metal + "/" + name;
                 final Block ceiling = LFC.blockOnly("wood/hanging_sign/" + suffix, p -> new Ceiling(wood, properties(p, name)));
                 final Block side = LFC.blockOnly("wood/wall_hanging_sign/" + suffix, p -> new WallHanging(wood, properties(p, name)));
-                LFC.item("wood/hanging_sign/" + suffix, p -> new HangingSignItem(ceiling, side, p.useBlockDescriptionPrefix()));
+                LFC.item("wood/hanging_sign/" + suffix, p -> new HangingSignItem(ceiling, side, p.rarity(Metals.rarity(metal)).useBlockDescriptionPrefix()));
                 hanging.add(ceiling); hanging.add(side);
                 FlammableBlockRegistry.getDefaultInstance().add(ceiling, 5, 20);
                 FlammableBlockRegistry.getDefaultInstance().add(side, 5, 20);
@@ -94,7 +94,7 @@ final class WoodSigns
 
     private static final class Standing extends StandingSignBlock
     {
-        Standing(WoodType type, Properties p) { super(type,p); }
+        Standing(WoodType type, Properties p) { super(type,p); registerDefaultState(defaultBlockState().setValue(ROTATION, 0)); }
         @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new SignData(pos,state); }
         @Override public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) { return ticker(type,false); }
         @Override protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos)
@@ -108,7 +108,7 @@ final class WoodSigns
     }
     private static final class Ceiling extends CeilingHangingSignBlock
     {
-        Ceiling(WoodType type, Properties p) { super(type,p); }
+        Ceiling(WoodType type, Properties p) { super(type,p); registerDefaultState(defaultBlockState().setValue(ROTATION, 0)); }
         @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new HangingData(pos,state); }
         @Override public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) { return ticker(type,true); }
     }

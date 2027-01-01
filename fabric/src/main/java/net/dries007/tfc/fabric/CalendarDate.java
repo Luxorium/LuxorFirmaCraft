@@ -91,8 +91,10 @@ public record CalendarDate(long ticks, int daysInMonth)
 
     static long ticksUntilWake(long ticks)
     {
-        final long dayTime = Math.floorMod(ticks, DAY);
-        return 1 + Math.floorMod(5L * HOUR - dayTime - 1, DAY);
+        // TFC rounds the elapsed fraction, which can stop one tick before 05:00.
+        final float fraction = (float) Math.floorMod(ticks, DAY) / DAY;
+        final float wake = 5f / 24f;
+        return (long) (((wake > fraction ? wake : 1 + wake) - fraction) * DAY);
     }
 
     public Month localMonth(int z)
@@ -124,9 +126,11 @@ public record CalendarDate(long ticks, int daysInMonth)
     CalendarDate withMonthLength(int days)
     {
         final long months = Math.floorDiv(ticks, monthTicks());
-        final long dayIndex = Math.floorMod(ticks, monthTicks()) * days / monthTicks();
-        final long wholeDays = Math.addExact(Math.multiplyExact(months, (long) days), dayIndex);
-        return new CalendarDate(Math.addExact(Math.multiplyExact(wholeDays, (long) DAY), Math.floorMod(ticks, DAY)), days);
+        // ServerCalendar.setMonthLength expresses the position within the new month in hours.
+        final double fraction = (float) Math.floorMod(ticks, monthTicks()) / monthTicks();
+        final long first = Math.multiplyExact(months, (long) days * DAY);
+        final long offset = (long) (fraction * days) * HOUR + Math.floorMod(ticks, DAY);
+        return new CalendarDate(Math.addExact(first, offset), days);
     }
 
     public enum Season

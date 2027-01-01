@@ -56,7 +56,7 @@ final class AquaticReef extends Block implements LiquidBlockContainer, BucketPic
         super(properties.noCollision().noOcclusion().replaceable().strength(0).sound(BlockSoundSets.BASALT).pushReaction(PushReaction.POPPED).randomTicks());
         this.anemone=anemone;
         BlockState state = defaultBlockState().setValue(OPEN, false).setValue(FLUID, GroundFluidBlock.Content.EMPTY);
-        for (Direction direction : Direction.values()) state = state.setValue(DirectionPropertyBlock.getProperty(direction), false);
+        for (Direction direction : Direction.values()) state = state.setValue(DirectionPropertyBlock.getProperty(direction), true);
         registerDefaultState(state);
     }
 

@@ -46,7 +46,7 @@ final class ForgeBloom extends BaseEntityBlock
             return false;
         });
     }
-    ForgeBloom(Properties p) { super(p.strength(3f, 6f).noOcclusion()); registerDefaultState(defaultBlockState().setValue(LAYERS, 1)); }
+    ForgeBloom(Properties p) { super(p.requiresCorrectToolForDrops().strength(3f, 6f).noOcclusion()); registerDefaultState(defaultBlockState().setValue(LAYERS, 1)); }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> b) { b.add(LAYERS); }
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new Data(pos, state); }
     @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) { return box(0, 0, 0, 16, state.getValue(LAYERS) * 2, 16); }

@@ -48,8 +48,7 @@ def recipes(output, items):
     values = read(held)['values']
     write(held, {'values': values + ['minecraft:iron_spear']})
     skipped = sorted(name for name in replaced if not (folder / (name + '.json')).exists())
-    # The blank disc is outside the port's authorized music scope, so its one vanilla use is too.
-    if skipped != ['music_disc_5']:
+    if skipped:
         raise ValueError('Vanilla recipe replacements were not converted: ' + ', '.join(skipped))
     advancements(output, disabled)
     write(output / 'tfc/vanilla_recipes.json', {'disabled': sorted(disabled & vanilla if vanilla else disabled),

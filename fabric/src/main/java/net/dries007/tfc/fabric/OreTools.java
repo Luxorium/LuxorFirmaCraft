@@ -50,6 +50,7 @@ final class OreTools
     static void register()
     {
         OreToolRecipe.register();
+        PayloadTypeRegistry.clientboundPlay().register(OreProspecting.Sample.TYPE, OreProspecting.Sample.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(OreProspecting.Result.TYPE, OreProspecting.Result.CODEC);
         PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, entity) -> {
             if (player instanceof ServerPlayer server && player.isCreative() && player.getMainHandItem().getItem() instanceof Scythe)
@@ -101,7 +102,7 @@ final class OreTools
         LFC.item("metal/saw/" + metal, p -> new Item(p.rarity(rarity).axe(tier, -0.5f * damage, -3f)));
         LFC.item("metal/javelin/" + metal, p -> new KnappingTools.Javelin(p.rarity(rarity).sword(tier, 0.7f * damage - damage, -2.6f), 1.5f * damage));
         LFC.item("metal/sword/" + metal, p -> new Item(p.rarity(rarity).sword(tier, 0f, -2.4f)));
-        LFC.item("metal/mace/" + metal, p -> new Mace(p.rarity(rarity).durability(durability), 1.3f * damage));
+        LFC.item("metal/mace/" + metal, p -> new Mace(p.rarity(rarity).durability(durability).enchantable(15), 1.3f * damage));
         LFC.item("metal/knife/" + metal, p -> new KnappingTools.Digger(p.rarity(rarity).tool(tier, mineable("knife"), 0.6f * damage - damage, -2f, 0f)));
         LFC.item("metal/scythe/" + metal, p -> new Scythe(p.rarity(rarity).tool(tier, SCYTHE, 0.7f * damage - damage, -3.2f, 0f)));
     }

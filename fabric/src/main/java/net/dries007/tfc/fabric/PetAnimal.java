@@ -124,6 +124,8 @@ final class PetAnimal extends LivestockAnimal implements OwnableEntity
     @Override public void tick()
     {
         super.tick();
+        if (level() instanceof ServerLevel server && server.getGameTime() % 20 == 0 && !male() && pregnant > 0
+            && fertilized && CalendarSystem.now(server).totalDays() >= pregnant + mammal().gestationDays().get()) birth(server);
         if(level().isClientSide()) { oldInterest=interest;interest+=.4f*(((entityData.get(FLAGS)&8)!=0?1:0)-interest); }
         if (level().isClientSide() && isSleeping() && getRandom().nextInt(10)==0) level().addParticle(Particles.SLEEP,getX(),getY()+getEyeHeight(),getZ(),.01,.05,.01);
     }
@@ -181,7 +183,6 @@ final class PetAnimal extends LivestockAnimal implements OwnableEntity
         }
         brain.tick(server,this);
         PetBrain.update(this,server,tickCount%20==0);
-        if(tickCount%20==0 && !male() && pregnant>0 && fertilized && CalendarSystem.now(server).totalDays()>=pregnant+mammal().gestationDays().get()) birth(server);
     }
     void relax(boolean home)
     {

@@ -134,7 +134,7 @@ final class WoodShelf extends Block implements EntityBlock
     {
         if (!player.mayBuild()) return InteractionResult.PASS;
         if (!(level instanceof ServerLevel) || !(level.getBlockEntity(pos) instanceof WoodStorageData data)) return InteractionResult.SUCCESS;
-        if (data.blocked()) { player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("This shelf contains unsupported saved data")); return InteractionResult.CONSUME; }
+        if (data.blocked()) { player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.fabric.recovery", level.getBlockState(pos).getBlock().getName())); return InteractionResult.CONSUME; }
         int slot=(hit.getLocation().x()-pos.getX()<0.5 ? 1:0)+(hit.getLocation().z()-pos.getZ()<0.5 ? 2:0);
         if (held.isEmpty() || player.isShiftKeyDown())
         {

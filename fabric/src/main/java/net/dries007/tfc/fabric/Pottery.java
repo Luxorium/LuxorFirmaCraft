@@ -102,16 +102,15 @@ final class Pottery
             LFC.item(path, p -> {
                 if (path.equals("ceramic/vessel") || path.endsWith("_glazed_vessel")) return new VesselItem(p.stacksTo(1));
                 if (path.equals("ceramic_blowpipe")) return new BlowpipeItem(p.stacksTo(1), false);
-                if (path.endsWith("_mold")) return new MoldItem(p.stacksTo(1));
+                if (firedMold(path)) return new MoldItem(p);
                 if (path.equals("ceramic/jug")) return new PotteryJug(p.stacksTo(1));
-                if (path.contains("vessel") || path.equals("ceramic_blowpipe"))
-                    p.stacksTo(1);
+                if (path.equals("ceramic/unfired_vessel") || path.equals("ceramic/unfired_large_vessel")) p.stacksTo(1);
                 return new Item(p);
             });
         }
         PotteryJug.registerStorage();
         for (String path : RECIPES.items)
-            if (path.equals("ceramic/vessel") || path.endsWith("_glazed_vessel") || path.endsWith("_mold"))
+            if (path.equals("ceramic/vessel") || path.endsWith("_glazed_vessel") || firedMold(path))
                 PotteryMetalStorage.registerItem(LFC.item(path));
         for (String path : RECIPES.items)
             if (path.equals("ceramic/vessel") || path.endsWith("_glazed_vessel"))
@@ -131,6 +130,11 @@ final class Pottery
         });
     }
 
+    private static boolean firedMold(String path)
+    {
+        return path.endsWith("_mold") && !path.startsWith("ceramic/unfired_");
+    }
+
     static Firing firing(ItemStack stack)
     {
         return stack.isEmpty() ? null : RECIPES.firing.get(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
@@ -147,6 +151,8 @@ final class Pottery
         return level.recipeAccess().getRecipeFor(PotteryQuernRecipe.TYPE, input, level)
             .map(recipe -> recipe.value().assemble(level, input)).orElse(ItemStack.EMPTY);
     }
+
+    static java.util.function.BooleanSupplier vrActive = () -> false;
 
     private static final class Firestarter extends Item
     {
@@ -172,7 +178,7 @@ final class Pottery
         @Override
         public ItemUseAnimation getUseAnimation(ItemStack stack)
         {
-            return ItemUseAnimation.BOW;
+            return vrActive.getAsBoolean() ? ItemUseAnimation.NONE : ItemUseAnimation.BOW;
         }
 
         @Override
@@ -207,6 +213,12 @@ final class Pottery
                 if (!level.getFluidState(fire).isEmpty()) return;
                 final float chance = (float) FiremakingConfig.fireStarterChance() * (level.isRainingAt(pos.above()) ? .3f : 1f);
                 final var original = server.getBlockState(pos);
+                final var decision = FiremakingTargets.intercept(server, pos, original, hit.getDirection(), player, stack, true);
+                if (decision != TFCEvents.Action.PASS)
+                {
+                    player.stopUsingItem();
+                    return;
+                }
                 if (Torches.light(server, pos))
                 {
                     if (player instanceof net.minecraft.server.level.ServerPlayer p) StoneAdvancements.lit(p, original);

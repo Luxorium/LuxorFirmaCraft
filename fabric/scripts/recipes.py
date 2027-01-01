@@ -118,6 +118,9 @@ def merge_tags(output, items, blocks):
     count = 0
     for root, source in sources:
         relative = tag_target(source.relative_to(root))
+        # world_entries writes these to the live 26.4 registries, retaining required references.
+        if relative.parts[2:4] in {('worldgen', 'configured_feature'), ('worldgen', 'placed_feature'), ('worldgen', 'configured_carver')}:
+            continue
         kind = registry_kind(relative)
         target = output / 'data' / relative
         incoming = read(source)
@@ -155,7 +158,35 @@ def merge_tags(output, items, blocks):
         present = {entry_id(value) for value in current['values']}
         current['values'] = [value for value in values if value not in present] + current['values']
         write(target, current)
+    restore_tag_members(output)
     return count
+
+
+def restore_tag_members(output):
+    # Several 1.21.1 tag relationships no longer exist on 26.4.
+    def extend(name, values, key='values'):
+        target = output / 'data' / (name + '.json')
+        tag = read(target) if target.is_file() else {'values': []}
+        current = tag.setdefault(key, [])
+        known = {entry_id(v) for v in current}
+        current.extend(v for v in values if v not in known)
+        write(target, tag)
+
+    for kind in ('item', 'block'):
+        extend('minecraft/tags/' + kind + '/flowers', ['#minecraft:tall_flowers'])
+        extend('minecraft/tags/' + kind + '/dirt', [
+            'minecraft:moss_block', 'minecraft:muddy_mangrove_roots', 'minecraft:mycelium', 'minecraft:podzol'])
+    for size in ('flowers', 'small_flowers', 'tall_flowers'):
+        extend('minecraft/tags/item/bee_food', read(DATA / ('minecraft/tags/item/' + size + '.json'))['values'])
+    extend('tfc/tags/item/chicken_food', ['minecraft:pitcher_pod'], 'fabric:remove')
+    extend('c/tags/item/stones', ['minecraft:' + stone for stone in
+           ('andesite', 'deepslate', 'diorite', 'granite', 'stone', 'tuff')])
+    extend('c/tags/item/tools/spear', ['minecraft:trident'])
+    extend('minecraft/tags/block/mineable/axe', ['#minecraft:saplings'])
+    extend('minecraft/tags/block/mineable/pickaxe', [entry_id(v) for v in
+           read(output / 'data/minecraft/tags/block/mineable/shovel.json')['values']
+           if entry_id(v).startswith('tfc:mud_bricks/') and entry_id(v).endswith('_wall')])
+    extend('minecraft/tags/block/sword_efficient', ['#minecraft:crops', '#minecraft:small_flowers', '#minecraft:saplings'])
 
 
 # Vanilla tags that the game no longer has, but which TFC adds to and its add-ons refer to.
@@ -171,6 +202,8 @@ VANILLA_ITEMS = frozenset('minecraft:' + item for item in (
     'diamond', 'egg', 'emerald', 'feather', 'flint', 'glass_bottle', 'glass_pane', 'gold_ingot',
     'iron_ingot', 'lapis_lazuli', 'leather', 'leather_horse_armor', 'paper', 'redstone', 'stick',
     'string', 'sugar', 'wheat', 'wheat_seeds',
+    'disc_fragment_5', 'music_disc_5', 'music_disc_11', 'music_disc_creator',
+    'music_disc_creator_music_box', 'music_disc_pigstep', 'music_disc_precipice', 'music_disc_relic',
 ))
 
 
@@ -380,16 +413,7 @@ def crafting(output, items, root='tfc/recipe'):
         if ('crafting/wood/lumber/' in source.as_posix()
                 and (output / 'data/tfc/recipe/wood/sawing.json').exists()):
             continue
-        # The dedicated survival recipe handles grain and dough families, including
-        # their freshness and extra products; do not register overlapping recipes.
-        if ((output / 'data/tfc/recipe/food/grain_processing.json').exists()
-                and source.parent.as_posix().endswith('/crafting/food')
-                and (source.stem.endswith('_grain') or '_dough_' in source.stem)):
-            continue
         data = read(source)
-        # Music content is outside this port's authorized scope.
-        if source.stem == 'jukebox' or 'music_disc' in source.stem or 'disc_fragment' in source.stem or source.stem == 'blank_disc':
-            continue
         recipe_type = data.get('type')
         if recipe_type not in ('minecraft:crafting_shaped', 'minecraft:crafting_shapeless', 'tfc:advanced_shaped_crafting', 'tfc:advanced_shapeless_crafting'):
             continue
@@ -637,8 +661,14 @@ def compatible_loot(output, items, blocks):
             if target.exists(): continue
             if category == 'blocks':
                 if name not in known_blocks: continue
-                # These blocks perform content-preserving drops themselves.
-                if name == 'tfc:crucible' or name.startswith(('tfc:ceramic/large_vessel', 'tfc:wood/barrel/')): continue
+                # Evaluate the original explosion filter. The block attaches the contents
+                # once, and only if the selected table actually returns this container.
+                if name == 'tfc:crucible' or name.startswith(('tfc:ceramic/large_vessel', 'tfc:wood/barrel/')):
+                    table = read(source)
+                    table['pools'][0]['entries'] = [{'type': 'minecraft:item', 'name': name}]
+                    write(target, convert_loot(table, known_items, known_blocks))
+                    count += 1
+                    continue
             elif category == 'entities':
                 if name not in vanilla_entities: continue
             else: continue

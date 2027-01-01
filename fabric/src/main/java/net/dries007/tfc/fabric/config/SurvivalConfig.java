@@ -22,7 +22,7 @@ public record SurvivalConfig(int nutritionWindow, boolean peacefulRecovery, bool
                              boolean stopTimeWhenEmpty, int foodDecayStackTicks, int oceanWindScale, boolean enableOverburdening)
 {
     private static final Logger LOGGER = LoggerFactory.getLogger("tfc-survival-config");
-    private static final SurvivalConfig DEFAULT = new SurvivalConfig(80, false, true, false, false, 1f, 5f, true, 5f / 24f, 1f, 0.2f, 0.85f, 3f, 43200, 8, 40, 24, true, 7200, 5000, true);
+    private static final SurvivalConfig DEFAULT = new SurvivalConfig(80, false, true, false, true, 1f, 5f, true, 5f / 24f, 1f, 0.2f, 0.85f, 3f, 43200, 8, 40, 24, true, 7200, 5000, true);
     private static volatile SurvivalConfig current = DEFAULT;
     private static final String TEMPLATE = """
         # LuxorFirmaCraft server survival settings. Restart the server after changes.
@@ -34,9 +34,8 @@ public record SurvivalConfig(int nutritionWindow, boolean peacefulRecovery, bool
         keepNutritionAfterDeath=true
         # Milk clears effects instead of providing dairy nutrition. Upstream default: false.
         enableVanillaDrinkingMilkClearsPotionEffects=false
-        # Opt in to disabling natural regeneration, phantoms, patrols and traders at startup.
-        # Unlike upstream's true default, this is false to preserve existing world rules.
-        enableForcedTFCGameRules=false
+        # Disable vanilla natural regeneration, phantoms, patrols and wandering traders at startup.
+        enableForcedTFCGameRules=true
         # Upstream player survival modifiers (0 disables the corresponding effect).
         passiveExhaustionMultiplier=1.0
         thirstModifier=5.0
@@ -107,7 +106,7 @@ public record SurvivalConfig(int nutritionWindow, boolean peacefulRecovery, bool
             flag(properties, "enablePeacefulDifficultyPassiveRegeneration", false),
             flag(properties, "keepNutritionAfterDeath", true),
             flag(properties, "enableVanillaDrinkingMilkClearsPotionEffects", false),
-            flag(properties, "enableForcedTFCGameRules", false),
+            flag(properties, "enableForcedTFCGameRules", true),
             decimal(properties, "passiveExhaustionMultiplier", 1f, 0f, 100f),
             decimal(properties, "thirstModifier", 5f, 0f, 100f),
             flag(properties, "enableThirstOverheating", true),

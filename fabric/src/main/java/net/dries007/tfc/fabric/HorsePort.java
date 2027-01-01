@@ -62,7 +62,7 @@ final class HorsePort extends Horse implements EquineMount {
     @Override public void tick(){super.tick();data.tick();}
     @Override public boolean canBeLeashed(){return !data.overburdened&&super.canBeLeashed();}
     @Override public boolean hurtServer(ServerLevel server,net.minecraft.world.damagesource.DamageSource source,float amount){return !data.blocked()&&super.hurtServer(server,source,amount);}
-    @Override public InteractionResult mobInteract(Player player,InteractionHand hand){if(data.blocked()){if(!level().isClientSide())player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("This animal contains unsupported saved data"));return InteractionResult.CONSUME;}if(isFood(player.getItemInHand(hand)))return data.feed(player,player.getItemInHand(hand));if(isTamed()&&!isBaby()&&!player.isSecondaryUseActive()&&player.getItemInHand(hand).isEmpty()&&getOwnerReference()==null)tameWithName(player);return super.mobInteract(player,hand);}
+    @Override public InteractionResult mobInteract(Player player,InteractionHand hand){if(data.blocked()){if(!level().isClientSide())player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.fabric.recovery", getName()));return InteractionResult.CONSUME;}if(isFood(player.getItemInHand(hand)))return data.feed(player,player.getItemInHand(hand));if(isTamed()&&!isBaby()&&!player.isSecondaryUseActive()&&player.getItemInHand(hand).isEmpty()&&getOwnerReference()==null)tameWithName(player);return super.mobInteract(player,hand);}
     @Override protected void readAdditionalSaveData(ValueInput in){super.readAdditionalSaveData(in);data.load(in);}
     @Override protected void addAdditionalSaveData(ValueOutput out){super.addAdditionalSaveData(out);data.save(out);}
 }

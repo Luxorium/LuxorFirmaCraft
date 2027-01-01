@@ -45,6 +45,7 @@ import net.minecraft.world.level.levelgen.RandomSupport;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.level.levelgen.blending.Blender;
+import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;
 import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
@@ -65,17 +66,19 @@ public final class TFCChunkGenerator extends ChunkGenerator
         BiomeSource.CODEC.fieldOf("biome_source").forGetter(TFCChunkGenerator::getBiomeSource),
         NoiseGeneratorSettings.CODEC.fieldOf("settings").forGetter(g -> g.noiseSettings),
         GeologySettings.CODEC.optionalFieldOf("tfc_settings").forGetter(g -> g.tfcSettings),
-        RegistryOps.retrieveGetter(Registries.NOISE)
+        RegistryOps.retrieveGetter(Registries.NOISE),
+        RegistryOps.retrieveGetter(Registries.DENSITY_FUNCTION)
     ).apply(instance, TFCChunkGenerator::new));
 
     private final Holder<NoiseGeneratorSettings> noiseSettings;
     private final HolderGetter<NormalNoise> noises;
+    private final HolderGetter<DensityFunction> functions;
     private final Optional<GeologySettings> tfcSettings;
     private final RegionBiomeSource source;
     private volatile WorldState world;
 
     private TFCChunkGenerator(BiomeSource source, Holder<NoiseGeneratorSettings> settings,
-        Optional<GeologySettings> tfcSettings, HolderGetter<NormalNoise> noises)
+        Optional<GeologySettings> tfcSettings, HolderGetter<NormalNoise> noises, HolderGetter<DensityFunction> functions)
     {
         super(source);
         if (!(source instanceof RegionBiomeSource region)) throw new IllegalArgumentException("Expected tfc:overworld biome source");
@@ -83,6 +86,7 @@ public final class TFCChunkGenerator extends ChunkGenerator
         this.noiseSettings = settings;
         this.tfcSettings = tfcSettings;
         this.noises = noises;
+        this.functions = functions;
     }
 
     Optional<GeologySettings> worldSettings()
@@ -92,7 +96,7 @@ public final class TFCChunkGenerator extends ChunkGenerator
 
     TFCChunkGenerator withSettings(GeologySettings settings)
     {
-        return new TFCChunkGenerator((BiomeSource) source.copy(), noiseSettings, Optional.of(settings), noises);
+        return new TFCChunkGenerator((BiomeSource) source.copy(), noiseSettings, Optional.of(settings), noises, functions);
     }
 
     private static final class Worker
@@ -126,7 +130,7 @@ public final class TFCChunkGenerator extends ChunkGenerator
         region.bind(source);
         final int temperatureScale = tfcSettings.map(GeologySettings::temperatureScale)
             .orElseGet(() -> GeologyRegion.SETTINGS.get("temperature_scale").getAsInt());
-        return world = new WorldState(seed, region, bound, new NoiseSampler(region.aquiferSeed, noises), new TerrainFrozenOcean(seed, temperatureScale),
+        return world = new WorldState(seed, region, bound, new NoiseSampler(region.aquiferSeed, noises, functions, noiseSettings.value()), new TerrainFrozenOcean(seed, temperatureScale),
             ThreadLocal.withInitial(() -> new Worker(seed)));
     }
 

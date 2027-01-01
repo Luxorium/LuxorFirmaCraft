@@ -82,7 +82,7 @@ final class NestBox extends BaseEntityBlock
         if (player.isShiftKeyDown()) return InteractionResult.PASS;
         if (player instanceof ServerPlayer server && level.getBlockEntity(pos) instanceof Data data)
         {
-            if (data.unresolved!=null) { player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("This nest contains unsupported saved data")); return InteractionResult.FAIL; }
+            if (data.unresolved!=null) { player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.fabric.recovery", state.getBlock().getName())); return InteractionResult.FAIL; }
             NestMenu.open(server,data);
         }
         return InteractionResult.SUCCESS;

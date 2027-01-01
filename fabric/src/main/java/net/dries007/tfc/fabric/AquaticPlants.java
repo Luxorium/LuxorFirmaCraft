@@ -50,6 +50,8 @@ final class AquaticPlants
 {
     private static final TagKey<Block> GRAVEL = TagKey.create(Registries.BLOCK, net.minecraft.resources.Identifier.parse("c:gravels"));
     private static final TagKey<Block> SAND = TagKey.create(Registries.BLOCK, net.minecraft.resources.Identifier.parse("c:sands"));
+    static final TagKey<net.minecraft.world.level.material.Fluid> FRESH_WATER = TagKey.create(Registries.FLUID, LFC.id("fresh_water"));
+    private static final TagKey<net.minecraft.world.level.material.Fluid> SALT_WATER = TagKey.create(Registries.FLUID, LFC.id("salt_water"));
     private static final IntegerProperty AGE = BlockStateProperties.AGE_3;
 
     static void register()
@@ -106,8 +108,7 @@ final class AquaticPlants
         @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) { return SHAPE; }
         @Override protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos)
         {
-            final GroundFluidBlock.Content content = GroundFluidBlock.Content.of(level.getFluidState(pos.below()));
-            return content != null && content.fresh();
+            return level.getFluidState(pos.below()).is(FRESH_WATER);
         }
         @Override protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
             Direction direction, BlockPos neighborPos, BlockState neighbor, RandomSource random)
@@ -127,8 +128,7 @@ final class AquaticPlants
         SaltFloating(Properties properties) { super(properties); }
         @Override protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos)
         {
-            final var fluid = level.getFluidState(pos.below()).getType();
-            return fluid == RiverWater.SALT || fluid == RiverWater.FLOWING_SALT;
+            return level.getFluidState(pos.below()).is(SALT_WATER);
         }
     }
 

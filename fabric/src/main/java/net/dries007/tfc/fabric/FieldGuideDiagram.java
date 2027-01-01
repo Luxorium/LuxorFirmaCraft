@@ -198,7 +198,7 @@ final class FieldGuideDiagram implements FieldGuidePages.Figure
         {
             gui.text(font, "◈", x + size - 12, y + 2, 0xff1f5e55, false);
             if (gui.mouseX() >= x + size - 14 && gui.mouseX() < x + size && gui.mouseY() >= y && gui.mouseY() < y + 14)
-                gui.setTooltipForNextFrame(Component.literal("Visualize in world"), gui.mouseX(), gui.mouseY());
+                gui.setTooltipForNextFrame(Component.translatable("tfc.fabric.guide.visualize"), gui.mouseX(), gui.mouseY());
         }
         if (frames.size() > 1)
         {

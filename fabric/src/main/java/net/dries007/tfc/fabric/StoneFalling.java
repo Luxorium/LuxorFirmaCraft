@@ -43,7 +43,7 @@ final class StoneFalling extends FallingBlockEntity
     {
         final ResourceKey<EntityType<?>> key = ResourceKey.create(Registries.ENTITY_TYPE, LFC.id("falling_block"));
         type = Registry.register(BuiltInRegistries.ENTITY_TYPE, key,
-            EntityType.Builder.<StoneFalling>of(StoneFalling::new, MobCategory.MISC).sized(0.98f, 0.98f).clientTrackingRange(10).updateInterval(20).build(key));
+            EntityType.Builder.<StoneFalling>of(StoneFalling::new, MobCategory.MISC).sized(0.98f, 0.98f).clientTrackingRange(5).updateInterval(3).build(key));
     }
 
     static int toughness(BlockState state)

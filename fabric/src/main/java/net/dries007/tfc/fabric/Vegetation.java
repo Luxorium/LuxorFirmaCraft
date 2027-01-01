@@ -101,7 +101,7 @@ record Vegetation(String group) implements Feature
             final String block = entry.getValue().getAsJsonObject().get("block").getAsString().substring(4);
             FlammableBlockRegistry.getDefaultInstance().add(LFC.block(block, Krummholz::new), 5, 5);
         });
-        LFC.block("tree_roots", p -> new TreeRoots(p.mapColor(MapColor.PODZOL).strength(0.7f)
+        LFC.block("tree_roots", p -> new TreeRoots(p.randomTicks().mapColor(MapColor.PODZOL).strength(0.7f)
             .sound(BlockSoundSets.MANGROVE_ROOTS).noOcclusion().ignitedByLava()));
         for (String soil : List.of("entisol", "aridisol", "oxisol", "fluvisol", "andisol", "podzol", "alfisol", "mollisol"))
         {

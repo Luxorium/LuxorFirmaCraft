@@ -61,7 +61,7 @@ final class MetalLamp extends BaseEntityBlock
         {
             final String id = "metal/lamp/" + metal;
             final Block block = LFC.blockOnly(id, p -> new MetalLamp(p.mapColor(MetalBlocks.color(metal))));
-            final var item = LFC.item(id, p -> new MetalLampItem(block, p.useBlockDescriptionPrefix().stacksTo(1)));
+            final var item = LFC.item(id, p -> new MetalLampItem(block, p.rarity(Metals.rarity(metal)).useBlockDescriptionPrefix().stacksTo(1)));
             FluidStorage.ITEM.registerForItems((stack, context) -> new MetalLampItem.Storage(context, item), item);
             blocks.add(block);
         }

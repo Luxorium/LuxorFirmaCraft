@@ -11,13 +11,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
-import java.util.TreeMap;
 import java.util.stream.Collectors;
 import it.unimi.dsi.fastutil.ints.IntArraySet;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import it.unimi.dsi.fastutil.objects.ObjectArraySet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.QuartPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.ChunkPos;
@@ -25,51 +25,54 @@ import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
+import net.dries007.tfc.fabric.world.biome.RegionBiomeSource;
 import net.minecraft.world.level.biome.FeatureSorter;
 import net.minecraft.world.level.biome.NoiseBiomeChunk;
 import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.LevelChunkSection;
-import net.minecraft.world.level.chunk.PalettedContainerRO;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.level.levelgen.placement.FeaturePlacer;
-import net.minecraft.world.level.levelgen.placement.PlacedFeature;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 
 final class VegetationDecoration
 {
     private static final Map<BiomeSource, List<FeatureSorter.StepFeatureData>> FEATURES = Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<BiomeSource, java.util.Optional<VegetationOrder>> SOURCE_ORDER = Collections.synchronizedMap(new WeakHashMap<>());
 
     static void apply(WorldGenLevel level, ChunkAccess chunk, StructureManager structures, TFCChunkGenerator generator)
     {
         final ChunkPos chunkPos = chunk.getPos();
         final SectionPos section = SectionPos.of(chunkPos, level.getMinSectionY());
         final BlockPos origin = section.origin();
-        final BiomeSource source = generator.getBiomeSource();
+        final RegionBiomeSource source = (RegionBiomeSource) generator.getBiomeSource();
         final List<FeatureSorter.StepFeatureData> ordered;
         synchronized (FEATURES)
         {
             ordered = FEATURES.computeIfAbsent(source, key -> FeatureSorter.buildFeaturesPerStep(
                 List.copyOf(key.possibleBiomes()), biome -> biome.value().getGenerationSettings().features(), true));
         }
-        final VegetationOrder sourceOrder;
-        synchronized (SOURCE_ORDER)
-        {
-            sourceOrder = SOURCE_ORDER.computeIfAbsent(source, key -> java.util.Optional.ofNullable(VegetationOrder.create(key))).orElse(null);
-        }
         final Map<Integer, List<Structure>> structuresByStep = level.registryAccess().lookupOrThrow(Registries.STRUCTURE)
             .stream().collect(Collectors.groupingBy(structure -> structure.step().ordinal()));
         final Set<Holder<Biome>> adjacent = new ObjectArraySet<>();
         ChunkPos.rangeClosed(chunkPos, 1).forEach(pos -> {
             final ChunkAccess neighbor = level.getChunk(pos.x(), pos.z());
-            final LevelChunkSection[] sections = neighbor.getSections();
             final NoiseBiomeChunk noise = neighbor instanceof ProtoChunk proto ? proto.getNoiseBiomeChunk() : null;
-            for (int i = 0; i < sections.length; i++)
-                collectSectionBiomes(sections[i], noise == null ? null : noise.getSection(neighbor.getMinSectionY() + i), adjacent);
+            if (noise != null)
+            {
+                for (int y = neighbor.getMinSectionY(); y < neighbor.getMinSectionY() + neighbor.getSections().length; y++)
+                    noise.getSection(y).getAll(adjacent::add);
+            }
+            else
+            {
+                // Full chunks store zoomed biomes. The 1.21 feature schedule used the
+                // original 4x4 quart columns, which are independent of height in TFC.
+                final int startX = QuartPos.fromSection(pos.x()), startZ = QuartPos.fromSection(pos.z());
+                for (int z = 0; z < 4; z++)
+                    for (int x = 0; x < 4; x++)
+                        adjacent.add(source.getBiome(startX + x, startZ + z));
+            }
         });
         adjacent.retainAll(source.possibleBiomes());
         final WorldgenRandom random = new WorldgenRandom(new XoroshiroRandomSource(0L));
@@ -95,31 +98,6 @@ final class VegetationDecoration
                 }
                 if (step >= ordered.size()) continue;
                 final FeatureSorter.StepFeatureData order = ordered.get(step);
-                if (sourceOrder != null)
-                {
-                    final TreeMap<Integer, PlacedFeature> sourceFeatures = new TreeMap<>();
-                    final TreeMap<Integer, PlacedFeature> fallback = new TreeMap<>();
-                    PlacedFeature geology = null;
-                    for (Holder<Biome> biome : adjacent)
-                    {
-                        final var byStep = biome.value().getGenerationSettings().features();
-                        if (step >= byStep.size()) continue;
-                        for (Holder<PlacedFeature> holder : byStep.get(step))
-                        {
-                            final String name = holder.unwrapKey().map(key -> key.identifier().toString()).orElse("");
-                            if (name.equals("tfc:geology")) { geology = holder.value(); continue; }
-                            final int index = sourceOrder.index(step, holder);
-                            if (index >= 0) sourceFeatures.putIfAbsent(index, holder.value());
-                            else fallback.putIfAbsent(order.indexMapping().applyAsInt(holder.value()), holder.value());
-                        }
-                    }
-                    if (geology != null) { seed(random, base, 0, step); placer.placeWithBiomeCheck(geology, random, origin); }
-                    for (var entry : sourceFeatures.entrySet())
-                    { seed(random, base, entry.getKey(), step); placer.placeWithBiomeCheck(entry.getValue(), random, origin); }
-                    for (var entry : fallback.entrySet())
-                    { seed(random, base, entry.getKey(), step); placer.placeWithBiomeCheck(entry.getValue(), random, origin); }
-                    continue;
-                }
                 final IntSet indices = new IntArraySet();
                 for (Holder<Biome> biome : adjacent)
                 {
@@ -137,21 +115,6 @@ final class VegetationDecoration
             }
         }
         finally { CaveMask.clear(chunk); level.setCurrentlyGenerating(null); }
-    }
-
-    static void collectSectionBiomes(LevelChunkSection section, PalettedContainerRO<Holder<Biome>> noise,
-        Set<Holder<Biome>> result)
-    {
-        if (noise != null)
-        {
-            noise.getAll(result::add);
-            return;
-        }
-        // Full chunks retain block-resolution biomes, not their original quart palette.
-        for (int y = 2; y < 16; y += 4)
-            for (int z = 2; z < 16; z += 4)
-                for (int x = 2; x < 16; x += 4)
-                    result.add(section.getBiome(x, y, z));
     }
 
     private static long hash(BlockPos pos)

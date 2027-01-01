@@ -67,7 +67,7 @@ final class HeatingPipe extends Block implements LiquidBlockContainer, BucketPic
     static final EnumProperty<Content> FLUID = EnumProperty.create("fluid", Content.class);
     HeatingPipe(Properties p)
     {
-        super(p.strength(5f).sound(BlockSoundSets.METAL).noOcclusion());
+        super(p.strength(5f).sound(BlockSoundSets.METAL));
         BlockState state = defaultBlockState().setValue(FLUID, Content.EMPTY);
         for (Direction dir : Direction.values()) state = state.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(dir), false);
         registerDefaultState(state);

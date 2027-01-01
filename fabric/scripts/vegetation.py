@@ -7,7 +7,6 @@ import shutil
 import sys
 
 from stone import loot_node
-from surface_features import mapping as surface_features
 
 FABRIC = Path(__file__).resolve().parents[1]
 MAIN = FABRIC.parent / 'src/main/resources'
@@ -114,57 +113,10 @@ def feature_pass_names():
     return result
 
 
-def feature_mapping():
-    base = {name: name for name in ('clay_disc_with_indicator', 'water_clay_disc_with_indicator',
-        'forest', 'dead_forest', 'mangrove_forest', 'sticks_forest_patch', 'sticks_shore_patch', 'surface_grasses')}
-    mapping = {'tfc:' + name: 'tfc:' + name for name in base}
-    mapping['tfc:mollisol_disc'] = 'tfc:mollisol_pass'
-    mapping['tfc:erosion'] = 'tfc:erosion_pass'
-    mapping['tfc:hydrothermal_vent_patch'] = 'tfc:hydrothermal_pass/vent_patch'
-    mapping.update({'tfc:' + name: 'tfc:hydrothermal_pass/' + name for name in
-                    ('random_active_hot_spring', 'random_empty_hot_spring', 'lava_hot_spring')})
-    mapping.update({'tfc:random_' + name + '_fissure': 'tfc:hydrothermal_pass/random_' + name + '_fissure' for name in
-                    ('volcano', 'tuya', 'fuji', 'fuji_spring_water', 'tahoma', 'tahoma_spring_water',
-                     'kelimutu', 'kelimutu_spring_water', 'crater_lake', 'crater_lake_spring_water')})
-    mapping.update({'tfc:' + name: 'tfc:geology_pass/' + name for name in
-                    ('surface_loose_rocks', 'underground_loose_rocks', *VOLCANIC_GROUNDCOVER)})
-    mapping.update({'tfc:' + name: 'tfc:hydrology_pass/' + name for name in (
-        'flood_fill_lake', 'extra_water_surface_spring', 'glacial_spring', 'ice_sheet_spring',
-        'lava_spring', 'lava_surface_spring', 'water_spring', 'water_surface_spring',
-        'ocean_ridge_rivulet', 'tuya_rivulet', 'volcano_rivulet', 'tuya_caldera', 'volcano_caldera',
-        'fuji_caldera', 'fuji_spring', 'tahoma_caldera', 'tahoma_spring', 'kelimutu_lava',
-        'kelimutu_spring_water', 'kelimutu_water', 'wizard_island_lava', 'wizard_island_spring', 'underground_flood_fill_lake', 'glacial_oceanic_spring',
-        'fuji_rivulet', 'tahoma_rivulet', 'crater_lake_rivulet', 'crater_lake_sulfur')})
-    mapping.update(surface_features())
-    mapping.update({'tfc:' + name: 'tfc:cave_pass/' + name for name in
-                    ('cave_column', 'cave_spike', 'large_cave_spike', 'calcite', 'mega_calcite', 'icicle')})
-    mapping.update({key: 'tfc:' + value for key, value in land_patch_names().items()})
-    mapping.update({key: 'tfc:' + value for key, value in crop_patch_names().items()})
-    mapping.update({key: 'tfc:' + value for key, value in deposit_pass_names().items()})
-    mapping.update({key: 'tfc:' + value for key, value in feature_pass_names().items()})
-    return mapping
-
-
-def biome_features(old):
-    groups = [[] for _ in range(max(11, len(old['features'])))]
-    mapping = feature_mapping()
-    for step, tag in enumerate(old['features']):
-        for ref in features(tag):
-            target = mapping.get(ref)
-            if target is not None and target not in groups[step]: groups[step].append(target)
-    return groups
-
-
 def generate(output):
     data = output / 'data/tfc'
     blocks, no_items, items = set(), {'groundcover/stick'}, set()
     tags = {}
-    aliases = {target: source for source, target in feature_mapping().items()}
-    if len(aliases) != len(feature_mapping()): raise ValueError('Ambiguous upstream feature aliases')
-    biome_order = {'tfc:' + path.stem: [list(dict.fromkeys(features(tag))) for tag in read(path)['features']]
-                   for path in sorted((WORLD / 'biome').glob('*.json'))}
-    store(output / 'tfc/geology/feature_order.json', {'aliases': aliases, 'biomes': biome_order})
-
     def tag(path, names):
         tags.setdefault(path, []).extend(names)
 
@@ -310,7 +262,11 @@ def generate(output):
     for name, kind in re.findall(r'^    ([A-Z_]+)\(BlockType\.([A-Z_]+),', plant_source, re.M):
         if kind in types or name in extra:
             path = 'plant/' + name.lower()
-            if kind in ('WEEPING', 'TWISTING', 'TWISTING_SOLID', 'BAMBOO_SAPLING', 'BRANCHING_CACTUS'):
+            if kind in ('WEEPING', 'TWISTING', 'TWISTING_SOLID'):
+                # These columns only drop the tip. Kelp and cactus have their own loot rules.
+                blocks.add(path)
+                no_items.add(path)
+            elif kind in ('BAMBOO_SAPLING', 'BRANCHING_CACTUS'):
                 block(path, path.removesuffix('_sapling') if kind == 'BAMBOO_SAPLING' else path.removesuffix('_plant'))
                 no_items.add(path)
             else:
@@ -514,10 +470,8 @@ def port_sources(source, output):
     axe = axe.replace('TFCBlockStateProperties.BRANCH_DIRECTION', 'Wood.BRANCH')
     axe = axe.replace('Helpers.isItem(stack, ItemTags.AXES)', 'stack.is(ItemTags.AXES)')
     axe = axe.replace('Helpers.isItem(stack, TFCTags.Items.INEFFICIENT_LOGGING_AXES)', 'stack.is(Wood.INEFFICIENT)')
-    axe = axe.replace('Helpers.isBlock(state.getBlock(), TFCTags.Blocks.LOGS_THAT_LOG) && ', '')
+    axe = axe.replace('Helpers.isBlock(state.getBlock(), TFCTags.Blocks.LOGS_THAT_LOG)', 'state.is(Wood.LOGS_THAT_LOG)')
     axe = axe.replace('Helpers.damageItem(axe, player, InteractionHand.MAIN_HAND);', 'axe.hurtAndBreak(1, player, InteractionHand.MAIN_HAND);')
-    # Fabric AFTER already removed and charged durability for the initial log.
-    axe = axe.replace('            level.destroyBlock(log,', '            if (log.equals(pos)) continue;\n            level.destroyBlock(log,')
     (out / 'AxeLoggingHelper.java').write_text(axe)
     tree = text('world/feature/tree/TreeHelpers')
     code = tree[:tree.index('import net.dries007.tfc.common.TFCTags;')].replace('tfc.world.feature.tree', 'tfc.fabric')

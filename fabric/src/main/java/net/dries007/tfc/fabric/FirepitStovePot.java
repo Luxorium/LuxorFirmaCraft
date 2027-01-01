@@ -17,7 +17,7 @@ import static net.minecraft.world.level.block.state.properties.BlockStatePropert
 
 final class FirepitStovePot extends FirepitPot
 {
-    FirepitStovePot(Properties p) { super(p); registerDefaultState(defaultBlockState().setValue(HORIZONTAL_FACING, Direction.NORTH)); }
+    FirepitStovePot(Properties p) { super(p, true); registerDefaultState(defaultBlockState().setValue(HORIZONTAL_FACING, Direction.NORTH)); }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder)
     { super.createBlockStateDefinition(builder); builder.add(HORIZONTAL_FACING); }
     @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)

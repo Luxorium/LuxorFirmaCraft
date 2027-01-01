@@ -8,6 +8,7 @@ import net.minecraft.world.inventory.ClickAction;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.BundleItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemUseAnimation;
 import net.minecraft.world.item.component.BundleContents;
 import net.dries007.tfc.fabric.common.component.size.ItemSizeManager;
 import net.dries007.tfc.fabric.common.component.size.Size;
@@ -18,6 +19,7 @@ final class BasketItem extends BundleItem
 {
     BasketItem(Properties properties) { super(properties); }
     static void register() { LFC.item("basket",p -> new BasketItem(p.stacksTo(1).component(DataComponents.BUNDLE_CONTENTS,BundleContents.EMPTY))); }
+    @Override public ItemUseAnimation getUseAnimation(ItemStack stack) { return ItemUseAnimation.NONE; }
     static boolean fits(ItemStack stack)
     {
         if(stack.isEmpty()) return true;

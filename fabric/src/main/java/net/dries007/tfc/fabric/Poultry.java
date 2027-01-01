@@ -112,9 +112,14 @@ final class Poultry extends LivestockAnimal
         if (random.nextInt(7) != 0) return;
         if (nest.hasRoom())
         {
-            ItemStack egg = makeEgg(level); level.playSound(null, pos, SoundEvents.CHICKEN_EGG, net.minecraft.sounds.SoundSource.BLOCKS, 1, 1);
-            if (!nest.layEgg(egg)) net.minecraft.world.level.block.Block.popResource(level, pos, egg);
-            fertilized = false; produced = CalendarSystem.playerTicks(level); uses++;
+            final var product = new AnimalProduct(AnimalProduct.Kind.EGG, level, this, null, ItemStack.EMPTY, makeEgg(level));
+            if (product.accepted()) uses = product.applyUses(uses);
+            final ItemStack egg = product.item();
+            level.playSound(null, pos, SoundEvents.CHICKEN_EGG, net.minecraft.sounds.SoundSource.BLOCKS, 1, 1);
+            if (!egg.isEmpty() && nest.layEgg(egg)) egg.shrink(1);
+            if (!egg.isEmpty()) net.minecraft.world.level.block.Block.popResource(level, pos, egg);
+            fertilized = false;
+            produced = CalendarSystem.playerTicks(level);
         }
         stopRiding();
     }
@@ -150,12 +155,17 @@ final class Poultry extends LivestockAnimal
                     : net.minecraft.network.chat.Component.translatable("tfc.tooltip.animal.cannot_pluck_old_or_sick"));
                 return InteractionResult.FAIL;
             }
-            var key = ResourceKey.create(Registries.DAMAGE_TYPE, LFC.id("pluck"));
-            var damage = server.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(key);
-            hurtServer(server, new DamageSource(damage), getMaxHealth() * .15f);
-            ItemStack feathers = new ItemStack(Items.FEATHER, 1 + random.nextInt(3));
-            player.getInventory().placeItemBackInInventory(feathers, net.minecraft.util.Prediction.SERVER_ONLY);
-            uses++; plucked = now;
+            final var product = new AnimalProduct(AnimalProduct.Kind.FEATHERS, server, this, player, ItemStack.EMPTY,
+                new ItemStack(Items.FEATHER, 1 + random.nextInt(3)));
+            if (product.accepted())
+            {
+                final var key = ResourceKey.create(Registries.DAMAGE_TYPE, LFC.id("pluck"));
+                final var damage = server.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(key);
+                hurtServer(server, new DamageSource(damage), getMaxHealth() * .15f);
+                player.getInventory().placeItemBackInInventory(product.item(), net.minecraft.util.Prediction.SERVER_ONLY);
+                uses = product.applyUses(uses);
+            }
+            plucked = now;
             return InteractionResult.SUCCESS;
         }
         return super.mobInteract(player, hand);

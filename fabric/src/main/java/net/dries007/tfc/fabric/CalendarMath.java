@@ -6,6 +6,19 @@ import java.math.BigInteger;
 /** Exact integer projections using the native clock's binary float rate. */
 final class CalendarMath
 {
+    static long skip(long current, long ticks, float rate)
+    {
+        // Preserve ServerCalendar's single-precision addition while individual ticks are representable.
+        // Past this point a float could lose time even when skipping zero ticks.
+        final long limit = 1L << 24;
+        if (current > -limit && current < limit && ticks > -limit && ticks < limit)
+        {
+            final float next = current + ticks / rate;
+            if (Math.abs(next) < limit) return (long) next;
+        }
+        return Math.addExact(current, scale(ticks, rate, true));
+    }
+
     static long scale(long ticks, float rate, boolean divide)
     {
         if (!Float.isFinite(rate) || rate <= 0f) throw new ArithmeticException("Invalid clock rate: " + rate);

@@ -37,13 +37,13 @@ final class OrePieceBlock extends StoneGroundFluid
     OrePieceBlock(Properties properties)
     {
         super(properties);
-        registerDefaultState(defaultBlockState().setValue(FLUID, Content.EMPTY).setValue(WATERLOGGED, false));
+        registerDefaultState(defaultBlockState().setValue(FLUID, Content.EMPTY));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder)
     {
-        builder.add(FLUID, WATERLOGGED);
+        builder.add(FLUID);
     }
 
     @Override

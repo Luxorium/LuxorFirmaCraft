@@ -21,6 +21,7 @@ public final class LFCClient implements ClientModInitializer
         ConfigSyncClient.register();
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> ClientSelfTests.checkContents());
         AdditionalSpecialModels.register();
+        PanModel.register();
         CalendarSystemClient.register();
         ClientPlayNetworking.registerGlobalReceiver(DeferredDataManagerPacket.TYPE, (packet, context) -> {
             if (context.player().connection.getConnection().isMemoryConnection()) return;
@@ -111,6 +112,6 @@ public final class LFCClient implements ClientModInitializer
         ItemLooksClient.register();
         net.fabricmc.fabric.api.resource.v1.ResourceLoader.registerBuiltinPack(LFC.id("vanilla_names"),
             net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("tfc").orElseThrow(),
-            net.minecraft.network.chat.Component.literal("TerraFirmaCraft names"), net.fabricmc.fabric.api.resource.v1.pack.PackActivationType.ALWAYS_ENABLED);
+            net.minecraft.network.chat.Component.translatable("tfc.fabric.pack.names"), net.fabricmc.fabric.api.resource.v1.pack.PackActivationType.ALWAYS_ENABLED);
     }
 }

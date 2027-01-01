@@ -125,7 +125,7 @@ final class TFCWorldCommands
         });
         if (preset.equals("not_ore") && ore.isEmpty())
         {
-            source.sendFailure(Component.literal("No TFC vein outputs are loaded; cannot determine which blocks to keep."));
+            source.sendFailure(Component.translatable("tfc.fabric.command.veins"));
             return 0;
         }
         source.sendSuccess(() -> Component.translatable("tfc.commands.clear_world.starting"), true);

@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.luxorium'
-version = '0.1.0-alpha.8'
+version = '0.1.0-alpha.9'
 base.archivesName = "LuxorFirmaCraft-Fabric-${minecraft_version}"
 
 loom {
@@ -81,6 +81,7 @@ sourceSets.main.java {
 def generated = layout.buildDirectory.dir('generated/resources')
 def portResources = tasks.register('portResources', Exec) {
     inputs.files(fileTree('scripts') { include '*.py' })
+    inputs.dir('lang')
     inputs.dir(new File(upstream, 'resources'))
     inputs.dir('../src/generated/resources')
     outputs.dir(generated)

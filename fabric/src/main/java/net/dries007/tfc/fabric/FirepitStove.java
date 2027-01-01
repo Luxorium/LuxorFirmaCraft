@@ -14,7 +14,7 @@ import static net.minecraft.world.level.block.state.properties.BlockStatePropert
 /** Wrought stove shares the base firepit inventory and heat behavior. */
 final class FirepitStove extends Firepit
 {
-    FirepitStove(Properties p) { super(p); registerDefaultState(defaultBlockState().setValue(HORIZONTAL_FACING, Direction.NORTH)); }
+    FirepitStove(Properties p) { super(p, true); registerDefaultState(defaultBlockState().setValue(HORIZONTAL_FACING, Direction.NORTH)); }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder)
     { super.createBlockStateDefinition(builder); builder.add(HORIZONTAL_FACING); }
     @Override public BlockState getStateForPlacement(BlockPlaceContext ctx)

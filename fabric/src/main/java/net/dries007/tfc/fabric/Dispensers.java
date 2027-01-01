@@ -223,7 +223,10 @@ final class Dispensers
         @Override public MapCodec<StartFire> codec() { return CODEC; }
         @Override public DispenseResult execute(BlockSource source, ItemStack stack)
         {
-            if (!TFCConfig.SERVER.dispenserEnableLighting.get() || !FiremakingTargets.start(source.level(), target(source), facing(source).getOpposite(), null, true, 1f)) return DispenseResult.failure();
+            if (!TFCConfig.SERVER.dispenserEnableLighting.get()) return DispenseResult.failure();
+            final var decision = FiremakingTargets.attempt(source.level(), target(source), facing(source).getOpposite(), null, stack, true, 1f);
+            if (decision == TFCEvents.Action.DENY) return DispenseResult.success(stack);
+            if (decision == TFCEvents.Action.PASS) return DispenseResult.failure();
             stack.hurtAndBreak(1, source.level(), null, item -> {});
             return DispenseResult.success(stack);
         }

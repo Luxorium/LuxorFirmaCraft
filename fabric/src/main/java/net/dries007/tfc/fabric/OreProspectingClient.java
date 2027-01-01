@@ -14,12 +14,19 @@ import net.minecraft.network.chat.Component;
 
 final class OreProspectingClient
 {
+    private static void display(net.minecraft.client.player.LocalPlayer player, Component text)
+    {
+        if (TFCConfig.CLIENT.sendProspectResultsToActionbar.get()) player.sendOverlayMessage(text);
+        else player.sendSystemMessage(text);
+    }
+
     static void register()
     {
-        ClientPlayNetworking.registerGlobalReceiver(OreProspecting.Result.TYPE, (result, context) -> {
-            if (TFCConfig.CLIENT.sendProspectResultsToActionbar.get()) context.player().sendOverlayMessage(result.text());
-            else context.player().sendSystemMessage(result.text());
+        ClientPlayNetworking.registerGlobalReceiver(OreProspecting.Sample.TYPE, (sample, context) -> {
+            TFCEvents.PROSPECTED.invoker().after(context.player(), sample.result(), sample.block());
+            display(context.player(), sample.text());
         });
+        ClientPlayNetworking.registerGlobalReceiver(OreProspecting.Result.TYPE, (result, context) -> display(context.player(), result.text()));
         ItemTooltipCallback.EVENT.register((stack, context, flag, tooltip) -> {
             if (flag.isAdvanced() && stack.getItem() instanceof OreProspecting tool)
             {

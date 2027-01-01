@@ -36,6 +36,17 @@ final class FieldGuideEntityFigure implements FieldGuidePages.Figure
     @Override public boolean fullWidth() { return true; }
     @Override public int textOffset(int size) { return 115; }
 
+    private void unavailable(GuiGraphicsExtractor gui, int left, int top)
+    {
+        final var lines = font.split(Component.translatable("tfc.fabric.guide.entity_unavailable"), 98);
+        int y = top + 60 - lines.size() * font.lineHeight / 2;
+        for (var line : lines)
+        {
+            gui.centeredText(font, line, left + 58, y, 0xff80584a);
+            y += font.lineHeight;
+        }
+    }
+
     @Override public void draw(GuiGraphicsExtractor gui, int x, int y, int size)
     {
         final int left = x + (size - 116) / 2;
@@ -43,7 +54,7 @@ final class FieldGuideEntityFigure implements FieldGuidePages.Figure
         gui.outline(left + 5, y + 7, 106, 106, 0xffa78962);
         if (entity == null || failed)
         {
-            gui.centeredText(font, Component.literal("Entity unavailable"), left + 58, y + 57, 0xff80584a);
+            unavailable(gui, left, y);
             return;
         }
         try
@@ -63,7 +74,7 @@ final class FieldGuideEntityFigure implements FieldGuidePages.Figure
         {
             failed = true;
             System.getLogger("LuxorFirmaCraft").log(System.Logger.Level.WARNING, "Unable to render field guide entity " + title.getString(), error);
-            gui.centeredText(font, Component.literal("Entity unavailable"), left + 58, y + 57, 0xff80584a);
+            unavailable(gui, left, y);
         }
     }
 }

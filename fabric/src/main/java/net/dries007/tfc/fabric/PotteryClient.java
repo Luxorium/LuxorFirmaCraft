@@ -33,6 +33,7 @@ final class PotteryClient implements BlockEntityRenderer<PotteryKiln.KilnData, P
 
     static void register()
     {
+        Pottery.vrActive = VivecraftIntegration.detect();
         PotteryMetalClient.register();
         final BlockEntityRendererProvider<PotteryKiln.KilnData, State> provider = PotteryClient::new;
         Registry.register(BuiltInClientRegistries.BLOCK_ENTITY_RENDERER, LFC.id("pit_kiln"), provider);

@@ -51,7 +51,14 @@ public final class LFC implements ModInitializer
     public static Block block(String path, Function<BlockBehaviour.Properties, ? extends Block> factory)
     {
         final Block block = blockOnly(path, factory);
-        item(path, props -> new BlockItem(block, props.useBlockDescriptionPrefix()));
+        item(path, props -> {
+            if (path.startsWith("metal/"))
+            {
+                final String metal = path.substring(path.lastIndexOf('/') + 1).replaceFirst("_(slab|stairs)$", "");
+                props.rarity(Metals.rarity(metal));
+            }
+            return new BlockItem(block, props.useBlockDescriptionPrefix());
+        });
         return block;
     }
 

@@ -47,7 +47,7 @@ final class ArmorPort
         {
             LFC.item("metal/unfinished_" + name + "/" + metal, p -> new Item(p.rarity(rarity)));
         }
-        LFC.item("metal/horse_armor/" + metal, p -> new Item(p.rarity(rarity).horseArmor(material).durability(chestDurability)));
+        LFC.item("metal/horse_armor/" + metal, p -> new Item(p.rarity(rarity).horseArmor(material).durability(chestDurability).enchantable(enchantment)));
     }
 
     private static void armor(String metal, String name, ArmorType slot, int durability, Rarity rarity, ArmorMaterial material)

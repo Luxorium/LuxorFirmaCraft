@@ -211,7 +211,7 @@ final class VesselItem extends Item
             final ItemStack stack = player.getItemInHand(hand);
             if (!migrate(stack, level) || !validContents(stack))
             {
-                player.sendOverlayMessage(Component.literal("This vessel contains unsupported saved data"));
+                player.sendOverlayMessage(Component.translatable("tfc.fabric.recovery", stack.getHoverName()));
                 return InteractionResult.CONSUME;
             }
             final Casting.Charge alloy = stack.get(Casting.METAL);

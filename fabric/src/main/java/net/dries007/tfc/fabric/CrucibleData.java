@@ -265,15 +265,13 @@ final class CrucibleData extends BlockEntity
         builder.set(CONTENTS,content);
         builder.set(HeatComponent.TYPE,new HeatComponent(2f+(alloy.amount()==0 ? 0f : Metals.specificHeat(alloy.result(level))*alloy.amount()),temperature,level instanceof ServerLevel server ? CalendarSystem.playerTicks(server) : level.getGameTime()));
     }
-    @Override public void preRemoveSideEffects(BlockPos pos,BlockState state)
+    ItemStack crucibleItem(ServerLevel server)
     {
-        super.preRemoveSideEffects(pos,state);
-        if(!(level instanceof ServerLevel server)) return;
-        ItemStack item=new ItemStack(state.getBlock().asItem());
+        ItemStack item=new ItemStack(Crucible.block.asItem());
         item.applyComponents(collectComponents());
         CompoundTag saved=saveWithoutMetadata(server.registryAccess()); saved.putString("id","tfc:crucible");
         item.set(DataComponents.BLOCK_ENTITY_DATA,TypedEntityData.of(Crucible.type,saved));
-        Block.popResource(level,pos,item);
+        return item;
     }
     @Override protected void saveAdditional(ValueOutput out)
     {

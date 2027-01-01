@@ -48,7 +48,8 @@ class FirepitPot extends Firepit
         for (String nutrient : new String[]{"grain", "fruit", "vegetables", "protein", "dairy"})
             LFC.item("food/" + nutrient + "_soup", p -> new FirepitSoupItem(p.food(edible).component(SurvivalFood.TYPE, SurvivalFood.UNDATED)));
     }
-    FirepitPot(Properties p) { super(p); }
+    FirepitPot(Properties p) { this(p, false); }
+    FirepitPot(Properties p, boolean stove) { super(p, stove); }
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new FirepitPotData(pos, state); }
     @Override public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> actual)
     { return level.isClientSide() ? null : createTickerHelper(actual, type, (world, pos, block, data) -> {

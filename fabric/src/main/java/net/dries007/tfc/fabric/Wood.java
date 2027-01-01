@@ -7,6 +7,7 @@
 package net.dries007.tfc.fabric;
 
 import net.dries007.tfc.fabric.config.TFCConfig;
+import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.registry.FlammableBlockRegistry;
 import java.util.IdentityHashMap;
@@ -60,7 +61,6 @@ import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.FluidState;
-import net.minecraft.world.level.material.PushReaction;
 
 import net.dries007.tfc.common.blocks.wood.BranchDirection;
 
@@ -68,6 +68,7 @@ final class Wood
 {
     static final Map<Block, Block> STRIPPED = new IdentityHashMap<>();
     static final EnumProperty<BranchDirection> BRANCH = EnumProperty.create("branch_direction", BranchDirection.class);
+    static final TagKey<Block> LOGS_THAT_LOG = TagKey.create(Registries.BLOCK, LFC.id("logs_that_log"));
     static final TagKey<Item> INEFFICIENT = TagKey.create(Registries.ITEM, LFC.id("inefficient_logging_axes"));
 
     static void register(Iterable<String> species)
@@ -85,8 +86,8 @@ final class Wood
                 FlammableBlockRegistry.getDefaultInstance().add(stripped, 5, 5);
             }
             final Block leaves = LFC.block("wood/leaves" + suffix, p -> new Leaves(p.mapColor(MapColor.PLANT)
-                .strength(0.2f).randomTicks().noOcclusion().sound(BlockSoundSets.GRASS).ignitedByLava()
-                .isSuffocating((s, l, pos) -> false).pushReaction(PushReaction.POPPED), name));
+                .strength(0.5f).randomTicks().noOcclusion().sound(BlockSoundSets.GRASS).ignitedByLava()
+                .isSuffocating((s, l, pos) -> false), name));
             FlammableBlockRegistry.getDefaultInstance().add(leaves, 30, 60);
             final Block sapling = LFC.block("wood/sapling" + suffix, p -> new Sapling(p, name));
             saplings.add(sapling);
@@ -94,7 +95,7 @@ final class Wood
             LFC.blockOnly(pottedName, ignored -> new net.minecraft.world.level.block.FlowerPotBlock(sapling,
                 Properties.ofFullCopy(net.minecraft.world.level.block.Blocks.POTTED_OAK_SAPLING)
                     .setId(net.minecraft.resources.ResourceKey.create(Registries.BLOCK, LFC.id(pottedName)))));
-            final Block twig = LFC.block("wood/twig" + suffix, WildPlant.Twig::new);
+            final Block twig = LFC.block("wood/twig" + suffix, GroundCover::twig);
             FlammableBlockRegistry.getDefaultInstance().add(sapling, 30, 60);
             FlammableBlockRegistry.getDefaultInstance().add(twig, 60, 100);
             LFC.item("wood/lumber" + suffix, Item::new);
@@ -123,9 +124,9 @@ final class Wood
                 FlammableBlockRegistry.getDefaultInstance().add(block, 5, 20);
             FlammableBlockRegistry.getDefaultInstance().add(logFence, 5, 5);
         }
-        final Block palmMosaic = LFC.block("wood/planks/palm_mosaic", p -> new Block(wood(p).strength(1.5f, 3)));
-        final Block palmMosaicStairs = LFC.block("wood/planks/palm_mosaic_stairs", p -> new StairBlock(palmMosaic.defaultBlockState(), wood(p).strength(1.5f, 3)) {});
-        final Block palmMosaicSlab = LFC.block("wood/planks/palm_mosaic_slab", p -> new SlabBlock(wood(p).strength(1.5f, 3)));
+        final Block palmMosaic = LFC.block("wood/planks/palm_mosaic", p -> new Block(wood(p).strength(2, 3)));
+        final Block palmMosaicStairs = LFC.block("wood/planks/palm_mosaic_stairs", p -> new StairBlock(palmMosaic.defaultBlockState(), wood(p).strength(2, 3)) {});
+        final Block palmMosaicSlab = LFC.block("wood/planks/palm_mosaic_slab", p -> new SlabBlock(wood(p).strength(2, 3)));
         for (Block block : new Block[]{palmMosaic, palmMosaicStairs, palmMosaicSlab}) FlammableBlockRegistry.getDefaultInstance().add(block, 5, 20);
         WoodBookshelf.register(species);
         WoodLectern.register(species);
@@ -147,10 +148,19 @@ final class Wood
         Sapling.type = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, LFC.id("sapling"),
             FabricBlockEntityTypeBuilder.create(Sapling.Data::new, saplings.toArray(Block[]::new)).build());
         WoodSawing.register();
-        PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, entity) -> {
-            final var axe = player.getMainHandItem();
-            if (!player.isCreative() && AxeLoggingHelper.shouldLog(level, pos, state, axe))
-                AxeLoggingHelper.doLogging(level, pos, player, axe);
+        // Respect normal protection callbacks before taking over the break. TFC fells branches
+        // first, so a worn axe may break before reaching the block the player targeted.
+        final var logging = LFC.id("logging");
+        PlayerBlockBreakEvents.BEFORE.addPhaseOrdering(Event.DEFAULT_PHASE, logging);
+        PlayerBlockBreakEvents.BEFORE.register(logging, (level, player, pos, state, entity) -> {
+            final ItemStack axe = player.getMainHandItem();
+            if (player.isCreative() || !(level instanceof ServerLevel server)
+                || !(player instanceof net.minecraft.server.level.ServerPlayer lumberjack)
+                || !AxeLoggingHelper.shouldLog(level, pos, state, axe)
+                || !TFCEvents.LOGGING.invoker().allow(server, pos.immutable(), state, lumberjack, axe))
+                return true;
+            AxeLoggingHelper.doLogging(level, pos, player, axe);
+            return false;
         });
     }
 

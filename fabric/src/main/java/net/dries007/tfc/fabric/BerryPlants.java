@@ -223,7 +223,7 @@ final class BerryPlants
         {
             super(properties.noCollision().noOcclusion().mapColor(net.minecraft.world.level.material.MapColor.PLANT).strength(0.6f).sound(BlockSoundSets.SWEET_BERRY_BUSH).randomTicks());
             this.name = name; this.cane = cane;
-            BlockState initial = defaultBlockState().setValue(LIFE, Life.HEALTHY).setValue(STAGE, 0);
+            BlockState initial = defaultBlockState().setValue(LIFE, Life.DORMANT).setValue(STAGE, 0);
             registerDefaultState(cane ? initial.setValue(FACING, Direction.NORTH) : initial);
         }
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> b)

@@ -115,10 +115,20 @@ final class HerdAnimal extends LivestockAnimal implements Shearable
     @Override public boolean readyForShearing() { return wooly() && isAlive() && !isBaby() && !old() && familiarity() > produceFamiliarity() && hasWool(); }
     @Override public void shear(ServerLevel server, SoundSource source, ItemStack tool)
     {
+        shear(server, source, tool, null);
+    }
+
+    private void shear(ServerLevel server, SoundSource source, ItemStack tool, Player player)
+    {
         if (!readyForShearing()) return;
-        produced = CalendarSystem.playerTicks(server); entityData.set(PRODUCT, false); uses++;
+        produced = CalendarSystem.playerTicks(server);
+        entityData.set(PRODUCT, false);
         server.playSound(null, this, SoundEvents.SHEEP_SHEAR, source);
-        spawnAtLocation(server, new ItemStack(LFC.item("wool"), familiarity() > .99f ? 2 : 1));
+        final var product = new AnimalProduct(AnimalProduct.Kind.WOOL, server, this, player, tool,
+            new ItemStack(LFC.item("wool"), familiarity() > .99f ? 2 : 1));
+        if (product.accepted()) uses = product.applyUses(uses);
+        final ItemStack wool = product.item();
+        if (!wool.isEmpty()) spawnAtLocation(server, wool);
     }
     @Override boolean isPregnantForDisplay() { return fertilized && pregnant > 0; }
     @Override boolean readyToMate(long now) { return pregnant <= 0 && super.readyToMate(now); }
@@ -150,7 +160,7 @@ final class HerdAnimal extends LivestockAnimal implements Shearable
     @Override public void tick()
     {
         super.tick();
-        if (level() instanceof ServerLevel server && tickCount % 20 == 0)
+        if (level() instanceof ServerLevel server && server.getGameTime() % 20 == 0)
         {
             birthIfDue(server, CalendarSystem.now(server).totalDays());
             refreshProduct(CalendarSystem.playerTicks(server));
@@ -175,7 +185,7 @@ final class HerdAnimal extends LivestockAnimal implements Shearable
         {
             if (level() instanceof ServerLevel server && readyForShearing())
             {
-                shear(server, SoundSource.PLAYERS, held);
+                shear(server, SoundSource.PLAYERS, held, player);
                 held.hurtAndBreak(1, player, hand);
                 return InteractionResult.SUCCESS_SERVER;
             }
@@ -192,13 +202,22 @@ final class HerdAnimal extends LivestockAnimal implements Shearable
             }
             else if (storage != null)
             {
+                final var product = level() instanceof ServerLevel server
+                    ? new AnimalProduct(AnimalProduct.Kind.MILK, server, this, player, held, ItemStack.EMPTY) : null;
+                if (product != null && !product.accepted()) return InteractionResult.PASS;
+                final var fluid = product == null ? FluidVariant.of(Liquids.MILK) : product.fluid();
+                final long amount = product == null ? FluidConstants.BUCKET : product.amount();
                 try (Transaction tx = Transaction.openOuter())
                 {
-                    if (storage.insert(FluidVariant.of(Liquids.MILK), FluidConstants.BUCKET, tx) <= 0) return InteractionResult.PASS;
-                    if (!(level() instanceof ServerLevel server)) return InteractionResult.SUCCESS;
-                    tx.commit(); produced = CalendarSystem.playerTicks(server); refreshProduct(produced); uses++; playSound(SoundEvents.COW_MILK, 1, 1);
-                    return InteractionResult.SUCCESS;
+                    if (storage.insert(fluid, amount, tx) <= 0) return InteractionResult.PASS;
+                    if (product == null) return InteractionResult.SUCCESS;
+                    tx.commit();
                 }
+                produced = CalendarSystem.playerTicks(product.level());
+                refreshProduct(produced);
+                uses = product.applyUses(uses);
+                playSound(SoundEvents.COW_MILK, 1, 1);
+                return InteractionResult.SUCCESS;
             }
         }
         return super.mobInteract(player, hand);

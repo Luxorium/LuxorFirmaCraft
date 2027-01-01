@@ -1,12 +1,15 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import java.util.IdentityHashMap;
+import java.util.Map;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.Consumables;
 
 import net.dries007.tfc.fabric.common.component.size.ItemSizeManager;
 
@@ -16,7 +19,10 @@ import net.dries007.tfc.fabric.common.component.size.ItemSizeManager;
  */
 public final class ItemDefaults
 {
-    public static void apply()
+    // A pack can change which items are edible between reloads. Keep the registration defaults.
+    private static final Map<Item, DataComponentMap> ORIGINAL = new IdentityHashMap<>();
+
+    public static synchronized void apply()
     {
         for (Item item : BuiltInRegistries.ITEM)
         {
@@ -25,18 +31,24 @@ public final class ItemDefaults
             final DataComponentMap current = holder.components();
             final ItemStack stack = new ItemStack(item);
             if (stack.isEmpty()) continue;
-            final int previous = current.getOrDefault(DataComponents.MAX_STACK_SIZE, 1);
+            final DataComponentMap original = ORIGINAL.computeIfAbsent(item, ignored -> current);
+            final int previous = original.getOrDefault(DataComponents.MAX_STACK_SIZE, 1);
             final int limit = previous == 1 ? 1 : ItemSizeManager.get(stack).getWeight(stack).stackSize;
-            final boolean notFood = current.has(DataComponents.FOOD) && !SurvivalFood.PROFILES.containsKey(item);
-            if (previous == limit && !notFood) continue;
+            final var definition = SurvivalFood.definition(stack);
+            final boolean edible = definition != null ? definition.edible()
+                : original.has(DataComponents.FOOD) && SurvivalFood.PROFILES.containsKey(item);
+            final var consumable = edible ? Consumables.DEFAULT_FOOD
+                : original.has(DataComponents.FOOD) && item != Items.HONEY_BOTTLE ? null : original.get(DataComponents.CONSUMABLE);
+            final var food = definition == null ? original.get(SurvivalFood.TYPE) : SurvivalFood.UNDATED;
+            if (current.getOrDefault(DataComponents.MAX_STACK_SIZE, 1) == limit
+                && current.get(DataComponents.FOOD) == (edible ? SurvivalFood.EDIBLE : null)
+                && current.get(DataComponents.CONSUMABLE) == consumable && current.get(SurvivalFood.TYPE) == food) continue;
 
-            final DataComponentMap.Builder builder = DataComponentMap.builder().addAll(current).set(DataComponents.MAX_STACK_SIZE, limit);
-            if (notFood)
-            {
-                builder.set(DataComponents.FOOD, null);
-                if (item != Items.HONEY_BOTTLE) builder.set(DataComponents.CONSUMABLE, null);
-            }
-            holder.bindComponents(builder.build());
+            holder.bindComponents(DataComponentMap.builder().addAll(current)
+                .set(DataComponents.MAX_STACK_SIZE, limit)
+                .set(DataComponents.FOOD, edible ? SurvivalFood.EDIBLE : null)
+                .set(DataComponents.CONSUMABLE, consumable)
+                .set(SurvivalFood.TYPE, food).build());
         }
     }
 

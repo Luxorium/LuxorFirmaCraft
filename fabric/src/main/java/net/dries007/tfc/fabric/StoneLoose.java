@@ -43,13 +43,13 @@ final class StoneLoose extends StoneGroundFluid
     StoneLoose(Properties properties)
     {
         super(properties.strength(0.05f, 0).noCollision());
-        registerDefaultState(defaultBlockState().setValue(COUNT, 1).setValue(FLUID, Content.EMPTY).setValue(WATERLOGGED, false));
+        registerDefaultState(defaultBlockState().setValue(COUNT, 1).setValue(FLUID, Content.EMPTY));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder)
     {
-        builder.add(COUNT, FLUID, WATERLOGGED);
+        builder.add(COUNT, FLUID);
     }
 
     @Override

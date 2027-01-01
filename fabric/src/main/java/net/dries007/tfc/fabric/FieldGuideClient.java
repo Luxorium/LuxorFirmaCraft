@@ -111,7 +111,7 @@ public final class FieldGuideClient extends Screen
                 bookmarks.toggle(current.id(), page);
                 rebuildWidgets();
             });
-            bookmarkButton.setTooltip(Tooltip.create(Component.literal("Add or remove bookmark")));
+            bookmarkButton.setTooltip(Tooltip.create(Component.translatable("tfc.fabric.guide.bookmark")));
         }
         final List<FieldGuideBookmarks.Entry> saved = bookmarks.entries();
         for (int i = 0; i < saved.size(); i++)

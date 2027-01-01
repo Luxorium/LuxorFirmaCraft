@@ -66,7 +66,7 @@ final class LobsterTrap extends Block implements EntityBlock,WoodWater
         BAITED_POI=Registry.registerForHolder(BuiltInRegistries.POINT_OF_INTEREST_TYPE,LFC.id("baited_lobster_trap"),new PoiType(states,0,1));
         WeatherPoiTypesAccessor.tfc$registerBlockStates(BAITED_POI,states);
     }
-    LobsterTrap(Properties p) { super(p.strength(2f).sound(BlockSoundSets.METAL).noOcclusion()); registerDefaultState(defaultBlockState().setValue(FACING,Direction.NORTH).setValue(TRAP,TrapState.OPEN).setValue(FLUID,Content.EMPTY)); }
+    LobsterTrap(Properties p) { super(p.strength(3f).sound(BlockSoundSets.METAL).noOcclusion()); registerDefaultState(defaultBlockState().setValue(FACING,Direction.NORTH).setValue(TRAP,TrapState.OPEN).setValue(FLUID,Content.EMPTY)); }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b) { b.add(FACING,TRAP,FLUID); }
     @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state) { return new LobsterTrapData(pos,state); }
     @Override public BlockState getStateForPlacement(BlockPlaceContext ctx) { return defaultBlockState().setValue(FACING,ctx.getHorizontalDirection().getOpposite()).setValue(FLUID,WoodWater.of(ctx.getLevel().getFluidState(ctx.getClickedPos()))); }

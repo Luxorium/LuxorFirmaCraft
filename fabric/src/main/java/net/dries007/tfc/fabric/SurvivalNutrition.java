@@ -41,6 +41,35 @@ final class SurvivalNutrition
     private static final AttachmentType<float[]> SCORES = AttachmentRegistry.create(LFC.id("nutrition_scores"),
         builder -> builder.syncWith(FoodData.NUTRITION_STREAM_CODEC, AttachmentSyncPredicate.targetOnly()));
 
+    private static final AttachmentType<NutritionProvider> PROVIDER = AttachmentRegistry.create(LFC.id("nutrition_provider"));
+    private static final NutritionProvider STANDARD = (history, hunger, window) -> {
+        final var result = SurvivalNutritionMath.calculate(history, hunger, window);
+        return new NutritionProvider.Result(result.scores(), result.retained());
+    };
+
+    private static NutritionProvider provider(ServerPlayer player)
+    {
+        final AttachmentTarget target = (AttachmentTarget) player;
+        NutritionProvider selected = target.getAttached(PROVIDER);
+        if (selected == null)
+        {
+            selected = TFCEvents.NUTRITION_DATA.invoker().select(player, STANDARD);
+            target.setAttached(PROVIDER, selected);
+        }
+        return selected;
+    }
+
+    // FoodData's data-generation helpers mutate the original array. Add-ons get detached snapshots.
+    private static FoodData snapshot(FoodData meal)
+    {
+        return new FoodData(meal.hunger(), meal.water(), meal.saturation(), meal.intoxication(), meal.nutrients(), meal.decayModifier());
+    }
+
+    private static List<FoodData> history(NutritionProvider provider, List<FoodData> meals)
+    {
+        return provider == STANDARD ? meals : meals.stream().map(SurvivalNutrition::snapshot).toList();
+    }
+
     static void register()
     {
         ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) -> {
@@ -62,7 +91,7 @@ final class SurvivalNutrition
             .then(Commands.literal("nutrition").executes(context -> {
                 final ServerPlayer player = context.getSource().getPlayerOrException();
                 final float[] scores = scores(player);
-                final var text = Component.literal(String.format(Locale.ROOT, "Water %.0f%%", Survival.thirst(player)));
+                final var text = Component.translatable("block.tfc.fluid.river_water").append(String.format(Locale.ROOT, " %.0f%%", Survival.thirst(player)));
                 for (int i = 0; i < scores.length; i++)
                 {
                     text.append("  ·  ").append(Component.translatable("tfc.enum.nutrient." + NAMES[i]))
@@ -83,7 +112,8 @@ final class SurvivalNutrition
     {
         final AttachmentTarget target = (AttachmentTarget) player;
         final List<FoodData> meals = meals(target);
-        if (!SurvivalNutritionMath.accepts(meals, food)) return;
+        final NutritionProvider provider = provider(player);
+        if (!provider.accepts(history(provider, meals), provider == STANDARD ? food : snapshot(food))) return;
         final List<FoodData> next = new ArrayList<>();
         next.add(food);
         next.addAll(meals);
@@ -118,7 +148,8 @@ final class SurvivalNutrition
     {
         final AttachmentTarget target = (AttachmentTarget) player;
         final List<FoodData> records = meals(target);
-        final SurvivalNutritionMath.Result calculation = SurvivalNutritionMath.calculate(records,
+        final NutritionProvider provider = provider(player);
+        final var calculation = provider.calculate(history(provider, records),
             player.getFoodData().getFoodLevel(), SurvivalConfig.get().nutritionWindow());
         if (calculation.retained() < records.size())
             target.setAttached(MEALS, List.copyOf(records.subList(0, calculation.retained())));

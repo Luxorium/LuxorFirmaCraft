@@ -6,11 +6,14 @@
 
 package net.dries007.tfc.fabric;
 
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Prediction;
 import net.minecraft.world.InteractionHand;
@@ -24,8 +27,32 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 /** Port of common.items.MoldItem. Both removal paths transfer the remaining heat. */
-final class MoldItem extends Item
+public final class MoldItem extends Item
 {
+    private static final String EMPTY_LIMIT = "tfc:mold_previous_max_stack";
+
+    /** Both vanilla slots and Fabric transfer variants consult the component, including after a save or a network copy. */
+    public static void updateLimit(ItemStack stack, DataComponentType<?> changed)
+    {
+        final var legacy = BuiltInRegistries.DATA_COMPONENT_TYPE.getOptional(LFC.id("fluid")).orElse(null);
+        if (changed != null && changed != Casting.METAL && changed != legacy) return;
+        final boolean filled = stack.has(Casting.METAL) || legacy != null && stack.get(legacy) instanceof CompoundTag tag && !tag.isEmpty();
+        final CustomData custom = stack.get(DataComponents.CUSTOM_DATA);
+        final boolean recorded = custom != null && custom.copyTag().contains(EMPTY_LIMIT);
+        if (filled)
+        {
+            final int current = stack.getMaxStackSize();
+            if (!recorded) CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putInt(EMPTY_LIMIT, current));
+            if (current != 1) stack.set(DataComponents.MAX_STACK_SIZE, 1);
+        }
+        else if (recorded)
+        {
+            final int previous = custom.copyTag().getIntOr(EMPTY_LIMIT, stack.getItem().getDefaultMaxStackSize());
+            stack.set(DataComponents.MAX_STACK_SIZE, Math.clamp(previous, 1, 99));
+            CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.remove(EMPTY_LIMIT));
+        }
+    }
+
     MoldItem(Properties properties)
     {
         super(properties);
@@ -78,7 +105,7 @@ final class MoldItem extends Item
         final ItemStack stack = player.getItemInHand(hand);
         if (player instanceof ServerPlayer && !migrate(stack, level)) return InteractionResult.CONSUME;
         final Casting.Charge mold = stack.get(Casting.METAL);
-        if (mold == null || hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        if (mold == null || stack.getCount() != 1 || hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         if (player instanceof ServerPlayer server)
         {
             if (player.isShiftKeyDown())
@@ -91,8 +118,9 @@ final class MoldItem extends Item
                     return InteractionResult.CONSUME;
                 }
                 final ItemStack result = assemble(level, stack, mold, recipe);
-                empty(server, stack, recipe);
+                // Give the casting before a broken mold frees the hand slot that use() will clear.
                 player.getInventory().placeItemBackInInventory(result, Prediction.SERVER_ONLY);
+                empty(server, stack, recipe);
             }
             else if (mold.molten(level, level.getGameTime(), false)) CastingMenu.open(server, stack);
             else player.sendOverlayMessage(Component.translatable("tfc.tooltip.small_vessel.alloy_solid"));
@@ -104,7 +132,7 @@ final class MoldItem extends Item
     public boolean overrideOtherStackedOnMe(ItemStack stack, ItemStack carried, Slot slot, ClickAction action, Player player, SlotAccess carriedSlot)
     {
         if (player instanceof ServerPlayer && !migrate(stack, player.level())) return false;
-        if (action == ClickAction.SECONDARY && !player.isCreative() && slot.allowModification(player))
+        if (stack.getCount() == 1 && action == ClickAction.SECONDARY && !player.isCreative() && slot.allowModification(player))
         {
             final Casting.Charge mold = stack.get(Casting.METAL);
             if (mold != null && !mold.molten(player.level(), player.level().getGameTime(), false))
@@ -143,7 +171,7 @@ final class MoldItem extends Item
         if (player.getRandom().nextFloat() < recipe.chance())
         {
             mold.shrink(1);
-            player.level().playSound(null, player.blockPosition(), SoundEvents.DECORATED_POT_SHATTER.value(), SoundSource.PLAYERS, 1f, 1f);
+            player.level().playSound(null, player.blockPosition(), JugSounds.CERAMIC_BREAK, SoundSource.PLAYERS, 1f, 1f);
         }
     }
 }

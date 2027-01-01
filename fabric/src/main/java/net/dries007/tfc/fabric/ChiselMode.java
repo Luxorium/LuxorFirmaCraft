@@ -53,6 +53,11 @@ public abstract class ChiselMode
     static void bootstrap() { }
     public final int priority() { return priority; }
     public final Identifier id() { return REGISTRY.getKey(this); }
+    public final net.minecraft.network.chat.Component displayName()
+    {
+        return net.minecraft.network.chat.Component.translatableWithFallback(id().toLanguageKey("chisel_mode"), getSerializedName());
+    }
+
     public final String getSerializedName() { return id().getPath(); }
     public final ChiselMode next()
     {

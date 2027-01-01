@@ -94,7 +94,8 @@ final class PowderKegData extends BlockEntity implements WorldlyContainer
             pendingContents!=null?pendingContents.copy():pendingInventory!=null?new net.minecraft.nbt.ListTag():PotteryLegacyComponents.encodeContents(items,level.registryAccess()));
     }
     @Override public void preRemoveSideEffects(BlockPos pos,BlockState state) {
-        super.preRemoveSideEffects(pos,state); if(!(level instanceof ServerLevel) || exploding || state.getValue(PowderKeg.SEALED) || !ready()) return;
+        // A sealed inventory travels in the drop, never through Container's default spill.
+        if(!(level instanceof ServerLevel) || exploding || state.getValue(PowderKeg.SEALED) || !ready()) return;
         for(ItemStack stack:items) if(!stack.isEmpty()) Block.popResource(level,pos,stack.copyAndClear());
     }
     void seal(ServerLevel level,boolean sealed) {

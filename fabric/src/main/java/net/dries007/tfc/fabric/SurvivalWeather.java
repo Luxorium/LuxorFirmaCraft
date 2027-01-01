@@ -101,14 +101,16 @@ public final class SurvivalWeather
         intensity = Math.clamp(intensity + Math.clamp(Mth.clampedMap((float) pos.getY(), 63f, 191f, 0f, .25f), 0f, 1f), 0f, 1f);
         if (level.getBiome(pos).is(PREDICTABLE))
         {
-            boolean day = Math.floorMod(Math.floorMod(calendarTicks, CalendarDate.DAY) + 18_000, CalendarDate.DAY) < 12_000;
+            // Prevailing directions use the world's daylight, even when querying another date's weather.
+            long time = CalendarSystem.now(level).ticks();
+            boolean day = Math.floorMod(Math.floorMod(time, CalendarDate.DAY) + 18_000, CalendarDate.DAY) < 12_000;
             long scale = SurvivalConfig.get().oceanWindScale(), z = pos.getZ();
             boolean odd = z < 0 ? z % (scale * 2) < scale : z % (scale * 2) > scale;
             float angle = day ? odd ? Mth.PI / 4 : 7 * Mth.PI / 4 : odd ? 5 * Mth.PI / 4 : 3 * Mth.PI / 4;
             angle += random.nextFloat() * .2f - .1f;
-            return new Vec2(Mth.cos(angle), Mth.sin(angle)).scale(Math.max(intensity, .08f));
+            return new Vec2(LegacyWorldgenMath.cos(angle), LegacyWorldgenMath.sin(angle)).scale(Math.max(intensity, .08f));
         }
         float angle = random.nextFloat() * Mth.TWO_PI;
-        return new Vec2(Mth.cos(angle) * intensity, Mth.sin(angle) * intensity);
+        return new Vec2(LegacyWorldgenMath.cos(angle) * intensity, LegacyWorldgenMath.sin(angle) * intensity);
     }
 }

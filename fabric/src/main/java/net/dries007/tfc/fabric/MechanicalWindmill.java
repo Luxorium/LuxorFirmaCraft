@@ -78,7 +78,7 @@ final class MechanicalWindmill extends BaseEntityBlock
     @Override protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit)
     {
         if (!(level.getBlockEntity(pos) instanceof Data data)) return InteractionResult.PASS;
-        if (data.unresolved != null) { if (!level.isClientSide()) player.sendOverlayMessage(Component.literal("This windmill contains unsupported saved data")); return InteractionResult.FAIL; }
+        if (data.unresolved != null) { if (!level.isClientSide()) player.sendOverlayMessage(Component.translatable("tfc.fabric.recovery", state.getBlock().getName())); return InteractionResult.FAIL; }
         if (!stack.isEmpty() && state.getValue(COUNT) < 5 && stack.is(BLADES))
         {
             if (!level.isClientSide() && data.addBlade(stack.copyWithCount(1)))
@@ -94,7 +94,7 @@ final class MechanicalWindmill extends BaseEntityBlock
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit)
     {
         if (!(level.getBlockEntity(pos) instanceof Data data)) return InteractionResult.PASS;
-        if (data.unresolved != null) { if (!level.isClientSide()) player.sendOverlayMessage(Component.literal("This windmill contains unsupported saved data")); return InteractionResult.FAIL; }
+        if (data.unresolved != null) { if (!level.isClientSide()) player.sendOverlayMessage(Component.translatable("tfc.fabric.recovery", state.getBlock().getName())); return InteractionResult.FAIL; }
         return removeBlade(level, pos, player, data);
     }
     private InteractionResult removeBlade(Level level, BlockPos pos, Player player, Data data)

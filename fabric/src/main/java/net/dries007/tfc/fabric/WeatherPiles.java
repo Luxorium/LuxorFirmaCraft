@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 
@@ -31,7 +32,7 @@ public final class WeatherPiles
     private static BlockEntityType<Data> type;
     public static void register()
     {
-        snow = LFC.block("snow_pile", p -> new Snow(p.forceSolidOff().mapColor(net.minecraft.world.level.material.MapColor.SNOW).sound(net.minecraft.world.level.block.sounds.BlockSoundSets.SNOW).noCollision().randomTicks().strength(.1f)));
+        snow = LFC.block("snow_pile", p -> new Snow(p.forceSolidOff().mapColor(net.minecraft.world.level.material.MapColor.SNOW).sound(net.minecraft.world.level.block.sounds.BlockSoundSets.SNOW).replaceable().pushReaction(PushReaction.POPPED).requiresCorrectToolForDrops().randomTicks().strength(.1f)));
         ice = LFC.block("ice_pile", p -> new Ice(p.mapColor(net.minecraft.world.level.material.MapColor.ICE).sound(net.minecraft.world.level.block.sounds.BlockSoundSets.GLASS).noOcclusion().randomTicks().strength(.5f).friction(.98f)));
         type = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, LFC.id("pile"), FabricBlockEntityTypeBuilder.create(Data::new, snow, ice).build());
     }
@@ -42,7 +43,9 @@ public final class WeatherPiles
 
     public static final class Data extends BlockEntity
     {
-        private BlockState internal, above;
+        // A new pile has nothing underneath. A present but unknown saved state
+        // stays unresolved so restoration cannot discard an add-on's block.
+        private BlockState internal = Blocks.AIR.defaultBlockState(), above;
         private CompoundTag unresolvedInternal, unresolvedAbove;
         public Data(BlockPos pos, BlockState state) { super(type, pos, state); }
         void set(BlockState internal, BlockState above)
@@ -67,7 +70,8 @@ public final class WeatherPiles
         {
             super.loadAdditional(in);
             var raw = in.read("internalState", CompoundTag.CODEC).orElse(null);
-            internal = read(in, raw); unresolvedInternal = internal == null ? raw : null;
+            internal = raw == null ? Blocks.AIR.defaultBlockState() : read(in, raw);
+            unresolvedInternal = internal == null ? raw : null;
             raw = in.read("aboveState", CompoundTag.CODEC).orElse(null);
             above = read(in, raw); unresolvedAbove = above == null ? raw : null;
         }

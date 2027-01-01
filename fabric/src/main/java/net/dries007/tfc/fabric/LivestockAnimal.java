@@ -101,6 +101,12 @@ abstract class LivestockAnimal extends Animal
     boolean isPregnantForDisplay() { return false; }
     /** Shown when a fed animal is offered more food. */
     void describe(Player player) {}
+    // The calendar controls adulthood. Vanilla otherwise counts down even while time is paused.
+    @Override public int getAge()
+    {
+        final int age = super.getAge();
+        return !level().isClientSide() && age < 0 ? BABY_START_AGE : age;
+    }
     @Override public boolean canAgeUp() { return false; }
     @Override public float getAgeScale() { return isBaby() ? .5f : 1f; }
     @Override public boolean removeWhenFarAway(double distance) { return false; }
@@ -128,7 +134,7 @@ abstract class LivestockAnimal extends Animal
     @Override public void tick()
     {
         super.tick();
-        if (level() instanceof ServerLevel server && tickCount % 20 == 0)
+        if (level() instanceof ServerLevel server && server.getGameTime() % 20 == 0)
         {
             FamiliarityView.update(this, isPregnantForDisplay());
             long now = CalendarSystem.playerTicks(server); updateAge(now);

@@ -465,7 +465,6 @@ public final class JeiIntegration implements IModPlugin
         registry.addRecipes(SEWING, recipes(SewingRecipe.TYPE));
         registry.addRecipes(LAMP_FUEL, List.copyOf(LampFuel.MANAGER.getValues()));
         knapping.forEach((id, type) -> registry.addRecipes(type, recipes(KnappingRecipe.TYPE, recipe -> recipe.material().equals(id))));
-        registry.addRecipes(RecipeTypes.CRAFTING, JeiDisplayRecipe.all());
     }
 
     private static void station(IRecipeCatalystRegistration registry, IRecipeType<?> type, String... names)
@@ -543,7 +542,7 @@ public final class JeiIntegration implements IModPlugin
         final var crafting = registry.getCraftingCategory();
         crafting.addExtension(AdvancedShapelessRecipe.class, new Extension<AdvancedShapelessRecipe>(CraftingExamples::of));
         crafting.addExtension(AdvancedShapedRecipe.class, new Extension<AdvancedShapedRecipe>(CraftingExamples::of));
-        crafting.addExtension(JeiDisplayRecipe.class, new Extension<JeiDisplayRecipe>(CraftingExamples::of));
+        crafting.addExtension(SurvivalGrain.class, new Extension<SurvivalGrain>(CraftingExamples::of));
     }
 
     /** Lays out crafting whose inputs or result carry item data that plain ingredients cannot show. */

@@ -52,6 +52,17 @@ public final class Metals
         }
     }
 
+    static Rarity rarity(String metal)
+    {
+        return switch (metal)
+        {
+            case "blue_steel", "red_steel" -> Rarity.EPIC;
+            case "black_steel", "weak_blue_steel", "weak_red_steel", "high_carbon_blue_steel", "high_carbon_red_steel" -> Rarity.RARE;
+            case "steel", "weak_steel", "high_carbon_black_steel" -> Rarity.UNCOMMON;
+            default -> Rarity.COMMON;
+        };
+    }
+
     static void register()
     {
         AlloyRecipe.register();
@@ -60,13 +71,7 @@ public final class Metals
         MetalPlating.register();
         for (String metal : DATA.heat.keySet())
         {
-            final Rarity rarity = switch (metal)
-            {
-                case "blue_steel", "red_steel" -> Rarity.EPIC;
-                case "black_steel", "weak_blue_steel", "weak_red_steel", "high_carbon_blue_steel", "high_carbon_red_steel" -> Rarity.RARE;
-                case "steel", "weak_steel", "high_carbon_black_steel" -> Rarity.UNCOMMON;
-                default -> Rarity.COMMON;
-            };
+            final Rarity rarity = rarity(metal);
             for (String form : List.of("ingot", "double_ingot", "rod", "sheet", "double_sheet"))
             {
                 final String path = "metal/" + form + "/" + metal;

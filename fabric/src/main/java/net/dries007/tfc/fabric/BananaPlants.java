@@ -73,7 +73,7 @@ final class BananaPlants
     }
     static final class Plant extends Block implements EntityBlock
     {
-        Plant(Properties p){super(p.noOcclusion().forceSolidOn().strength(.5f).sound(BlockSoundSets.GRASS).randomTicks());registerDefaultState(defaultBlockState().setValue(BerryPlants.LIFE,BerryPlants.Life.HEALTHY).setValue(BerryPlants.STAGE,0));}
+        Plant(Properties p){super(p.noOcclusion().forceSolidOn().strength(.5f).sound(BlockSoundSets.GRASS).randomTicks());registerDefaultState(defaultBlockState().setValue(BerryPlants.LIFE,BerryPlants.Life.DORMANT).setValue(BerryPlants.STAGE,0));}
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b){b.add(BerryPlants.LIFE,BerryPlants.STAGE);}
         @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state){return new BerryData(BerryPlants.berryType,pos,state);}
         @Override public ItemStack getCloneItemStack(LevelReader level,BlockPos pos,BlockState state,boolean includeData){return new ItemStack(LFC.block("plant/banana_sapling"));}

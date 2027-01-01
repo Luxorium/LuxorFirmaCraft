@@ -29,6 +29,9 @@ def port_regions(upstream, target):
         if name.startswith('world/noise/') and 'FastNoiseLite' in code:
             code = code.replace('package net.dries007.tfc.fabric.world.noise;', 'package net.dries007.tfc.fabric.world.noise;\n\nimport net.dries007.tfc.world.noise.FastNoiseLite;')
         code = code.replace('Mth.clamp(', 'net.dries007.tfc.fabric.LegacyWorldgenMath.clamp(')
+        # 1.21 used (start, end, delta). 26.4 uses (delta, start, end).
+        code = code.replace('Mth.clampedLerp(rawNoise(y), noiseIn, distFac)',
+                            'Mth.clampedLerp(distFac, rawNoise(y), noiseIn)')
         code = code.replace('ChunkPos.asLong(', 'ChunkPos.pack(')
         if name in ('world/river/River', 'world/river/Flow'):
             # River geometry must retain 1.21's float-table trigonometry: the

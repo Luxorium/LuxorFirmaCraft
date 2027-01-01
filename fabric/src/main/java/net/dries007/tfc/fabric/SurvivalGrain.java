@@ -6,17 +6,10 @@
 
 package net.dries007.tfc.fabric;
 
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Objects;
-
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants;
@@ -30,7 +23,6 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
@@ -45,100 +37,93 @@ import net.minecraft.world.level.Level;
 
 final class SurvivalGrain extends CustomRecipe
 {
-    static final SurvivalGrain INSTANCE = new SurvivalGrain();
-    private static final RecipeSerializer<SurvivalGrain> SERIALIZER = new RecipeSerializer<>(MapCodec.unit(INSTANCE), StreamCodec.unit(INSTANCE));
+    private static final MapCodec<SurvivalGrain> CODEC = RecordCodecBuilder.<SurvivalGrain>mapCodec(instance -> instance.group(
+        BuiltInRegistries.ITEM.byNameCodec().fieldOf("input").forGetter(recipe -> recipe.ingredient),
+        BuiltInRegistries.ITEM.byNameCodec().fieldOf("result").forGetter(recipe -> recipe.result),
+        Codec.intRange(1, 8).fieldOf("batch").forGetter(recipe -> recipe.batch),
+        Codec.BOOL.fieldOf("knife").forGetter(recipe -> recipe.knife)
+    ).apply(instance, SurvivalGrain::new)).validate(recipe -> recipe.knife && recipe.batch != 1
+        ? DataResult.error(() -> "Grain threshing takes one crop") : DataResult.success(recipe));
+    private static final RecipeSerializer<SurvivalGrain> SERIALIZER = new RecipeSerializer<>(CODEC, RecipeSync.json(CODEC.codec()));
     private static final TagKey<Item> KNIFE = TagKey.create(Registries.ITEM, Identifier.parse("c:tools/knife"));
-    static final Map<Item, Process> PROCESSES = new HashMap<>();
 
-    // CraftingRecipe.assemble has no level. Sample the shared calendar once per server tick.
+    final Item ingredient;
+    final Item result;
+    final int batch;
+    final boolean knife;
     private static long playerTicks;
+
+    private SurvivalGrain(Item ingredient, Item result, int batch, boolean knife)
+    {
+        this.ingredient = ingredient;
+        this.result = result;
+        this.batch = batch;
+        this.knife = knife;
+    }
 
     static void register()
     {
         Registry.register(BuiltInRegistries.RECIPE_SERIALIZER, LFC.id("grain_processing"), SERIALIZER);
         ServerTickEvents.START_SERVER_TICK.register(server -> playerTicks = CalendarSystem.playerTicks(server.overworld()));
-        try (var reader = new InputStreamReader(Objects.requireNonNull(Survival.class.getResourceAsStream("/tfc/survival/grain.json")), StandardCharsets.UTF_8))
-        {
-            JsonParser.parseReader(reader).getAsJsonObject().entrySet().forEach(entry -> {
-                final JsonObject json = entry.getValue().getAsJsonObject();
-                final Item source = LFC.item(Identifier.parse(entry.getKey()).getPath());
-                final Item result = LFC.item(Identifier.parse(json.get("result").getAsString()).getPath());
-                PROCESSES.put(source, new Process(result, json.get("knife").getAsBoolean()));
-            });
-        }
-        catch (IOException e)
-        {
-            throw new UncheckedIOException(e);
-        }
     }
 
     @Override
     public boolean matches(CraftingInput input, Level level)
     {
-        if (input.ingredientCount() < 2) return false;
-        Process process = null;
+        if (input.ingredientCount() != batch + 1) return false;
         ItemStack tool = ItemStack.EMPTY;
         for (ItemStack stack : input.items())
         {
             if (stack.isEmpty()) continue;
-            final Process candidate = PROCESSES.get(stack.getItem());
-            if (candidate == null)
+            if (stack.is(ingredient))
+            {
+                if (level instanceof ServerLevel server && Survival.isRotten(server, stack)) return false;
+            }
+            else
             {
                 if (!tool.isEmpty()) return false;
                 tool = stack;
             }
-            else
-            {
-                if (process != null && candidate != process) return false;
-                if (level instanceof ServerLevel server && Survival.isRotten(server, stack)) return false;
-                process = candidate;
-            }
         }
-        if (process == null || tool.isEmpty()) return false;
-        return process.knife ? input.ingredientCount() == 2 && tool.is(KNIFE)
-            : input.ingredientCount() <= 9 && drainWater(tool) != null;
+        return !tool.isEmpty() && (knife ? tool.is(KNIFE) : drainWater(tool) != null);
     }
 
     @Override
     public ItemStack assemble(CraftingInput input)
     {
-        ItemStack oldest = ItemStack.EMPTY;
-        long date = Long.MAX_VALUE;
-        for (ItemStack stack : input.items())
-        {
-            if (!PROCESSES.containsKey(stack.getItem())) continue;
-            final long created = stack.getOrDefault(SurvivalFood.TYPE, SurvivalFood.UNDATED).creationDate();
-            if (oldest.isEmpty() || (created >= 0 && created < date))
-            {
-                oldest = stack;
-                date = created >= 0 ? created : Long.MAX_VALUE;
-            }
-        }
-        if (oldest.isEmpty()) return ItemStack.EMPTY;
-        final Process process = PROCESSES.get(oldest.getItem());
-        final ItemStack result = new ItemStack(process.result, input.ingredientCount() - 1);
-        return process.knife ? Survival.copyAge(playerTicks, oldest, result) : Survival.copyAgeFromAll(playerTicks,
-            input.items().stream().filter(stack -> PROCESSES.containsKey(stack.getItem())).toList(), result);
+        final var sources = input.items().stream().filter(stack -> stack.is(ingredient)).toList();
+        if (sources.size() != batch) return ItemStack.EMPTY;
+        final ItemStack output = new ItemStack(result, batch);
+        final ServerLevel level = RecipeContext.level();
+        final long now = level == null ? playerTicks : CalendarSystem.playerTicks(level);
+        return knife ? Survival.copyAge(now, sources.getFirst(), output) : Survival.copyAgeFromAll(now, sources, output);
     }
 
     @Override
     public NonNullList<ItemStack> getRemainingItems(CraftingInput input)
     {
-        final NonNullList<ItemStack> remainders = CraftingRecipe.defaultCraftingReminder(input);
+        final NonNullList<ItemStack> remaining = CraftingRecipe.defaultCraftingReminder(input);
         for (int slot = 0; slot < input.size(); slot++)
         {
             final ItemStack stack = input.getItem(slot);
             if (stack.isEmpty()) continue;
-            final Process process = PROCESSES.get(stack.getItem());
-            if (process != null && process.knife) remainders.set(slot, new ItemStack(LFC.item("straw")));
-            if (process == null && !stack.is(KNIFE))
+            if (stack.is(ingredient))
+            {
+                if (knife)
+                {
+                    final ItemStack straw = new ItemStack(LFC.item("straw"));
+                    if (RecipeContext.remainder()) RecipeContext.extraProduct(straw);
+                    else remaining.set(slot, straw);
+                }
+            }
+            else if (knife) remaining.set(slot, ForgingBonus.damageCraftingRemainder(stack));
+            else
             {
                 final ItemStack drained = drainWater(stack);
-                if (drained != null) remainders.set(slot, drained);
+                if (drained != null) remaining.set(slot, drained);
             }
-            if (stack.is(KNIFE)) remainders.set(slot, ForgingBonus.damageCraftingRemainder(stack));
         }
-        return remainders;
+        return remaining;
     }
 
     /** Simulates a recipe drain on a detached copy and returns its committed remainder. */
@@ -183,6 +168,4 @@ final class SurvivalGrain extends CustomRecipe
     {
         return SERIALIZER;
     }
-
-    record Process(Item result, boolean knife) {}
 }

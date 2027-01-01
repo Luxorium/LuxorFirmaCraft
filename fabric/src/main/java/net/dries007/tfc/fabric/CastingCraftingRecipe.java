@@ -28,7 +28,7 @@ final class CastingCraftingRecipe extends CustomRecipe
         {
             ItemStack inputStack = input.getItem(i);
             if (inputStack.isEmpty()) continue;
-            if (!(inputStack.getItem() instanceof MoldItem)) return null;
+            if (inputStack.getCount() != 1 || !(inputStack.getItem() instanceof MoldItem)) return null;
             // Migration may change a stack; matching and previews must stay pure.
             ItemStack stack = inputStack.copy();
             if (MoldItem.hasLegacyFluid(stack) && !MoldItem.migrate(stack, level)) return null;

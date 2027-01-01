@@ -38,7 +38,7 @@ abstract class MechanicalAxle extends BaseEntityBlock
     {
         super(p.mapColor(MapColor.WOOD).strength(2.5f).sound(BlockSoundSets.WOOD).pushReaction(PushReaction.POPPED));
         this.kind = kind;
-        registerDefaultState(defaultBlockState().setValue(AXIS, Direction.Axis.X));
+        registerDefaultState(defaultBlockState().setValue(AXIS, kind == Mechanical.Kind.ENCASED || kind == Mechanical.Kind.CLUTCH ? Direction.Axis.Y : Direction.Axis.X));
     }
     @Override public BlockState getStateForPlacement(BlockPlaceContext context) { return defaultBlockState().setValue(AXIS, context.getClickedFace().getAxis()); }
     @Override protected BlockState rotate(BlockState state, Rotation rotation)

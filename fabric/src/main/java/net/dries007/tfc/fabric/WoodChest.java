@@ -162,7 +162,7 @@ final class WoodChest extends ChestBlock
         {
             if (unresolved != null)
             {
-                if (!player.level().isClientSide()) player.sendOverlayMessage(Component.literal("This chest contains unsupported saved data"));
+                if (!player.level().isClientSide()) player.sendOverlayMessage(Component.translatable("tfc.fabric.recovery", getBlockState().getBlock().getName()));
                 return false;
             }
             return super.canOpen(player);

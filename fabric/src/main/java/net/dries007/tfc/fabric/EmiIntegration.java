@@ -72,6 +72,7 @@ public final class EmiIntegration implements EmiPlugin
             switch (holder.value())
             {
                 case AdvancedShapedRecipe recipe -> crafting(registry, holder.id().identifier(), CraftingExamples.of(recipe));
+                case SurvivalGrain recipe -> crafting(registry, holder.id().identifier(), CraftingExamples.of(recipe));
                 case AdvancedShapelessRecipe recipe -> crafting(registry, holder.id().identifier(), CraftingExamples.of(recipe));
                 case KnappingRecipe recipe -> {
                     var category = knapping.get(recipe.material());
@@ -83,8 +84,6 @@ public final class EmiIntegration implements EmiPlugin
                 }
             }
         }
-        for (var holder : JeiDisplayRecipe.all())
-            if (holder.value() instanceof JeiDisplayRecipe recipe) crafting(registry, holder.id().identifier(), CraftingExamples.of(recipe));
         LampFuel.MANAGER.getElements().forEach((id, fuel) ->
             registry.addRecipe(EmiPage.lamp(categories.get("lamp_fuel"), id, fuel)));
         interactions(registry);

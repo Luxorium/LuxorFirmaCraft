@@ -40,7 +40,7 @@ final class MechanicalMotor extends BaseEntityBlock
         Block block=LFC.block("creative_motor", MechanicalMotor::new);
         type=Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,LFC.id("creative_motor"),FabricBlockEntityTypeBuilder.create(Data::new,block).build());
     }
-    MechanicalMotor(Properties properties) { super(properties.strength(5f,6f).sound(BlockSoundSets.METAL).noLootTable()); registerDefaultState(defaultBlockState().setValue(AXIS,Direction.Axis.Y)); }
+    MechanicalMotor(Properties properties) { super(properties.strength(5f,6f).requiresCorrectToolForDrops().sound(BlockSoundSets.METAL).noLootTable()); registerDefaultState(defaultBlockState().setValue(AXIS,Direction.Axis.Y)); }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> builder) { builder.add(AXIS); }
     @Override public BlockState getStateForPlacement(BlockPlaceContext context) { return defaultBlockState().setValue(AXIS,context.getClickedFace().getAxis()); }
     @Override protected BlockState rotate(BlockState state,Rotation rotation)

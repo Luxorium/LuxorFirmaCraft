@@ -68,12 +68,29 @@ final class CamelPort extends Camel implements EquineMount {
     @Override public boolean canMate(Animal other){return data.canMate(other);}
     @Override public CamelPort getBreedOffspring(ServerLevel level,AgeableMob other){return (CamelPort)data.offspring(level,other);}
     @Override public SpawnGroupData finalizeSpawn(ServerLevelAccessor world,DifficultyInstance d,EntitySpawnReason reason,SpawnGroupData group){var result=super.finalizeSpawn(world,d,reason,group);if(reason!=EntitySpawnReason.BREEDING)data.init(world.getLevel());return result;}
-    @Override public void tick(){super.tick();data.tick();if(level() instanceof ServerLevel server&&tickCount%20==0&&bactrian){entityData.set(WOOL,produced<=0||CalendarSystem.playerTicks(server)>=produced+TFCConfig.server(level()).bactrianCamelConfig.produceTicks().get());entityData.set(OLD,data.lastAge==2);}}
+    @Override public void tick(){super.tick();data.tick();if(level() instanceof ServerLevel server&&server.getGameTime()%20==0&&bactrian){entityData.set(WOOL,produced<=0||CalendarSystem.playerTicks(server)>=produced+TFCConfig.server(level()).bactrianCamelConfig.produceTicks().get());entityData.set(OLD,data.lastAge==2);}}
     @Override protected float getRiddenSpeed(Player player){return (float)getAttributeValue(Attributes.MOVEMENT_SPEED)+(player.isSprinting()&&getJumpCooldown()==0?bactrian?.0875f:.12f:0);}
     @Override protected float getBlockSpeedFactor(){return level().getBlockState(blockPosition().below()).is(TagKey.create(Registries.BLOCK,LFC.id("camel_faster_on")))?1.2f:super.getBlockSpeedFactor();}
     @Override public boolean hurtServer(ServerLevel server,net.minecraft.world.damagesource.DamageSource source,float amount){return !data.blocked()&&super.hurtServer(server,source,amount);}
-    @Override public InteractionResult mobInteract(Player player,InteractionHand hand){ItemStack stack=player.getItemInHand(hand);if(data.blocked()){if(!level().isClientSide())player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("This animal contains unsupported saved data"));return InteractionResult.CONSUME;}if(isFood(stack))return data.feed(player,stack);
-        if(bactrian&&stack.is(TagKey.create(Registries.ITEM,net.minecraft.resources.Identifier.parse("c:tools/shear")))){if(level() instanceof ServerLevel server&&isAlive()&&!isBaby()&&data.lastAge==1&&data.familiarity>TFCConfig.server(level()).bactrianCamelConfig.produceFamiliarity().get().floatValue()&&hasWool()){produced=CalendarSystem.playerTicks(server);entityData.set(WOOL,false);data.uses++;server.playSound(null,this,SoundEvents.SHEEP_SHEAR,SoundSource.PLAYERS);spawnAtLocation(server,new ItemStack(LFC.item("wool"),data.familiarity>.99f?2:1));stack.hurtAndBreak(1,player,hand);return InteractionResult.SUCCESS_SERVER;}return InteractionResult.CONSUME;}
+    @Override public InteractionResult mobInteract(Player player,InteractionHand hand){ItemStack stack=player.getItemInHand(hand);if(data.blocked()){if(!level().isClientSide())player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.fabric.recovery", getName()));return InteractionResult.CONSUME;}if(isFood(stack))return data.feed(player,stack);
+        if (bactrian && stack.is(TagKey.create(Registries.ITEM, net.minecraft.resources.Identifier.parse("c:tools/shear"))))
+        {
+            if (level() instanceof ServerLevel server && isAlive() && !isBaby() && data.lastAge == 1
+                && data.familiarity > TFCConfig.server(level()).bactrianCamelConfig.produceFamiliarity().get().floatValue() && hasWool())
+            {
+                produced = CalendarSystem.playerTicks(server);
+                entityData.set(WOOL, false);
+                server.playSound(null, this, SoundEvents.SHEEP_SHEAR, SoundSource.PLAYERS);
+                final var product = new AnimalProduct(AnimalProduct.Kind.WOOL, server, this, player, stack,
+                    new ItemStack(LFC.item("wool"), data.familiarity > .99f ? 2 : 1));
+                if (product.accepted()) data.uses = product.applyUses(data.uses);
+                final ItemStack wool = product.item();
+                if (!wool.isEmpty()) spawnAtLocation(server, wool);
+                stack.hurtAndBreak(1, player, hand);
+                return InteractionResult.SUCCESS_SERVER;
+            }
+            return InteractionResult.CONSUME;
+        }
         if(isBaby())return stack.isEmpty()?InteractionResult.PASS:stack.interactLivingEntity(player,this,hand);
         if(isTamed()&&player.isSecondaryUseActive()){openCustomInventoryScreen(player);return InteractionResult.SUCCESS;}
         if(isVehicle())return InteractionResult.PASS;

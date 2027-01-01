@@ -17,7 +17,6 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.codec.RegistryCodecs;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
@@ -123,9 +122,7 @@ public final class Hydrology
         }
         private boolean fillable(BlockState block)
         {
-            // TFC foliage implements ILeavesBlock; its imported block tags carry that classification.
-            final boolean leaves = block.is(BlockTags.LEAVES)
-                && BuiltInRegistries.BLOCK.getKey(block.getBlock()).getNamespace().equals("tfc");
+            final boolean leaves = WorldTypes.isLeaves(block);
             final Fluid fluid = block.getFluidState().getType();
             return !block.isSolid() && !leaves && (fluid == Fluids.EMPTY || replaceFluids.contains(fluid));
         }

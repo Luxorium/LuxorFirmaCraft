@@ -67,7 +67,7 @@ final class OreChisel extends Item
     {
         final ChiselMode next=mode(player).next();
         ((AttachmentTarget) player).setAttached(MODE,next.id());
-        player.sendOverlayMessage(Component.literal(next.getSerializedName()));
+        player.sendOverlayMessage(next.displayName());
     }
 
     record Cycle() implements CustomPacketPayload
@@ -126,7 +126,7 @@ final class OreChisel extends Item
         if (player == null || context.getHand() != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         if (!player.getOffhandItem().is(HAMMER))
         {
-            if (level instanceof ServerLevel) player.sendOverlayMessage(Component.literal("Hold a hammer in your off hand"));
+            if (level instanceof ServerLevel) player.sendOverlayMessage(Component.translatable("tfc.fabric.chisel.hammer"));
             return InteractionResult.PASS;
         }
         if (!level.mayInteract(player, pos) || !player.mayUseItemAt(pos, context.getClickedFace(), chisel)) return InteractionResult.FAIL;
@@ -137,7 +137,7 @@ final class OreChisel extends Item
         final StoneRecipe recipe = StoneRecipe.find(server, StoneRecipe.Kind.CHISEL, original, mode.id());
         if (recipe == null || recipe.result().isEmpty())
         {
-            player.sendOverlayMessage(Component.translatable("tfc.chisel.no_recipe").append(" · " + mode.getSerializedName()));
+            player.sendOverlayMessage(Component.translatable("tfc.chisel.no_recipe").append(" · ").append(mode.displayName()));
             return InteractionResult.PASS;
         }
 

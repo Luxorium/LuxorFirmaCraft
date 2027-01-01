@@ -46,7 +46,6 @@ import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
-import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.BlockHitResult;
@@ -78,7 +77,7 @@ final class PotteryQuern extends BaseEntityBlock
 
     private PotteryQuern(Properties properties)
     {
-        super(properties.strength(2f, 6f).sound(BlockSoundSets.STONE).noOcclusion().pushReaction(PushReaction.IMMOVEABLE));
+        super(properties.strength(0.5f, 2f).sound(BlockSoundSets.BASALT).noOcclusion());
         registerDefaultState(defaultBlockState().setValue(HAS_HANDSTONE, false));
     }
 
@@ -183,7 +182,7 @@ final class PotteryQuern extends BaseEntityBlock
         quern.mechanicalLoad();
         if (quern.unresolved != null)
         {
-            if (!level.isClientSide()) player.sendOverlayMessage(Component.literal("This quern contains unsupported saved data"));
+            if (!level.isClientSide()) player.sendOverlayMessage(Component.translatable("tfc.fabric.recovery", level.getBlockState(pos).getBlock().getName()));
             return InteractionResult.FAIL;
         }
         if (quern.remaining > 0) return quern.take(player, QuernEntity.OUTPUT);

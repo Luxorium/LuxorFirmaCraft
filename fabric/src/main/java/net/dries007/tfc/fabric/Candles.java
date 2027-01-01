@@ -34,6 +34,7 @@ import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.BlockHitResult;
 import net.dries007.tfc.fabric.common.component.food.FoodData;
 
@@ -46,14 +47,14 @@ final class Candles
     static void register()
     {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> loadConfig());
-        LFC.block("cake",p->new Cake(p.mapColor(MapColor.SNOW).strength(0.5f).sound(BlockSoundSets.WOOL)));
+        LFC.block("cake",p->new Cake(p.pushReaction(PushReaction.POPPED).mapColor(MapColor.SNOW).strength(0.5f).sound(BlockSoundSets.WOOL)));
         registerPair("");
         for(DyeColor dye:DyeColor.values()) registerPair("/"+dye.getName());
     }
     private static void registerPair(String suffix)
     {
         Candle candle=(Candle)LFC.blockOnly("candle"+suffix,Candle::new);
-        CandleCake cake=(CandleCake)LFC.blockOnly("candle_cake"+suffix,p->new CandleCake(candle,p));
+        CandleCake cake=(CandleCake)LFC.blockOnly("candle_cake"+suffix,p->new CandleCake(candle, suffix.isEmpty() ? p.pushReaction(PushReaction.POPPED) : p.noOcclusion()));
         BerryTickCounter.support(candle); BerryTickCounter.support(cake);
         Item item=LFC.item("candle"+suffix,p->new CandleItem(candle,cake,p.useBlockDescriptionPrefix()));
         ((BlockItem)item).registerBlocks(Item.BY_BLOCK,item);
@@ -103,7 +104,7 @@ final class Candles
     { return stack.is(Items.FLINT_AND_STEEL) || stack.is(Items.FIRE_CHARGE) || stack.is(LFC.item("firestarter")) || stack.is(LFC.item("flint_and_pyrite")); }
     static final class Candle extends CandleBlock implements EntityBlock
     {
-        Candle(Properties p) { super(p.mapColor(MapColor.SAND).randomTicks().noOcclusion().strength(0.1f).sound(BlockSoundSets.CANDLE)
+        Candle(Properties p) { super(p.pushReaction(PushReaction.POPPED).mapColor(MapColor.SAND).randomTicks().noOcclusion().strength(0.1f).sound(BlockSoundSets.CANDLE)
             .lightLevel(s->s.getValue(LIT) ? 3*s.getValue(CANDLES)+2 : 0)); }
         @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state) { return new BerryTickCounter(pos,state); }
         @Override protected void onPlace(BlockState s,Level l,BlockPos p,BlockState old,boolean moved) { super.onPlace(s,l,p,old,moved); changed(s,l,p,old); }
@@ -116,7 +117,7 @@ final class Candles
     {
         private final Candle candle;
         CandleCake(Candle candle,Properties p)
-        { super(candle,p.mapColor(MapColor.SAND).randomTicks().noOcclusion().strength(0.5f).sound(BlockSoundSets.WOOL).lightLevel(s->s.getValue(LIT) ? 3 : 0)); this.candle=candle; }
+        { super(candle,p.mapColor(MapColor.SAND).randomTicks().strength(0.5f).sound(BlockSoundSets.WOOL).lightLevel(s->s.getValue(LIT) ? 3 : 0)); this.candle=candle; }
         @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state) { return new BerryTickCounter(pos,state); }
         @Override protected void onPlace(BlockState s,Level l,BlockPos p,BlockState old,boolean moved) { super.onPlace(s,l,p,old,moved); changed(s,l,p,old); }
         @Override protected void randomTick(BlockState s,ServerLevel l,BlockPos p,RandomSource r) { expire(s,l,p); }

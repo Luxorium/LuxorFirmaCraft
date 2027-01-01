@@ -326,7 +326,7 @@ public class ServerConfig extends BaseConfig
             "!!Disable at your own risk!!"
         ).define("enableTimeStopWhenServerEmpty", true);
         enableFireArrowSpreading = builder.comment("Enable fire arrows and fireballs to spread fire and light blocks.").define("enableFireArrowSpreading", true);
-        fireStarterChance = builder.comment("Base probability for a firestarter to start a fire. May change based on circumstances").define("fireStarterChance", 0.5, 0, 1);
+        fireStarterChance = builder.comment("Base probability for a firestarter to start a fire. May change based on circumstances").define("fireStarterChance", 0.25, 0, 1);
         flintAndPyriteChance = builder.comment("Base probability for flint and pyrite to start a fire. May change based on circumstances").define("flintAndPyriteChance", 0.25, 0, 1);
         enableInfestations = builder.comment("Enable rat infestations for improperly stored food.").define("enableInfestations", true);
         enableLightning = builder.comment("If false, vanilla lightning will not strike.").define("enableLightning", true);

@@ -44,7 +44,7 @@ final class ForgeBloomery extends BaseEntityBlock
         final Block block = LFC.block("bloomery", ForgeBloomery::new);
         TYPE = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, LFC.id("bloomery"), FabricBlockEntityTypeBuilder.create(ForgeBloomeryData::new, block).build());
     }
-    ForgeBloomery(Properties p) { super(p.strength(3f).noOcclusion().lightLevel(s -> s.getValue(LIT) ? 15 : 0)); registerDefaultState(defaultBlockState().setValue(HORIZONTAL_FACING, Direction.NORTH).setValue(LIT, false).setValue(OPEN, false)); }
+    ForgeBloomery(Properties p) { super(p.strength(3f).lightLevel(s -> s.getValue(LIT) ? 15 : 0)); registerDefaultState(defaultBlockState().setValue(HORIZONTAL_FACING, Direction.NORTH).setValue(LIT, false).setValue(OPEN, false)); }
     @Override protected BlockState rotate(BlockState state, net.minecraft.world.level.block.Rotation rotation)
     { return state.setValue(HORIZONTAL_FACING, rotation.rotate(state.getValue(HORIZONTAL_FACING))); }
     @Override protected BlockState mirror(BlockState state, net.minecraft.world.level.block.Mirror mirror)

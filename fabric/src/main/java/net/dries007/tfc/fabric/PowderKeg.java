@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.fabricmc.fabric.api.transfer.v1.item.ItemStorage;
@@ -61,7 +62,7 @@ final class PowderKeg extends BaseEntityBlock implements net.dries007.tfc.fabric
         PowderKegMenu.register(); PowderKegConfig.register();
         ItemStorage.SIDED.registerForBlockEntity((data,side)-> PowderKegConfig.automation() && side==Direction.UP && data.ready() && !data.sealed() ? ContainerStorage.of(data,side) : Storage.empty(),type);
     }
-    private PowderKeg(Properties p) {super(p.mapColor(MapColor.WOOD).strength(2.5f).sound(BlockSoundSets.WOOD).noOcclusion().dynamicShape());registerDefaultState(defaultBlockState().setValue(SEALED,false).setValue(POWERED,false).setValue(LIT,false));}
+    private PowderKeg(Properties p) {super(p.mapColor(MapColor.WOOD).strength(2.5f).sound(BlockSoundSets.WOOD).noOcclusion().dynamicShape());registerDefaultState(defaultBlockState().setValue(SEALED,false).setValue(POWERED,true).setValue(LIT,false));}
     @Override public net.dries007.tfc.fabric.common.component.size.Size getSize(ItemStack stack) {return net.dries007.tfc.fabric.common.component.size.Size.HUGE;}
     @Override public net.dries007.tfc.fabric.common.component.size.Weight getWeight(ItemStack stack) {return stack.has(PotteryLegacyComponents.CONTENTS)?net.dries007.tfc.fabric.common.component.size.Weight.VERY_HEAVY:net.dries007.tfc.fabric.common.component.size.Weight.HEAVY;}
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b) {b.add(SEALED,POWERED,LIT);}
@@ -77,7 +78,7 @@ final class PowderKeg extends BaseEntityBlock implements net.dries007.tfc.fabric
     }
     private static InteractionResult interact(BlockState state,Level level,BlockPos pos,Player player,ItemStack held) {
         if(!(level instanceof ServerLevel server) || !(level.getBlockEntity(pos) instanceof PowderKegData data)) return InteractionResult.SUCCESS;
-        if(!data.ready()) {player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("This powderkeg contains unsupported saved data"));return InteractionResult.CONSUME;}
+        if(!data.ready()) {player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.fabric.recovery", state.getBlock().getName()));return InteractionResult.CONSUME;}
         if(held.isEmpty() && player.isShiftKeyDown()) {if(state.getValue(LIT)) data.setLit(server,false,player); else {data.seal(server,!state.getValue(SEALED));state.getSounds(level).placeSound().ifPresent(sound->level.playSound(null,pos,sound.value(),net.minecraft.sounds.SoundSource.BLOCKS,1,1));}}
         else if(player instanceof net.minecraft.server.level.ServerPlayer sp) PowderKegMenu.open(sp,data);
         return InteractionResult.SUCCESS;
@@ -109,10 +110,15 @@ final class PowderKeg extends BaseEntityBlock implements net.dries007.tfc.fabric
         return stack;
     }
     @Override protected List<ItemStack> getDrops(BlockState state,LootParams.Builder params) {
-        List<ItemStack> drops=super.getDrops(state,params); var entity=params.getOptionalParameter(LootContextParams.BLOCK_ENTITY);
-        for(ItemStack stack:drops) if(stack.is(asItem())) {
-            if(entity instanceof PowderKegData data) data.saveToDrop(stack,state);
-            modifyWeight(stack);
+        final List<ItemStack> drops = new ArrayList<>(super.getDrops(state, params));
+        if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof PowderKegData data)
+        {
+            ContainerLoot.transfer(drops, this, () -> {
+                final ItemStack stack = new ItemStack(this);
+                data.saveToDrop(stack, state);
+                modifyWeight(stack);
+                return stack;
+            });
         }
         return drops;
     }

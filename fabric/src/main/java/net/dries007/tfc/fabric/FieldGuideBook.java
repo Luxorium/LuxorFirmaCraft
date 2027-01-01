@@ -196,7 +196,7 @@ final class FieldGuideBook
                 if (!Float.isFinite(value)) throw new NumberFormatException(number);
                 return key.startsWith("heat:") ? heatTemperature(value, true) : SurvivalInventoryTabs.temperature(value);
             }
-            catch (NumberFormatException ignored) { return Component.literal("[UNKNOWN CONFIG: " + key + "]"); }
+            catch (NumberFormatException ignored) { return Component.translatable("tfc.fabric.guide.config", key); }
         }
         if (key.startsWith("climate."))
         {
@@ -219,7 +219,7 @@ final class FieldGuideBook
             }
         }
         final Component fallback = settings.get(key);
-        return fallback == null ? Component.literal("[UNKNOWN CONFIG: " + key + "]") : fallback;
+        return fallback == null ? Component.translatable("tfc.fabric.guide.config", key) : fallback;
     }
 
     static Component duration(long ticks)

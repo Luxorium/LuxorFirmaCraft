@@ -32,6 +32,7 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.levelgen.placement.PlacementContext;
 import net.minecraft.world.level.levelgen.placement.PlacementModifier;
+import net.minecraft.world.level.material.PushReaction;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -135,7 +136,7 @@ public final class Hydrothermal
     private static final class Column extends BubbleColumnBlock
     {
         private final Kind kind;
-        Column(Properties p, Kind kind) { super(p.noCollision().noLootTable()); this.kind = kind; }
+        Column(Properties p, Kind kind) { super(p.noCollision().replaceable().pushReaction(PushReaction.POPPED).noLootTable()); this.kind = kind; }
         @Override protected FluidState getFluidState(BlockState state) { return ((FlowingFluid) fluid(kind)).getSource(); }
         @Override protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity,
             InsideBlockEffectApplier effects, boolean inside)

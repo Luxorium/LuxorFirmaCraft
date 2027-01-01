@@ -4,6 +4,7 @@ package net.dries007.tfc.fabric;
 import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.Optional;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.message.v1.ServerMessageDecoratorEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -17,11 +18,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
@@ -70,6 +73,19 @@ public final class WorldRules
 
     static void register()
     {
+        final TagKey<Item> shovels = TagKey.create(Registries.ITEM, net.minecraft.resources.Identifier.parse("c:tools/shovel"));
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (!(level instanceof ServerLevel server) || player.isSpectator()) return InteractionResult.PASS;
+            final ItemStack tool = player.getItemInHand(hand);
+            if (!tool.is(ItemTags.SHOVELS) && !tool.is(shovels)) return InteractionResult.PASS;
+            final BlockPos pos = hit.getBlockPos();
+            if (!level.mayInteract(player, pos) || !player.mayUseItemAt(pos, hit.getDirection(), tool)) return InteractionResult.PASS;
+            final var decision = douse(server, pos, new AABB(pos), player);
+            if (decision == TFCEvents.Action.PASS) return InteractionResult.PASS;
+            if (decision == TFCEvents.Action.DENY) return InteractionResult.FAIL;
+            if (!player.isCreative()) tool.hurtAndBreak(1, player, hand);
+            return InteractionResult.SUCCESS;
+        });
         ServerMessageDecoratorEvent.EVENT.register(ServerMessageDecoratorEvent.CONTENT_PHASE, (sender, message) -> {
             final float chance = sender == null ? 0 : slurChance(sender);
             return chance <= 0 ? message : Component.literal(slur(message.getString(), chance, sender.getRandom()));
@@ -272,13 +288,26 @@ public final class WorldRules
     static void douse(ServerLevel level, AABB bounds, Player player)
     {
         for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, bounds, LivingEntity::isOnFire)) entity.clearFire();
-        BlockPos.betweenClosedStream(bounds).forEach(pos -> douse(level, pos.immutable(), player));
+        for (var axolotl : level.getEntitiesOfClass(net.minecraft.world.entity.animal.axolotl.Axolotl.class, bounds)) axolotl.rehydrate();
+        BlockPos.betweenClosedStream(bounds).forEach(pos -> douse(level, pos.immutable(), bounds, player));
     }
 
     /** Puts out whatever burns at this position. */
     static boolean douse(ServerLevel level, BlockPos pos, Player player)
     {
+        return douse(level, pos, new AABB(pos), player) == TFCEvents.Action.HANDLED;
+    }
+
+    private static TFCEvents.Action douse(ServerLevel level, BlockPos pos, AABB bounds, Player player)
+    {
         final BlockState state = level.getBlockState(pos);
+        final var decision = TFCEvents.DOUSE_FIRE.invoker().douse(level, pos, state, bounds, player);
+        if (decision != TFCEvents.Action.PASS) return decision;
+        return extinguish(level, pos, state, player) ? TFCEvents.Action.HANDLED : TFCEvents.Action.PASS;
+    }
+
+    private static boolean extinguish(ServerLevel level, BlockPos pos, BlockState state, Player player)
+    {
         if (state.isAir()) return false;
         if (state.is(BlockTags.FIRE)) { level.removeBlock(pos, false); hiss(level, pos); return true; }
         if (AbstractCandleBlock.isLit(state)) { AbstractCandleBlock.extinguish(null, state, level, pos); return true; }

@@ -19,8 +19,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BucketPickup;
 import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.FluidState;
@@ -39,7 +37,6 @@ abstract class StoneGroundFluid extends Block implements LiquidBlockContainer, B
         final Flow flow;
         Content(Flow flow) { this.flow=flow; }
         @Override public String getSerializedName() { return name().toLowerCase(Locale.ROOT); }
-        boolean fresh() { return this==WATER || flow!=null; }
         FluidState state()
         {
             if(this==EMPTY)return Fluids.EMPTY.defaultFluidState();
@@ -50,8 +47,6 @@ abstract class StoneGroundFluid extends Block implements LiquidBlockContainer, B
     }
 
     static final EnumProperty<Content> FLUID = EnumProperty.create("fluid", Content.class);
-    // Retain alpha saves and existing worldgen paths that used the vanilla property.
-    static final BooleanProperty WATERLOGGED = BlockStateProperties.WATERLOGGED;
 
     StoneGroundFluid(Properties properties)
     {
@@ -77,13 +72,12 @@ abstract class StoneGroundFluid extends Block implements LiquidBlockContainer, B
         if (!state.hasProperty(FLUID) || fluid.isEmpty()) return state;
         if (!canContain(fluid)) return null;
         final Content content = contentOf(fluid);
-        return state.setValue(FLUID, content).setValue(WATERLOGGED, content.fresh());
+        return state.setValue(FLUID, content);
     }
 
     private static Content content(BlockState state)
     {
-        final Content content = state.getValue(FLUID);
-        return content == Content.EMPTY && state.getValue(WATERLOGGED) ? Content.WATER : content;
+        return state.getValue(FLUID);
     }
 
     @Override
@@ -123,7 +117,7 @@ abstract class StoneGroundFluid extends Block implements LiquidBlockContainer, B
     public ItemStack pickupBlock(LivingEntity entity, LevelAccessor level, BlockPos pos, BlockState state)
     {
         final Content content = content(state);
-        if (content == Content.EMPTY || !level.setBlock(pos, state.setValue(FLUID, Content.EMPTY).setValue(WATERLOGGED, false), UPDATE_ALL)) return ItemStack.EMPTY;
+        if (content == Content.EMPTY || !level.setBlock(pos, state.setValue(FLUID, Content.EMPTY), UPDATE_ALL)) return ItemStack.EMPTY;
         return new ItemStack(content == Content.SALT_WATER ? LFC.item("bucket/salt_water") : Items.WATER_BUCKET);
     }
 

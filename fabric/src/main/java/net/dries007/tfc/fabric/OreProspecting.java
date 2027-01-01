@@ -65,6 +65,24 @@ final class OreProspecting extends Item
         @Override public Type<Result> type() { return TYPE; }
     }
 
+    /** New peers receive the result itself so add-ons never need to parse localized chat. */
+    record Sample(TFCEvents.Prospect result, Block block) implements CustomPacketPayload
+    {
+        static final Type<Sample> TYPE = new Type<>(LFC.id("prospect_sample"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Sample> CODEC = StreamCodec.composite(
+            net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8.map(TFCEvents.Prospect::valueOf, TFCEvents.Prospect::name), Sample::result,
+            net.minecraft.network.codec.ByteBufCodecs.registry(Registries.BLOCK), Sample::block, Sample::new);
+        @Override public Type<Sample> type() { return TYPE; }
+
+        Component text()
+        {
+            if (result == TFCEvents.Prospect.NOTHING) return Component.translatable("tfc.tooltip.propick.nothing");
+            final String suffix = result == TFCEvents.Prospect.FOUND ? "" : "_" + result.name().toLowerCase(java.util.Locale.ROOT);
+            return Component.translatable("tfc.tooltip.propick.found" + suffix,
+                Component.translatableWithFallback(block.getDescriptionId() + ".prospected", "%s", block.getName()));
+        }
+    }
+
     OreProspecting(Properties properties, int level)
     {
         super(properties);
@@ -84,30 +102,32 @@ final class OreProspecting extends Item
             final ItemStack stack = context.getItemInHand();
             player.getCooldowns().addCooldown(stack, 10);
             stack.hurtAndBreak(1, player, context.getHand());
-            Component result = prospect(level, pos, state);
-            if (ServerPlayNetworking.canSend(player, Result.TYPE)) ServerPlayNetworking.send(player, new Result(result));
-            else player.sendOverlayMessage(result);
+            final Sample sample = prospect(level, pos, state);
+            TFCEvents.PROSPECTED.invoker().after(player, sample.result(), sample.block());
+            if (ServerPlayNetworking.canSend(player, Sample.TYPE)) ServerPlayNetworking.send(player, sample);
+            else if (ServerPlayNetworking.canSend(player, Result.TYPE)) ServerPlayNetworking.send(player, new Result(sample.text()));
+            else player.sendOverlayMessage(sample.text());
         }
         return InteractionResult.SUCCESS;
     }
 
-    private Component prospect(Level level, BlockPos pos, BlockState state)
+    private Sample prospect(Level level, BlockPos pos, BlockState state)
     {
-        if (state.is(PROSPECTABLE)) return found("found", state.getBlock());
+        if (state.is(PROSPECTABLE)) return new Sample(TFCEvents.Prospect.FOUND, state.getBlock());
         // Preserve the TFC position hash so repeated samples at one location give the same false negative.
         final long seed = 19827384739241223L ^ pos.getX() * 501125321L ^ pos.getY() * 1136930381L ^ pos.getZ();
         final Random random = new Random((int) (seed * 0x27d4eb2d));
-        if (random.nextFloat() < falseNegativeChance) return Component.translatable("tfc.tooltip.propick.nothing");
+        if (random.nextFloat() < falseNegativeChance) return new Sample(TFCEvents.Prospect.NOTHING, state.getBlock());
 
         final Object2IntOpenHashMap<Block> samples = scan(level, pos);
-        if (samples.isEmpty()) return Component.translatable("tfc.tooltip.propick.nothing");
+        if (samples.isEmpty()) return new Sample(TFCEvents.Prospect.NOTHING, state.getBlock());
         final Block block = new ArrayList<>(samples.keySet()).get(random.nextInt(samples.size()));
         final int count = samples.getInt(block);
-        if (count < 10) return found("found_traces", block);
-        if (count < 20) return found("found_small", block);
-        if (count < 40) return found("found_medium", block);
-        if (count < 80) return found("found_large", block);
-        return found("found_very_large", block);
+        if (count < 10) return new Sample(TFCEvents.Prospect.TRACES, block);
+        if (count < 20) return new Sample(TFCEvents.Prospect.SMALL, block);
+        if (count < 40) return new Sample(TFCEvents.Prospect.MEDIUM, block);
+        if (count < 80) return new Sample(TFCEvents.Prospect.LARGE, block);
+        return new Sample(TFCEvents.Prospect.VERY_LARGE, block);
     }
 
     static Object2IntOpenHashMap<Block> scan(Level level, BlockPos pos)
@@ -147,11 +167,6 @@ final class OreProspecting extends Item
             }
         }
         return samples;
-    }
-
-    private static Component found(String key, Block block)
-    {
-        return Component.translatable("tfc.tooltip.propick." + key, Component.translatableWithFallback(block.getDescriptionId() + ".prospected", "%s", block.getName()));
     }
 
     @Override

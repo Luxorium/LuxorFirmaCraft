@@ -46,7 +46,7 @@ final class WoodLectern extends LecternBlock
     private static boolean blocked(Level level,BlockPos pos,Player player)
     {
         if(level.getBlockEntity(pos) instanceof Data data && data.unresolved!=null)
-        { if(!level.isClientSide()) player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("This lectern contains unsupported saved book data")); return true; }
+        { if(!level.isClientSide()) player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.fabric.recovery", level.getBlockState(pos).getBlock().getName())); return true; }
         return false;
     }
     @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,BlockHitResult hit)

@@ -14,10 +14,7 @@ import net.minecraft.tags.TagKey;
 import java.util.Map;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.util.Prediction;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
@@ -41,7 +38,6 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.material.PushReaction;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -57,12 +53,13 @@ class WildPlant extends Block
 
     WildPlant(Properties p, String species)
     {
-        this(p, species, false);
+        this(species, p.strength(0).sound(BlockSoundSets.GRASS).randomTicks()
+            .pushReaction(species == null ? PushReaction.POPPED : PushReaction.PUSH_PULL));
     }
 
-    private WildPlant(Properties p, String species, boolean crop)
+    private WildPlant(String species, Properties p)
     {
-        super(p.noCollision().noOcclusion().strength(crop ? 0.4f : 0).sound(crop ? BlockSoundSets.CROP : BlockSoundSets.GRASS).pushReaction(PushReaction.POPPED).randomTicks());
+        super(p.noCollision().noOcclusion());
         this.species = species;
     }
 
@@ -100,8 +97,7 @@ class WildPlant extends Block
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(BlockStateProperties.AGE_3); }
         @Override protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos)
         {
-            final var fluid = GroundFluidBlock.Content.of(level.getFluidState(pos.below()));
-            return fluid != null && fluid.fresh();
+            return level.getFluidState(pos.below()).is(AquaticPlants.FRESH_WATER);
         }
         @Override protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
             Direction direction, BlockPos neighborPos, BlockState neighbor, RandomSource random)
@@ -382,7 +378,7 @@ class WildPlant extends Block
 
         Crop(Properties p)
         {
-            super(p, null, true);
+            super(null, p.strength(0.4f).sound(BlockSoundSets.CROP).pushReaction(PushReaction.POPPED).randomTicks());
             registerDefaultState(defaultBlockState().setValue(MATURE, false));
         }
 
@@ -430,7 +426,7 @@ class WildPlant extends Block
         {
             super(properties);
             this.fruit = fruit;
-            BlockState state = defaultBlockState();
+            BlockState state = defaultBlockState().setValue(MATURE, true);
             for (BooleanProperty property : SIDES.values()) state = state.setValue(property, false);
             registerDefaultState(state);
         }
@@ -538,72 +534,6 @@ class WildPlant extends Block
                     level.setBlock(pos.below(), Blocks.AIR.defaultBlockState(), UPDATE_ALL | UPDATE_SUPPRESS_DROPS);
             }
             return super.playerWillDestroy(level, pos, state, player);
-        }
-    }
-
-    static final class Twig extends WildPlant implements WoodWater
-    {
-        private static final VoxelShape SHAPE = box(2, 0, 2, 14, 2, 14);
-
-        Twig(Properties p)
-        {
-            super(p, null);
-            registerDefaultState(defaultBlockState().setValue(WoodWater.FLUID, WoodWater.Content.EMPTY));
-        }
-
-        @Override
-        protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder)
-        {
-            builder.add(WoodWater.FLUID);
-        }
-
-        @Override
-        public BlockState getStateForPlacement(BlockPlaceContext context)
-        {
-            return defaultBlockState().setValue(WoodWater.FLUID, WoodWater.of(context.getLevel().getFluidState(context.getClickedPos())));
-        }
-
-        @Override
-        protected FluidState getFluidState(BlockState state)
-        {
-            return WoodWater.fluid(state);
-        }
-
-        @Override
-        protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
-            Direction direction, BlockPos neighborPos, BlockState neighbor, RandomSource random)
-        {
-            final FluidState fluid = WoodWater.fluid(state);
-            if (!fluid.isEmpty()) ticks.scheduleTick(pos, fluid.getType(), fluid.getType().getTickDelay(level));
-            return direction == Direction.DOWN && !state.canSurvive(level, pos)
-                ? state.getFluidState().createLegacyBlock() : state;
-        }
-
-        @Override
-        protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) { return SHAPE; }
-
-        @Override
-        protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos)
-        {
-            final BlockPos below = pos.below();
-            return level.getBlockState(below).isFaceSturdy(level, below, Direction.UP);
-        }
-
-        @Override
-        protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit)
-        {
-            return useWithoutItem(state, level, pos, player, hit);
-        }
-
-        @Override
-        protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit)
-        {
-            if (level instanceof ServerLevel server && server.mayInteract(player, pos) && server.setBlock(pos, state.getFluidState().createLegacyBlock(), UPDATE_ALL) && !player.isCreative())
-            {
-                for (ItemStack drop : getDrops(state, server, pos, null, player, ItemStack.EMPTY))
-                    player.getInventory().placeItemBackInInventory(drop, Prediction.SERVER_ONLY);
-            }
-            return InteractionResult.SUCCESS;
         }
     }
 }

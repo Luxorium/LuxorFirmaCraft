@@ -23,7 +23,7 @@ def generate(output):
                  'axolotl_tries_to_find', 'dolphin_tries_to_find', 'frog_tries_to_find_land_near'):
         add_tag(output / f'data/minecraft/tags/fluid/{name}.json', waters)
     add_tag(output / 'data/minecraft/tags/fluid/bubble_column_can_occupy.json', ['tfc:river_water'])
-    add_tag(output / 'data/tfc/tags/fluid/fresh_water.json', ['minecraft:water', 'tfc:river_water'])
+    add_tag(output / 'data/tfc/tags/fluid/fresh_water.json', ['minecraft:water'])
     add_tag(output / 'data/tfc/tags/fluid/salt_water.json', ['tfc:salt_water', 'tfc:flowing_salt_water'])
     return {'fluid/river_water', 'fluid/salt_water'}, {'bucket/salt_water'}
 

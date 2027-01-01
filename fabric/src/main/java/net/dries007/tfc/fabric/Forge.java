@@ -33,6 +33,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -69,7 +70,7 @@ final class Forge extends BaseEntityBlock
             return InteractionResult.SUCCESS;
         });
     }
-    Forge(Properties p) { super(p.strength(0.2f).sound(TFCSounds.CHARCOAL).noOcclusion().lightLevel(state -> state.getValue(HEAT) * 2)); registerDefaultState(defaultBlockState().setValue(HEAT, 0)); }
+    Forge(Properties p) { super(p.strength(0.2f).randomTicks().sound(TFCSounds.CHARCOAL).pushReaction(PushReaction.POPPED).lightLevel(state -> state.getValue(HEAT) * 2)); registerDefaultState(defaultBlockState().setValue(HEAT, 0)); }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> b) { b.add(HEAT); }
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new ForgeData(pos, state); }
     @Override public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type)
@@ -81,6 +82,14 @@ final class Forge extends BaseEntityBlock
             entity.hurtServer(server, entity.damageSources().hotFloor(), 1f);
         super.stepOn(level, pos, state, entity);
     }
+    @Override
+    protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
+    {
+        if (state.getValue(HEAT) == 0) return;
+        if (valid(level, pos)) Firepit.spreadFire(level, pos.above(), random, 3);
+        else level.setBlockAndUpdate(pos, state.setValue(HEAT, 0));
+    }
+
     @Override public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random)
     {
         if (state.getValue(HEAT) == 0) return;

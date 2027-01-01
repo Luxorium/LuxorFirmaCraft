@@ -26,7 +26,7 @@ public abstract class CalendarNativeTimeMixin
         if (!CalendarSystem.managesClock(source.getServer()) || !clock.is(WorldClocks.OVERWORLD)) return;
         if (ticks <= 0)
         {
-            source.sendFailure(Component.literal("Time must advance by a positive number of ticks."));
+            source.sendFailure(Component.translatable("tfc.fabric.calendar.positive"));
             cir.setReturnValue(0);
             return;
         }
@@ -38,7 +38,7 @@ public abstract class CalendarNativeTimeMixin
         }
         catch (ArithmeticException e)
         {
-            source.sendFailure(Component.literal("That time exceeds the calendar's range."));
+            source.sendFailure(Component.translatable("tfc.fabric.calendar.range"));
             cir.setReturnValue(0);
         }
     }

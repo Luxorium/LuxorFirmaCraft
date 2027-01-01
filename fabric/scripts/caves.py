@@ -22,72 +22,32 @@ import net.dries007.tfc.world.noise.Noise3D;
 
 ''' + code)
 
-    bindings = {}
-    steps = []
-
-    def bind(name):
-        namespace, key = name.split(':')
-        if namespace != 'minecraft' or not re.fullmatch('[a-z0-9_]+', key):
-            raise ValueError(name)
-        bindings[key] = f'        final Noise3D {key} = net.dries007.tfc.LegacyTerrainNoise.create(parameters, positionalRandomFactory, Noises.{key.upper()});'
-        return key
-
-    def expression(node):
-        if isinstance(node, (int, float)):
-            return str(float(node))
-        if node == 'minecraft:y':
-            return 'y'
-        op = node['type'].removeprefix('minecraft:')
-        if op == 'noise':
-            sx, sy = node['xz_scale'], node['y_scale']
-            return f"{bind(node['noise'])}.noise(x * {sx}, y * {sy}, z * {sx})"
-        if op in ('add', 'mul', 'min'):
-            a, b = expression(node['argument1']), expression(node['argument2'])
-            if op == 'min':
-                return f'Math.min({a}, {b})'
-            return f"({a} {'+' if op == 'add' else '*'} {b})"
-        if op == 'square':
-            return f"square({expression(node['argument'])})"
-        if op == 'abs':
-            return f"Math.abs({expression(node['argument'])})"
-        if op == 'clamp':
-            return f"Math.clamp({expression(node['input'])}, {node['min']}, {node['max']})"
-        if op == 'y_clamped_gradient':
-            return f"Mth.clampedMap(y, {node['from_y']}, {node['to_y']}, {node['from_value']}, {node['to_value']})"
-        if op == 'cache_once':
-            return expression(node['argument'])
-        if op == 'range_choice':
-            test = expression(node['input'])
-            return (f"({test} >= {node['min_inclusive']} && {test} < {node['max_exclusive']} ? "
-                    f"{expression(node['when_in_range'])} : {expression(node['when_out_of_range'])})")
-        if op in ('tfc:spaghetti2d', 'tfc:spaghetti3d'):
-            kind = op[-2:].upper()
-            keys = ('rarity', 'thickness', 'elevation') if kind == '2D' else ('rarity', 'thickness')
-            args = ['(x, y, z) -> ' + expression(node[k]) for k in keys]
-            args.extend(bind(node[k]) for k in (('noise',) if kind == '2D' else ('noise1', 'noise2')))
-            steps.append(f"        final Noise3D tunnels{kind} = new Spaghetti{kind}(" + ',\n            '.join(args) + ');')
-            return f'tunnels{kind}.noise(x, y, z)'
-        raise ValueError(f'Unconverted cave node {op}')
-
     names = dict(re.findall(r'\b([A-Z_]+) = key\("([a-z_]+)"\)', read('world/density/TFCDensityFunctions')))
     sampler = read('world/noise/NoiseSampler')
     fields = re.findall(r'this\.(\w+) = create\(functions, TFCDensityFunctions\.(\w+)\);', sampler)
     if len(fields) != 5:
         raise ValueError('Unexpected upstream cave pipeline')
+    steps = ['        final var resolver = new net.dries007.tfc.density.CaveGraph.Resolver(seed, positionalRandomFactory, parameters, functions, settings);']
     for field, key in fields:
+        # Standalone samplers (without a world registry) use the same graph as the data pack.
         graph = json.loads((folder / (names[key] + '.json')).read_text())
-        steps.append(f'        this.{field} = (x, y, z) -> {expression(graph)};')
-    sampler = sampler[:sampler.index('        this.noiseCaves =')] + '\n'.join([*bindings.values(), *steps]) + '\n' + sampler[sampler.index('        this.barrierNoise ='):]
-    sampler = sampler[:sampler.index('    private DensityFunction create')] + '    private static double square(double v) { return v * v; }\n}\n'
-    sampler = sampler.replace(', HolderGetter<DensityFunction> functions', '').replace('NormalNoise.NoiseParameters', 'NormalNoise')
-    sampler = re.sub(r'import .*\.(ResourceKey|DensityFunction|TFCDensityFunctions);\n', '', sampler)
+        literal = json.dumps(json.dumps(graph, separators=(',', ':')))
+        steps.append(f'        this.{field} = resolver.resolve("{names[key]}", {literal});')
+    sampler = sampler[:sampler.index('        this.noiseCaves =')] + '\n'.join(steps) + '\n' + sampler[sampler.index('        this.barrierNoise ='):]
+    sampler = sampler[:sampler.index('    private DensityFunction create')] + '}\n'
+    sampler = sampler.replace('NormalNoise.NoiseParameters', 'NormalNoise')
+    sampler = sampler.replace('import net.minecraft.world.level.levelgen.DensityFunction;',
+        'import net.minecraft.world.level.levelgen.densityfunction.DensityFunction;\nimport net.minecraft.world.level.levelgen.NoiseGeneratorSettings;')
+    sampler = sampler.replace('    public NoiseSampler(long seed, HolderGetter<NormalNoise> parameters, HolderGetter<DensityFunction> functions)', '''    public NoiseSampler(long seed, HolderGetter<NormalNoise> parameters)
+    {
+        this(seed, parameters, null, null);
+    }
+
+    public NoiseSampler(long seed, HolderGetter<NormalNoise> parameters, HolderGetter<DensityFunction> functions, NoiseGeneratorSettings settings)''')
+    sampler = re.sub(r'import .*\.(ResourceKey|TFCDensityFunctions);\n', '', sampler)
     sampler = sampler.replace('public final DensityFunction', 'public final Noise3D').replace('public final NormalNoise', 'public final Noise3D')
     sampler = sampler.replace('Noises.instantiate(parameters, positionalRandomFactory, Noises.AQUIFER_BARRIER)',
                               'net.dries007.tfc.LegacyTerrainNoise.create(parameters, positionalRandomFactory, Noises.AQUIFER_BARRIER)')
-    sampler = sampler.replace('import net.minecraft.core.HolderGetter;', '''import net.minecraft.core.HolderGetter;
-import net.minecraft.util.Mth;
-import net.dries007.tfc.world.density.Spaghetti2D;
-import net.dries007.tfc.world.density.Spaghetti3D;''')
     emit('world/noise/NoiseSampler', sampler)
     emit('world/noise/ChunkNoiseSamplingSettings', read('world/noise/ChunkNoiseSamplingSettings'))
 

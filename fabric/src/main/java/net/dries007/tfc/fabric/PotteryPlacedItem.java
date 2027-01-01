@@ -171,7 +171,7 @@ final class PotteryPlacedItem extends Block implements EntityBlock
         if (!(level instanceof ServerLevel server) || !(level.getBlockEntity(pos) instanceof Data data)) return InteractionResult.SUCCESS;
         if (data.unresolved != null)
         {
-            player.sendOverlayMessage(Component.literal("These placed items contain unsupported saved data"));
+            player.sendOverlayMessage(Component.translatable("tfc.fabric.recovery", level.getBlockState(pos).getBlock().getName()));
             return InteractionResult.CONSUME;
         }
         if (allowKiln && !held.isEmpty() && !player.isShiftKeyDown() && PotteryKiln.convertPlaced(server, pos, data, held, player)) return InteractionResult.SUCCESS;

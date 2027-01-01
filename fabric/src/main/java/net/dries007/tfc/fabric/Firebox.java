@@ -36,7 +36,7 @@ final class Firebox extends BaseEntityBlock
         type=Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,LFC.id("firebox"),FabricBlockEntityTypeBuilder.create(FireboxData::new,block).build());
         FireboxConfig.register(); FireboxMenu.register(); ItemStorage.SIDED.registerForBlockEntity(FireboxData::storage,type);
     }
-    private Firebox(Properties p) { super(p.strength(3).sound(BlockSoundSets.METAL).lightLevel(s->s.getValue(LIT)?15:0)); registerDefaultState(defaultBlockState().setValue(LIT,false)); }
+    private Firebox(Properties p) { super(p.strength(6).sound(BlockSoundSets.COPPER).lightLevel(s->s.getValue(LIT)?15:0)); registerDefaultState(defaultBlockState().setValue(LIT,false)); }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b) { b.add(LIT); }
     @Override public BlockEntity newBlockEntity(BlockPos p,BlockState s) { return new FireboxData(p,s); }
     @Override protected RenderShape getRenderShape(BlockState state) { return RenderShape.MODEL; }

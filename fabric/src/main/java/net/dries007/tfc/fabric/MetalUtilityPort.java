@@ -37,7 +37,7 @@ final class MetalUtilityPort
         LFC.item("metal/tuyere/" + metal, p -> new Item(p.rarity(rarity).durability(uses).enchantable(enchantment)));
         LFC.item("metal/fishing_rod/" + metal, p -> new FishingRod(p.rarity(rarity).durability(uses).enchantable(1), metal));
         LFC.item("metal/shears/" + metal, p -> new ShearsItem(p.rarity(rarity).durability(uses)
-            .delayedComponent(DataComponents.TOOL, ShearsItem::createToolProperties).dispensed(DispenseBehaviorIds.SHEARS)));
+            .dispensed(DispenseBehaviorIds.SHEARS)));
         // Upstream blocks a tier-dependent fraction of melee damage, but all
         // blockable projectile damage. The two reductions are additive.
         final float blocked = 0.25f + 0.75f * Math.clamp(attack / 12f, 0f, 1f);

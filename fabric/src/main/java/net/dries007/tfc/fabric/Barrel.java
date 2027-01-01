@@ -74,7 +74,7 @@ final class Barrel extends BaseEntityBlock implements net.dries007.tfc.fabric.co
     static void register(Iterable<String> species)
     {
         Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE, LFC.id("barrel"), LEGACY);
-        final Block rack = LFC.block("barrel_rack", p -> new BarrelRack(p.mapColor(MapColor.WOOD).strength(2.5f).sound(BlockSoundSets.WOOD).ignitedByLava().noOcclusion()));
+        final Block rack = LFC.block("barrel_rack", p -> new BarrelRack(p.mapColor(MapColor.WOOD).strength(4f).sound(BlockSoundSets.WOOD).ignitedByLava()));
         FlammableBlockRegistry.getDefaultInstance().add(rack, 5, 20);
         final List<Block> blocks = new ArrayList<>();
         final List<net.minecraft.world.item.Item> items = new ArrayList<>();
@@ -151,7 +151,7 @@ final class Barrel extends BaseEntityBlock implements net.dries007.tfc.fabric.co
     @Override protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit)
     {
         if (!(level.getBlockEntity(pos) instanceof BarrelData barrel)) return InteractionResult.PASS;
-        if (!barrel.canInteract()) return unavailable(player);
+        if (!barrel.canInteract()) return unavailable(player, state);
         if (stack.isEmpty() && player.isShiftKeyDown()) return sneak(level, pos, state, barrel, player, hit);
         if (stack.is(LFC.item("barrel_rack")) && state.getValue(FACING) != Direction.UP && !state.getValue(RACK))
         {
@@ -171,7 +171,7 @@ final class Barrel extends BaseEntityBlock implements net.dries007.tfc.fabric.co
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit)
     {
         if (!(level.getBlockEntity(pos) instanceof BarrelData barrel)) return InteractionResult.PASS;
-        if (!barrel.canInteract()) return unavailable(player);
+        if (!barrel.canInteract()) return unavailable(player, state);
         if (player.isShiftKeyDown()) return sneak(level, pos, state, barrel, player, hit);
         if (player instanceof ServerPlayer server) BarrelMenu.open(server, barrel);
         return InteractionResult.SUCCESS;
@@ -197,10 +197,10 @@ final class Barrel extends BaseEntityBlock implements net.dries007.tfc.fabric.co
         BuiltInRegistries.SOUND_EVENT.getOptional(net.minecraft.resources.Identifier.withDefaultNamespace("block.wood.place"))
             .ifPresent(sound -> level.playSound(null, pos, sound, SoundSource.BLOCKS, 1f, 0.85f));
     }
-    private static InteractionResult unavailable(Player player)
+    private static InteractionResult unavailable(Player player, BlockState state)
     {
         if (player instanceof ServerPlayer server)
-            server.sendOverlayMessage(net.minecraft.network.chat.Component.literal("This barrel contains data that could not be loaded."));
+            server.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.fabric.recovery", state.getBlock().getName()));
         return InteractionResult.FAIL;
     }
     static InteractionResult toggle(Level level, BlockPos pos, BlockState state, BarrelData barrel)
@@ -248,12 +248,16 @@ final class Barrel extends BaseEntityBlock implements net.dries007.tfc.fabric.co
 
     @Override protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params)
     {
-        final BlockEntity entity = params.getOptionalParameter(LootContextParams.BLOCK_ENTITY);
-        if (!(entity instanceof BarrelData barrel) || barrel.getLevel() == null) return super.getDrops(state, params);
-        final ItemStack stack = !state.getValue(SEALED) && barrel.canInteract() ? new ItemStack(this) : filled(state, barrel);
-        // A player leaves the rack standing, see destroy. Anything else takes the rack down too.
-        return state.getValue(RACK) && !(params.getOptionalParameter(LootContextParams.THIS_ENTITY) instanceof Player)
-            ? List.of(stack, new ItemStack(LFC.item("barrel_rack"))) : List.of(stack);
+        final List<ItemStack> drops = new ArrayList<>(super.getDrops(state, params));
+        if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof BarrelData barrel && barrel.getLevel() != null)
+        {
+            if (state.getValue(SEALED) || !barrel.canInteract())
+                ContainerLoot.transfer(drops, this, () -> filled(state, barrel));
+            // A player leaves the rack standing, see destroy. Anything else takes the rack down too.
+            if (state.getValue(RACK) && !(params.getOptionalParameter(LootContextParams.THIS_ENTITY) instanceof Player))
+                drops.add(new ItemStack(LFC.item("barrel_rack")));
+        }
+        return drops;
     }
     private ItemStack filled(BlockState state, BarrelData barrel)
     {

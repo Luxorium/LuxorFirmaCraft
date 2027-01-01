@@ -51,7 +51,9 @@ final class CastingClient extends AbstractContainerScreen<CastingMenu>
             if (vessel && held != null && held.nonEmptyItemCopyStream().findAny().isPresent())
                 tooltip.add(Component.translatable("tfc.tooltip.small_vessel.still_has_unmelted_items").withStyle(ChatFormatting.RED));
             if (!molten && recipe != null && charge.amount() == recipe.amount())
-                tooltip.add(Component.literal("Sneak + use to release").withStyle(ChatFormatting.GREEN));
+                tooltip.add(Component.translatable("tfc.fabric.casting.release",
+                    Minecraft.getInstance().options.keyShift.getTranslatedKeyMessage(),
+                    Minecraft.getInstance().options.keyUse.getTranslatedKeyMessage()).withStyle(ChatFormatting.GREEN));
         });
     }
 

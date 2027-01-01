@@ -72,8 +72,14 @@ final class FieldGuideWorldPreview
         HudElementRegistry.addLast(LFC.id("guide_multiblock_preview"), gui -> {
             final Minecraft client = Minecraft.getInstance();
             if (selection == null || client.gui.screen() != null || client.gui.hud.isHidden()) return;
-            Component hint = Component.literal(anchor == null ? "Right-click to anchor · Sneak + right-click to close" : "Sneak + right-click to close structure preview");
-            gui.centeredText(client.font, hint, gui.guiWidth() / 2, 14, 0xffffffff);
+            final Component hint = Component.translatable(anchor == null ? "tfc.fabric.guide.preview" : "tfc.fabric.guide.close",
+                client.options.keyUse.getTranslatedKeyMessage(), client.options.keyShift.getTranslatedKeyMessage());
+            int y = 14;
+            for (var line : client.font.split(hint, Math.max(80, gui.guiWidth() - 20)))
+            {
+                gui.centeredText(client.font, line, gui.guiWidth() / 2, y, 0xffffffff);
+                y += client.font.lineHeight;
+            }
         });
         LevelExtractionEvents.END_EXTRACTION.register(context -> extract(context.level()));
         LevelRenderEvents.COLLECT_SUBMITS.register(context -> {

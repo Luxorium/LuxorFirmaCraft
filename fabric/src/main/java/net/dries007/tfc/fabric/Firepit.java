@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.fabricmc.fabric.api.transfer.v1.item.ItemStorage;
 import net.minecraft.core.BlockPos;
+import net.fabricmc.fabric.api.registry.FlammableBlockRegistry;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
 import net.minecraft.core.particles.ParticleTypes;
@@ -48,7 +49,6 @@ import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
-import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -108,7 +108,9 @@ class Firepit extends BaseEntityBlock
             final BlockPos clicked = hit.getBlockPos(), target = clicked.relative(hit.getDirection());
             if (!level.mayInteract(player, clicked) || !level.mayInteract(player, target)
                 || !player.mayUseItemAt(target, hit.getDirection(), stack)) return InteractionResult.PASS;
-            if (!FiremakingTargets.start(server, clicked, hit.getDirection(), player, true, 1f)) return InteractionResult.PASS;
+            final var action = FiremakingTargets.attempt(server, clicked, hit.getDirection(), player, stack, true, 1f);
+            if (action == TFCEvents.Action.DENY) return InteractionResult.FAIL;
+            if (action == TFCEvents.Action.PASS) return InteractionResult.PASS;
             if (stack.is(Items.FLINT_AND_STEEL)) level.playSound(null, clicked, SoundEvents.FLINTANDSTEEL_USE, SoundSource.BLOCKS, 1f, .8f + level.getRandom().nextFloat() * .4f);
             else if (stack.is(Items.FIRE_CHARGE)) level.playSound(null, clicked, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS, 1f, 1f);
             if (!player.isCreative())
@@ -120,10 +122,16 @@ class Firepit extends BaseEntityBlock
         });
     }
 
-    Firepit(Properties p)
+    private final boolean stove;
+
+    Firepit(Properties p) { this(p, false); }
+
+    Firepit(Properties p, boolean stove)
     {
-        super(p.strength(0.4f).noOcclusion().sound(BlockSoundSets.STONE).pushReaction(PushReaction.IMMOVEABLE)
+        super(p.strength(stove ? 3f : 0.4f).randomTicks().noOcclusion()
+            .sound(stove ? BlockSoundSets.METAL : BlockSoundSets.NETHER_WART)
             .lightLevel(state -> state.getValue(LIT) ? 15 : 0));
+        this.stove = stove;
         registerDefaultState(defaultBlockState().setValue(LIT, false).setValue(HORIZONTAL_AXIS, Direction.Axis.X).setValue(LOGS, 0).setValue(SMOKE_LEVEL, 0).setValue(LOG_STAGE, LOG_STAGE_CODES.length - 1));
     }
 
@@ -163,6 +171,34 @@ class Firepit extends BaseEntityBlock
     }
 
     @Override
+    protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
+    {
+        if (state.getValue(LIT) && !stove)
+            spreadFire(level, pos, random, 2);
+    }
+
+    static void spreadFire(ServerLevel level, BlockPos pos, RandomSource random, int radius)
+    {
+        if (!level.canSpreadFireAround(pos)) return;
+        for (int i = 0; i < radius; i++)
+        {
+            pos = pos.relative(Direction.Plane.HORIZONTAL.getRandomDirection(random));
+            if (level.getRandom().nextFloat() < 0.25f) pos = pos.above();
+            if (!level.isEmptyBlock(pos)) return;
+            for (Direction face : Direction.values())
+            {
+                final BlockState neighbor = level.getBlockState(pos.relative(face));
+                final var fuel = FlammableBlockRegistry.getDefaultInstance().get(neighbor.getBlock());
+                if (fuel != null && fuel.getBurnOdds() > 0 && neighbor.getFluidState().isEmpty())
+                {
+                    level.setBlockAndUpdate(pos, Blocks.FIRE.defaultBlockState());
+                    return;
+                }
+            }
+        }
+    }
+
+    @Override
     public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random)
     {
         if (!state.getValue(LIT)) return;
@@ -197,8 +233,8 @@ class Firepit extends BaseEntityBlock
     Block attachment(ItemStack stack)
     {
         if (this instanceof FirepitPot || this instanceof FirepitGrill) return null;
-        if (stack.is(LFC.item("ceramic/pot"))) return LFC.block(this instanceof FirepitStove ? "stove_pot" : "pot");
-        return !(this instanceof FirepitStove) && stack.is(LFC.item("wrought_iron_grill")) ? LFC.block("grill") : null;
+        if (stack.is(LFC.item("ceramic/pot"))) return LFC.block(stove ? "stove_pot" : "pot");
+        return !stove && stack.is(LFC.item("wrought_iron_grill")) ? LFC.block("grill") : null;
     }
 
     @Override
@@ -214,7 +250,7 @@ class Firepit extends BaseEntityBlock
             }
             return InteractionResult.SUCCESS;
         }
-        if (this instanceof FirepitStove && stack.is(LFC.item("wrought_iron_grill"))) return InteractionResult.FAIL;
+        if (stove && stack.is(LFC.item("wrought_iron_grill"))) return InteractionResult.FAIL;
         if (stack.is(LFC.item("firestarter")) || stack.is(LFC.item("flint_and_pyrite"))) return InteractionResult.PASS;
         if (stack.is(FUEL) && Fuel.get(stack) != null && level.getBlockEntity(pos) instanceof FirepitData pit)
         {

@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.level.pathfinder.PathComputationType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -27,7 +28,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 final class ForgePile extends Block
 {
     static final IntegerProperty LAYERS = BlockStateProperties.LAYERS;
-    ForgePile(Properties properties) { super(properties.strength(0.2f).sound(TFCSounds.CHARCOAL).noOcclusion()); registerDefaultState(defaultBlockState().setValue(LAYERS, 1)); }
+    ForgePile(Properties properties) { super(properties.strength(0.2f).sound(TFCSounds.CHARCOAL).pushReaction(PushReaction.POPPED)); registerDefaultState(defaultBlockState().setValue(LAYERS, 1)); }
     static void registerBreakHandler()
     {
         PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, entity) -> {

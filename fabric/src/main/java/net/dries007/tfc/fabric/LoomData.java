@@ -60,7 +60,7 @@ class LoomData extends BlockEntity
 
     InteractionResult use(ServerLevel level, Player player, InteractionHand hand)
     {
-        if (unresolved != null) { player.sendOverlayMessage(Component.literal("This loom contains unsupported saved data")); return InteractionResult.FAIL; }
+        if (unresolved != null) { player.sendOverlayMessage(Component.translatable("tfc.fabric.recovery", getBlockState().getBlock().getName())); return InteractionResult.FAIL; }
         ItemStack input = slots.get(0), held = player.getItemInHand(hand);
         if (player.isShiftKeyDown())
         {

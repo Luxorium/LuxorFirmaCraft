@@ -16,14 +16,14 @@ final class FluidHelpers
         if (state.getFluidState().getType() == fluid && !state.getFluidState().isSource() && isEmptyFluid(state)) return fluid.defaultFluidState().createLegacyBlock();
         return WorldTypes.fill(state, fluid);
     }
-    static @Nullable BlockState fillWithFluid(BlockState state, FluidState fluid) 
+    static @Nullable BlockState fillWithFluid(BlockState state, FluidState fluid)
     {
         if (!fluid.isEmpty() && !fluid.isSource()) return null;
         final BlockState filled = fillWithFluid(state, fluid.getType());
-        if (fluid.isEmpty() || filled != null && filled.getFluidState() == fluid) return filled;
+        if (filled == null || fluid.isEmpty() || filled.getFluidState() == fluid) return filled;
         // Keep the direction of river water
         for (BlockState candidate : state.getBlock().getStateDefinition().getPossibleStates())
-            if (candidate.getFluidState() == fluid && matches(filled == null ? state : filled, candidate)) return candidate;
+            if (candidate.getFluidState() == fluid && matches(filled, candidate)) return candidate;
         return filled;
     }
     /** Whether only the fluid differs. */

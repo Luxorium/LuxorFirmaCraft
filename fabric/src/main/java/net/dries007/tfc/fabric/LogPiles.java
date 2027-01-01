@@ -143,7 +143,7 @@ final class LogPiles
     }
     static final class Pile extends BaseEntityBlock
     {
-        Pile(Properties p) { super(p.strength(.6f).sound(BlockSoundSets.WOOD).noOcclusion()); registerDefaultState(defaultBlockState().setValue(HORIZONTAL_AXIS,Direction.Axis.X).setValue(COUNT,1)); }
+        Pile(Properties p) { super(p.strength(.6f).sound(BlockSoundSets.WOOD)); registerDefaultState(defaultBlockState().setValue(HORIZONTAL_AXIS,Direction.Axis.X).setValue(COUNT,1)); }
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b) { b.add(HORIZONTAL_AXIS,COUNT); }
         @Override public BlockEntity newBlockEntity(BlockPos p,BlockState s) { return new LogPileData(p,s); }
         @Override protected RenderShape getRenderShape(BlockState s) { return RenderShape.MODEL; }

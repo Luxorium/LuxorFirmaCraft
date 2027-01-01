@@ -32,7 +32,7 @@ final class FlintAndPyrite extends Item
             float chance=(float)FiremakingConfig.flintAndPyriteChance();
             boolean strong=level.getRandom().nextFloat()<chance;
             float creationChance=level.isRainingAt(pos.above()) ? .3f : chance;
-            FiremakingTargets.start(server,pos,hit.getDirection(),player,strong,creationChance);
+            FiremakingTargets.attempt(server, pos, hit.getDirection(), player, stack, strong, creationChance);
         }
         return InteractionResult.CONSUME;
     }

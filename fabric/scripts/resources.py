@@ -182,12 +182,18 @@ def translate_brand(target):
             lang[key] = re.sub('TFC', 'LuxorFirmaCraft' if key.endswith('.title') else 'LFC', value, flags=re.I)
         lang[keys[0]] = 'LuxorFirmaCraft'
         lang['subtitles.entity.tfc.tfc_wolf.howl'] = HOWLS.get(path.stem, 'Wolf howls')
+        prompts = FABRIC / 'lang' / path.name
+        if prompts.is_file():
+            additions = json.loads(prompts.read_text(encoding='utf-8'))
+            conflicts = lang.keys() & additions.keys()
+            if conflicts:
+                raise ValueError(f'{path.name} shadows existing translations: {sorted(conflicts)}')
+            lang.update(additions)
         store(target / 'lang' / path.name, lang)
 
 
 def region_biomes(output, items):
     spawnable = {'tfc:' + name.removeprefix('spawn_egg/') for name in items if name.startswith('spawn_egg/')}
-    from vegetation import biome_features
     # Keep the original generator key and the other two dimensions unchanged.
     preset = json.loads((GENERATED / 'data/tfc/worldgen/world_preset/overworld.json').read_text())
     copy(GENERATED / 'data/tfc/tfc/worldgen/rock_settings', output / 'data/tfc/tfc/worldgen/rock_settings')
@@ -215,10 +221,10 @@ def region_biomes(output, items):
         biome['attributes'] = attributes
         biome['carvers'] = old.get('carvers', {}).get('air', [])
         # Underground decoration, after terrain and rock placement. Keep ordinary worlds untouched.
-        biome['features'] = biome_features(old)
+        biome['features'] = old['features']
         store(output / 'data/tfc/worldgen/biome' / file.name, biome)
         names.append('tfc:' + file.stem)
-    store(output / 'data/minecraft/tags/worldgen/biome/is_overworld.json', {'values': names})
+    # As on 1.21, leave TFC biomes out of the vanilla stronghold and other Overworld structure tags.
     print(f'{len(names)} original biomes in the default LuxorFirmaCraft world preset')
 
 
@@ -262,7 +268,7 @@ def generate(output):
     for pattern in ('stone/*/*.json', 'obsidian_*.json', 'ore/*.json', 'ceramic/unfired_*.json'):
         items.update(name for name in models_under(pattern)
                      if not name.endswith(('_gui', '_in_hand', '_throwing', '_throwing_base')))
-    for module in ('soils', 'aquatic', 'berries', 'groundcover', 'rivers', 'wood_chests', 'wood_signs', 'wood_vehicles', 'nest', 'poultry', 'composter', 'peat_thatch', 'ingot_piles', 'bells', 'lobster_trap', 'buoy', 'predators', 'leftovers', 'hydrothermal', 'tfc_buckets', 'herd', 'pets', 'wild_prey', 'powderkeg', 'wood_storage', 'wood_sluice', 'basket', 'sewing', 'logpiles', 'mold_table', 'firebox', 'blast_furnace', 'crops', 'torches', 'barrels', 'metal_structures', 'glass_bottles', 'glass', 'liquids', 'anvil', 'pottery_metal', 'loom', 'seaice', 'forge', 'jars', 'crucible', 'heating_components', 'climate_instruments', 'mechanical', 'carvers', 'chisel_materials', 'jug_sounds'):
+    for module in ('soils', 'aquatic', 'berries', 'groundcover', 'rivers', 'wood_chests', 'wood_signs', 'wood_vehicles', 'nest', 'poultry', 'composter', 'peat_thatch', 'ingot_piles', 'bells', 'lobster_trap', 'buoy', 'predators', 'leftovers', 'hydrothermal', 'tfc_buckets', 'herd', 'pets', 'wild_prey', 'powderkeg', 'wood_storage', 'wood_sluice', 'basket', 'sewing', 'logpiles', 'mold_table', 'firebox', 'blast_furnace', 'crops', 'torches', 'barrels', 'metal_structures', 'glass_bottles', 'glass', 'liquids', 'anvil', 'pottery_metal', 'loom', 'seaice', 'forge', 'jars', 'crucible', 'heating_components', 'climate_instruments', 'mechanical', 'chisel_materials', 'jug_sounds'):
         new_blocks, new_items = import_module(module).generate(output)
         blocks.update(new_blocks)
         items.update(new_items)
@@ -325,6 +331,7 @@ def generate(output):
     import_module("sound_events").assets(output)
     import_module("javelin").finish(output)
     import_module("item_looks").finish(output)
+    import_module("world_entries").generate(output)
 
 
 if __name__ == '__main__':

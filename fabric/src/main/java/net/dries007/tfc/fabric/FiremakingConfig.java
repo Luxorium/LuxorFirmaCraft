@@ -16,7 +16,7 @@ import org.slf4j.LoggerFactory;
 final class FiremakingConfig
 {
     private static final Logger LOG = LoggerFactory.getLogger("tfc-firemaking");
-    private static volatile double chance = .5, flintChance = .25;
+    private static volatile double chance = .25, flintChance = .25;
     private static volatile int jackTicks = 108000;
     static double fireStarterChance() { return chance; }
     static double flintAndPyriteChance() { return flintChance; }
@@ -35,20 +35,20 @@ final class FiremakingConfig
         catch(NumberFormatException ignored) {}
         LOG.warn("Invalid jackOLanternTicks: {}; using 108000",raw); return 108000;
     }
-    static void reset() { chance=.5; flintChance=.25; jackTicks=108000; }
+    static void reset() { chance=.25; flintChance=.25; jackTicks=108000; }
     static void register() { ServerLifecycleEvents.SERVER_STARTING.register(server -> load()); }
     static double parse(Properties values)
     {
         String raw = values.getProperty("fireStarterChance");
-        if (raw == null) return .5;
+        if (raw == null) return .25;
         try
         {
             double value = Double.parseDouble(raw.trim());
             if (Double.isFinite(value) && value >= 0 && value <= 1) return value;
         }
         catch (NumberFormatException ignored) {}
-        LOG.warn("Invalid fireStarterChance: {}; using 0.5", raw);
-        return .5;
+        LOG.warn("Invalid fireStarterChance: {}; using 0.25", raw);
+        return .25;
     }
     private static void load()
     {
@@ -59,7 +59,7 @@ final class FiremakingConfig
             Files.createDirectories(path.getParent());
             if (Files.notExists(path))
             {
-                try { Files.writeString(path, "# Firestarter firepit creation probability before rain and kindling; restart after changing.\nfireStarterChance=0.5\nflintAndPyriteChance=0.25\njackOLanternTicks=108000\n", StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW); }
+                try { Files.writeString(path, "# Firestarter firepit creation probability before rain and kindling; restart after changing.\nfireStarterChance=0.25\nflintAndPyriteChance=0.25\njackOLanternTicks=108000\n", StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW); }
                 catch (java.nio.file.FileAlreadyExistsException ignored) {}
             }
             try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) { values.load(reader); }

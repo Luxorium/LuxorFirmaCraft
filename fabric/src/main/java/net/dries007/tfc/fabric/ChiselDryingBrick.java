@@ -26,7 +26,6 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.material.MapColor;
-import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -42,7 +41,7 @@ final class ChiselDryingBrick extends Block implements EntityBlock
     private final String soil;
     ChiselDryingBrick(Properties p,String soil)
     {
-        super(p.mapColor(MapColor.DIRT).noCollision().noOcclusion().instabreak().sound(BlockSoundSets.STEM).randomTicks().pushReaction(PushReaction.POPPED));
+        super(p.mapColor(MapColor.DIRT).noCollision().noOcclusion().instabreak().sound(BlockSoundSets.STEM).randomTicks());
         this.soil=soil; registerDefaultState(defaultBlockState().setValue(COUNT,1).setValue(DRIED,false));
     }
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b) { b.add(COUNT,DRIED); }

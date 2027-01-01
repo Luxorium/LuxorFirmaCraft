@@ -124,14 +124,18 @@ def generate(directory):
         write(loot / 'blocks' / (name + '.json'), table)
 
     items = directory / 'assets/tfc/items'
-    write(items / 'pan/filled.json', {'model': {'type': 'minecraft:model', 'model': 'tfc:item/pan/empty'}})
+    stages = set()
+    # Keep the per-deposit item models for older saves. New pans select stages from live data.
     for descriptor in sorted((DATA / 'tfc/tfc/deposit').glob('*/*.json')):
         deposit = read(descriptor)
+        stages.update(deposit['model_stages'])
         path = deposit['loot_table'].removeprefix('tfc:') + '.json'
         table = read(TABLES / path)
         write(loot / path, loot_node(table))
         write(items / 'pan' / descriptor.parent.name / descriptor.name,
               {'model': pan_model(deposit['model_stages'])})
+
+    write(items / 'pan/filled.json', {'model': {'type': 'tfc:pan', 'stages': sorted(stages)}})
 
     for metal in ('copper', 'silver', 'gold', 'tin'):
         texture = Path(f'assets/tfc/textures/block/metal/smooth/{metal}.png')

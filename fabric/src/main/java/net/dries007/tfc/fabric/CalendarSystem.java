@@ -284,8 +284,8 @@ public final class CalendarSystem
         final State state = state(server);
         final Holder<WorldClock> clock = clock(server);
         final ClockInstance instance = server.clockManager().getInstance(clock);
-        final long elapsed = instance.isPaused() && !state.pausedWhenEmpty || instance.rate() == 0 ? 0 : CalendarMath.scale(ticks, instance.rate(), true);
-        final long playerTicks = Math.addExact(state.playerTicks, elapsed);
+        final long playerTicks = instance.isPaused() && !state.pausedWhenEmpty || instance.rate() == 0
+            ? state.playerTicks : CalendarMath.skip(state.playerTicks, ticks, instance.rate());
         final long targetTime = Math.addExact(instance.totalTicks(), ticks);
         Math.addExact(targetTime, state.offset);
         server.clockManager().setTotalTicks(clock, targetTime);

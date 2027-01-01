@@ -1,5 +1,15 @@
 # LuxorFirmaCraft for Fabric
 
+## Alpha 9 · January 1, 2027 · Local playtest
+
+[Playtest notes](fabric/ALPHA9.md) · [Full work list](fabric/alpha-9.csv)
+
+- Fixed a case where breaking a mold could lose the finished tool head. Restored fired mold stacking, jam and drink behavior, crafting remainders and ingredient checks.
+- Updated tool speed, mining drops, logging, fire from hot devices, animal diets, piston reactions, light, fluid storage and ground cover.
+- Restored deposit-driven pans, eight disc recipes, custom loot and world generation overrides. Original soundtrack recordings remain excluded.
+- Aligned weather, time, default game rules, food exhaustion and animal aging. Updated item rarity, translations and client animations.
+- Added six Fabric event hooks, config conversion and migration for earlier Fabric block states. Protected chunk markers when using C2ME.
+
 ## [Alpha 8](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.8) · January 1, 2027
 
 Minecraft 26.4.1 · [Setup](README.md) · [Tests and known issues](fabric/ALPHA8.md)

@@ -43,8 +43,6 @@ import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.PotionContents;
-import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.component.Consumable;
 import net.minecraft.world.item.component.ConsumableListener;
 import net.minecraft.world.level.Level;
@@ -141,7 +139,7 @@ public record SurvivalFood(long creationDate, long sealedAt, List<Identifier> tr
     }
 
     // The listener applies the TFC hunger and saturation values only for fresh food.
-    private static final FoodProperties EDIBLE = new FoodProperties(0, 0, false);
+    static final FoodProperties EDIBLE = new FoodProperties(0, 0, false);
 
     static void register()
     {
@@ -189,6 +187,7 @@ public record SurvivalFood(long creationDate, long sealedAt, List<Identifier> tr
             if (!INEDIBLE.contains(item) && item != Items.MILK_BUCKET && item != Items.POTION && item != Items.EGG && item != pumpkin && item != melon)
             {
                 builder.set(DataComponents.FOOD, EDIBLE);
+                builder.set(DataComponents.CONSUMABLE, net.minecraft.world.item.component.Consumables.DEFAULT_FOOD);
             }
         }));
     }
@@ -207,14 +206,13 @@ public record SurvivalFood(long creationDate, long sealedAt, List<Identifier> tr
         }
         final Map<Item, List<FoodDefinition>> immutableIndex = new HashMap<>();
         indexed.forEach((item, matches) -> immutableIndex.put(item, List.copyOf(matches)));
-        values.computeIfPresent(Items.MILK_BUCKET, (item, previous) -> profile(FoodData.MILK, previous));
         PROFILES = Map.copyOf(values);
         DEFINITIONS = Map.copyOf(immutableIndex);
     }
 
     private static final Profile EMPTY_PROFILE = new Profile(0, 0, 0, 0, 0, new float[5], null, Float.POSITIVE_INFINITY);
 
-    private static FoodDefinition definition(ItemStack stack)
+    static FoodDefinition definition(ItemStack stack)
     {
         for (FoodDefinition definition : DEFINITIONS.getOrDefault(stack.getItem(), List.of()))
         {
@@ -232,7 +230,7 @@ public record SurvivalFood(long creationDate, long sealedAt, List<Identifier> tr
     public static Stream<ConsumableListener> consumeListeners(ItemStack stack)
     {
         final Stream<ConsumableListener> original = stack.getAllOfType(ConsumableListener.class);
-        if (profile(stack) == null || (stack.is(Items.MILK_BUCKET) && SurvivalConfig.get().vanillaMilk())) return original;
+        if (stack.is(Items.MILK_BUCKET) || profile(stack) == null) return original;
         // Keep vanilla consumption sounds and other listeners while using TFC's food values once.
         final Stream<ConsumableListener> adjusted = original.map(listener -> listener instanceof FoodProperties properties
             ? new FoodProperties(0, 0, properties.canAlwaysEat()) : listener);
@@ -278,7 +276,10 @@ public record SurvivalFood(long creationDate, long sealedAt, List<Identifier> tr
         final net.minecraft.server.MinecraftServer running = server;
         if (running == null || dating || !running.isSameThread()) return;
         final SurvivalFood food = components.get(TYPE);
-        if (food == null || food.creationDate != -1 || stack.isEmpty()) return;
+        if (stack.isEmpty()) return;
+        // Packs can add foods after item prototypes have been frozen. Check the full
+        // ingredient in date() before attaching a component to a candidate item.
+        if (food == null ? !PROFILES.containsKey(stack.getItem()) : food.creationDate != -1) return;
         dating = true;
         try { date(stack, CalendarSystem.playerTicks(running.overworld())); }
         finally { dating = false; }
@@ -315,13 +316,10 @@ public record SurvivalFood(long creationDate, long sealedAt, List<Identifier> tr
 
     static Profile profile(ItemStack stack)
     {
-        if (stack.is(Items.POTION) && !stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(Potions.WATER))
-            return null;
         Profile base = DEFAULTS.get(stack.getItem());
         if (base == null && !DEFINITIONS.containsKey(stack.getItem())) base = PROFILES.get(stack.getItem());
         final FoodDefinition definition = definition(stack);
         if (definition != null) base = profile(definition.food(), base == null ? EMPTY_PROFILE : base);
-        if (stack.is(Items.MILK_BUCKET) && base != null) base = profile(FoodData.MILK, base);
         final SurvivalFood component = stack.get(TYPE);
         if (component == null || component.food().isEmpty()) return base;
         return profile(component.food().get(), base == null ? EMPTY_PROFILE : base);
@@ -331,7 +329,7 @@ public record SurvivalFood(long creationDate, long sealedAt, List<Identifier> tr
     public void onConsume(Level level, LivingEntity entity, ItemStack stack, Consumable consumable)
     {
         if (!(entity instanceof ServerPlayer player)) return;
-        if (stack.is(Items.MILK_BUCKET) && SurvivalConfig.get().vanillaMilk()) return;
+        if (stack.is(Items.MILK_BUCKET)) return;
         final Profile profile = profile(stack);
         if (profile == null) return;
         if (remaining(profile, CalendarSystem.playerTicks(player.level())) <= 0)

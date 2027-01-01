@@ -347,7 +347,7 @@ final class Casting
     static void pour(Level level, ItemStack source, ItemStack target, long now)
     {
         final Charge from = source.get(METAL);
-        if (from == null || source == target || target.getCount() != 1 || isVessel(source) && !VesselItem.validContents(source)) return;
+        if (from == null || source.getCount() != 1 || source == target || target.getCount() != 1 || isVessel(source) && !VesselItem.validContents(source)) return;
         final boolean vessel = isVessel(source);
         if (!from.molten(level, now, vessel)) return;
         final String metal = from.metal(level);

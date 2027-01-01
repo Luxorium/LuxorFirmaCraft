@@ -60,7 +60,7 @@ import net.dries007.tfc.fabric.config.SurvivalConfig;
 
 public final class Survival
 {
-    private static final float PASSIVE_EXHAUSTION = 20 * 4f / (2.5f * CalendarDate.DAY);
+    private static final float PASSIVE_EXHAUSTION = 20 * 4f / (2.5f * CalendarDate.DAY * 0.4f);
     private static final AttachmentType<Float> THIRST = AttachmentRegistry.create(LFC.id("thirst"),
         builder -> builder.persistent(Codec.floatRange(0, 100)).syncWith(ByteBufCodecs.FLOAT, AttachmentSyncPredicate.targetOnly()));
     private static final AttachmentType<Long> INTOXICATION = AttachmentRegistry.create(LFC.id("intoxication"),
@@ -411,7 +411,7 @@ public final class Survival
 
     static void sleepExhaustion(ServerLevel level, long ticks)
     {
-        final float exhaustion = ticks * (PASSIVE_EXHAUSTION / 0.4f) * SurvivalConfig.get().passiveExhaustion();
+        final float exhaustion = ticks * PASSIVE_EXHAUSTION * SurvivalConfig.get().passiveExhaustion();
         for (ServerPlayer player : level.players()) player.causeFoodExhaustion(exhaustion);
     }
 
@@ -465,7 +465,7 @@ public final class Survival
         }
         else
         {
-            player.causeFoodExhaustion(PASSIVE_EXHAUSTION / 0.4f * SurvivalConfig.get().passiveExhaustion());
+            player.causeFoodExhaustion(PASSIVE_EXHAUSTION * SurvivalConfig.get().passiveExhaustion());
         }
     }
 
@@ -555,7 +555,7 @@ public final class Survival
         @Override
         public boolean applyEffectTick(ServerLevel level, LivingEntity entity, int amplifier)
         {
-            if (entity instanceof Player player) player.causeFoodExhaustion(PASSIVE_EXHAUSTION / 0.4f * 20f * 0.25f * SurvivalConfig.get().passiveExhaustion());
+            if (entity instanceof Player player) player.causeFoodExhaustion(PASSIVE_EXHAUSTION * 20f * 0.25f * SurvivalConfig.get().passiveExhaustion());
             return true;
         }
 

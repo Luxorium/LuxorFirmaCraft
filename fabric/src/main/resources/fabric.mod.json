@@ -28,6 +28,9 @@
     "java": ">=25",
     "fabric-api": ">=0.170.1"
   },
+  "custom": {
+    "c2me:incompatibleConfig": ["ioSystem.gcFreeChunkSerializer"]
+  },
   "suggests": {
     "jei": ">=32.5",
     "emi": "*",

@@ -98,7 +98,7 @@ final class AnvilBlock extends BaseEntityBlock
 
     AnvilBlock(Properties properties, int tier, boolean rock)
     {
-        super(properties.strength(rock ? 2 : 10, 10).requiresCorrectToolForDrops().noOcclusion()
+        super((rock ? properties : properties.noOcclusion()).strength(rock ? 2 : 10, 10).requiresCorrectToolForDrops()
             .sound(rock ? BlockSoundSets.STONE : BlockSoundSets.ANVIL));
         this.tier = tier;
         this.rock = rock;

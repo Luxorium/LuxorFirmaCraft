@@ -234,7 +234,8 @@ public final class WorldTypes
     public static BlockState dirt(Block grass) { return SoilGrass.dirtBelow(grass); }
     /** What roots turn a grass or dirt block into, or null. */
     public static BlockState rooted(BlockState soil) { return SurfaceFeatures.rootedSoil(soil); }
-    public static boolean isLeaves(BlockState state) { return state.is(BlockTags.LEAVES); }
+    /** The original ILeavesBlock predicate excludes fallen leaf litter and vanilla leaves. */
+    public static boolean isLeaves(BlockState state) { return Wood.isLeaves(state) || state.getBlock() instanceof BerryBranch.Leaves; }
 
     public static boolean slides(WorldGenLevel level, BlockState state) { return StoneRecipe.find(level.getLevel(), StoneRecipe.Kind.LANDSLIDE, state, null) != null; }
 

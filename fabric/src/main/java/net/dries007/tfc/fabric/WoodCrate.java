@@ -72,7 +72,7 @@ final class WoodCrate extends Block implements EntityBlock
     {
         if(!player.mayBuild()) return InteractionResult.PASS;
         if(!(level instanceof ServerLevel server) || !(level.getBlockEntity(pos) instanceof Data data)) return InteractionResult.SUCCESS;
-        if(data.blocked()) { player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("This crate contains unsupported saved data")); return InteractionResult.CONSUME; }
+        if(data.blocked()) { player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.fabric.recovery", level.getBlockState(pos).getBlock().getName())); return InteractionResult.CONSUME; }
         ItemStack held=player.getItemInHand(hand);
         if(held.isEmpty())
         {

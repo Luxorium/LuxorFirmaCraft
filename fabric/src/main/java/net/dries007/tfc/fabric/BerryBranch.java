@@ -120,7 +120,7 @@ class BerryBranch extends PipeBlock
         { data.tick = CalendarSystem.playerTicks(level); data.setChanged(); return; }
         grow(state, level, pos, random);
     }
-    @Override protected boolean isRandomlyTicking(BlockState state) { return growing && state.getValue(STAGE) < 3; }
+    @Override protected boolean isRandomlyTicking(BlockState state) { return !growing || state.getValue(STAGE) < 3; }
     private void grow(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
     {
         if (!growing || !(level.getBlockEntity(pos) instanceof BerryData data)) return;

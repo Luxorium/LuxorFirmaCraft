@@ -21,6 +21,8 @@ import net.minecraft.world.level.block.entity.*;
 import net.minecraft.world.level.block.state.*;
 import net.minecraft.world.level.block.state.properties.*;
 import net.minecraft.world.level.storage.*;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.*;
 
@@ -35,11 +37,19 @@ final class CastingChannel extends BaseEntityBlock
     }
     CastingChannel(Properties p)
     {
-        super(p.strength(4).noOcclusion().noLootTable());
+        super(p.strength(3));
         BlockState s=defaultBlockState().setValue(METAL,false).setValue(TRIGGERED,false);
         for(Direction d:Direction.values()) if(d!=Direction.UP) s=s.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(d),false);
         registerDefaultState(s);
     }
+    @Override protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params)
+    {
+        // The block entity always drops a single recovery item for unreadable saves.
+        if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof Data data && data.unknown != null)
+            return List.of();
+        return super.getDrops(state, params);
+    }
+
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b) { b.add(PipeBlock.NORTH,PipeBlock.EAST,PipeBlock.SOUTH,PipeBlock.WEST,PipeBlock.DOWN,TRIGGERED,METAL); }
     private static boolean connectable(Block b) { return b instanceof CastingChannel || b instanceof MoldTable || b instanceof Crucible; }
     private BlockState connections(LevelReader l,BlockPos p,BlockState s)
@@ -179,9 +189,12 @@ final class CastingChannel extends BaseEntityBlock
         void sync(){setChanged();if(level instanceof ServerLevel l){BlockState s=getBlockState().setValue(METAL,hasFlow());l.setBlock(worldPosition,s,Block.UPDATE_ALL);l.sendBlockUpdated(worldPosition,s,s,Block.UPDATE_ALL);}}
         @Override public void preRemoveSideEffects(BlockPos p,BlockState s)
         {
-            super.preRemoveSideEffects(p,s); if(!(level instanceof ServerLevel))return;
+            super.preRemoveSideEffects(p,s);
+            if (!(level instanceof ServerLevel) || unknown == null) return;
             ItemStack item=new ItemStack(LFC.item("channel"));
-            if(unknown!=null) { CompoundTag raw=new CompoundTag();raw.put("lfcUnknownFlow",unknown.copy()); item.set(net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA,net.minecraft.world.item.component.TypedEntityData.of(TYPE,raw)); }
+            CompoundTag raw = new CompoundTag();
+            raw.put("lfcUnknownFlow", unknown.copy());
+            item.set(net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA, net.minecraft.world.item.component.TypedEntityData.of(TYPE, raw));
             Block.popResource(level,p,item);
         }
         @Override public ClientboundBlockEntityDataPacket getUpdatePacket(){return ClientboundBlockEntityDataPacket.create(this);}

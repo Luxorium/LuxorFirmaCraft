@@ -1,7 +1,7 @@
 """Adapt TFC's feature types, so that data packs and other mods can use them under the same names.
 
-The port's own terrain keeps its separate, already verified passes. These are for everybody else. The Java here is TFC's
-own; fabric/src/.../fabric/features holds the small layer it needs from the newer game.
+Both the built-in terrain and data packs resolve features through the live registries.
+The adapted code comes from TFC. The support classes live in the Fabric features package.
 """
 import re
 import sys
@@ -94,6 +94,9 @@ def properties(text):
                      ('generator.settings().grassDensity()', 'WorldTypes.grassDensity(level)'),
                      ('getUnsafe', 'getUnsafe')):
         text = text.replace(old, new)
+    # Modern sin/cos round the lookup index differently. A one-unit skew changes a pipe's ore rolls.
+    for function in ('sin', 'cos'):
+        text = text.replace(f'Mth.{function}(', f'net.dries007.tfc.fabric.LegacyWorldgenMath.{function}(')
     text = text.replace('Mth.clamp(', 'Math.clamp(').replace('manager.getOrCreate(', 'WorldTypes.template(manager, ')
     text = re.sub(r'new VerticalAnchor\.Context\(', 'VerticalAnchor.Context.from(', text)
     text = re.sub(r'(\w+)\.isSame\((.+?)\)(?= &&|;)', r'FluidHelpers.same(\1, \2)', text)
@@ -173,7 +176,11 @@ PATCHES = {
     'TreeHelpers': [('TFCFluids.RIVER_WATER.get()', 'WorldTypes.RIVER_WATER'), ('transformedBlockInfos, template)', 'transformedBlockInfos)'),
                     ('TFCBlockStateProperties.BRANCH_DIRECTION', 'WorldTypes.BRANCH'), ('level.getLevel().getServer().getStructureManager()', 'level.getLevel().getStructureTemplateManager()')],
     'TrunkConfig': [('BlockState.CODEC', 'Codecs.BLOCK_STATE')],
-    'Codecs': [('del.delegate', 'NbtOps.INSTANCE'), ('return Identifier.CODEC.flatXmap(', 'return Identifier.CODEC.<R>flatXmap('), ('registry.get(id)', 'registry.getValue(id)'),
+    # The hot spring fallback samples a map by index. Preserve pack order so
+    # identical seeds and packs give the same material across JVM restarts.
+    'Codecs': [('Map<K, V> map = new HashMap<>();', 'Map<K, V> map = new LinkedHashMap<>();'),
+               ('Map<V, List<K>> inverseMap = new HashMap<>();', 'Map<V, List<K>> inverseMap = new LinkedHashMap<>();'),
+               ('del.delegate', 'NbtOps.INSTANCE'), ('return Identifier.CODEC.flatXmap(', 'return Identifier.CODEC.<R>flatXmap('), ('registry.get(id)', 'registry.getValue(id)'),
                ('registry.containsValue(value)', 'registry.getResourceKey(value).isPresent()'), ('        BlockState.CODEC\n', '        WorldTypes.stateCodec()\n')],
     'VeinFeature': [('pos.x ', 'pos.x() '), ('pos.z ', 'pos.z() ')],
     'VeinConfig': [('        Codec<TagKey<Biome>> codec = TagKey.hashedCodec(Registries.BIOME);\n', '')],
@@ -190,6 +197,7 @@ def registry(source):
         elif key == 'erosion': factory = 'Erosion::new'
         else: factory += '::new'
         body.append(f'        Configured.register("{key}", {factory}, {codec});')
+    body.append('        Configured.register("random_patch", RandomPatch::new, RandomPatchConfiguration.CODEC);')
     return f'package {PACKAGE};\n\n/** The same names as in TFC. */\npublic final class TFCFeatures\n{{\n    public static void register()\n    {{\n' \
         + '\n'.join(body) + '\n    }\n\n    private TFCFeatures() {}\n}\n'
 

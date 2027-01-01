@@ -155,7 +155,7 @@ final class Composter extends BaseEntityBlock
         }
         InteractionResult use(ServerLevel level,Player player,ItemStack stack)
         {
-            if (!editable()) { player.sendOverlayMessage(Component.literal("This composter contains unsupported saved data")); return InteractionResult.FAIL; }
+            if (!editable()) { player.sendOverlayMessage(Component.translatable("tfc.fabric.recovery", getBlockState().getBlock().getName())); return InteractionResult.FAIL; }
             if (player.blockPosition().equals(worldPosition)) return InteractionResult.FAIL;
             CompostType state=getBlockState().getValue(TYPE);
             if (stack.isEmpty() && player.isShiftKeyDown())

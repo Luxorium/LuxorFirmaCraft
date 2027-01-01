@@ -63,7 +63,7 @@ final class EquineData {
         horse.playSound(net.minecraft.sounds.SoundEvents.HORSE_EAT,1f,1f);return InteractionResult.SUCCESS_SERVER;
     }
     void tick(){
-        if(!(horse.level() instanceof ServerLevel server)||horse.tickCount%20!=0)return;
+        if(!(horse.level() instanceof ServerLevel server)||server.getGameTime()%20!=0)return;
         FamiliarityView.update(horse,fertilized&&pregnant>0);
         long now=CalendarSystem.playerTicks(server);updateAge(now);
         if(familiarity>0&&familiarity<TFCConfig.SERVER.familiarityDecayLimit.get().floatValue()&&familiarityTick!=Long.MIN_VALUE&&familiarityTick!=-1&&now>familiarityTick+2*DAY){long days=(now-familiarityTick-DAY)/DAY;familiarity=Math.max(0,familiarity-.02f*days);familiarityTick+=days*DAY;horse.setTamed(familiarity>.15f);publish();}

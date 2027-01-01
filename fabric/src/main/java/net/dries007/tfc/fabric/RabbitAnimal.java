@@ -134,7 +134,7 @@ final class RabbitAnimal extends Rabbit
     @Override public void tick()
     {
         super.tick();
-        if (!(level() instanceof ServerLevel server) || tickCount % 20 != 0) return;
+        if (!(level() instanceof ServerLevel server) || server.getGameTime() % 20 != 0) return;
         FamiliarityView.update(this, fertilized && pregnant > 0);
         long now = CalendarSystem.playerTicks(server); updateAge(now);
         if (male() && ready(now)) for (RabbitAnimal female : level().getEntitiesOfClass(RabbitAnimal.class, getBoundingBox().inflate(8)))

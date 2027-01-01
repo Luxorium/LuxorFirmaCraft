@@ -1,6 +1,8 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage;
 import net.fabricmc.fabric.api.transfer.v1.item.ItemStorage;
@@ -29,6 +31,8 @@ import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -58,9 +62,17 @@ final class Crucible extends BaseEntityBlock implements net.dries007.tfc.fabric.
     }
     private Crucible(Properties p)
     {
-        super(p.strength(4).sound(BlockSoundSets.STONE).noOcclusion().noLootTable());
+        super(p.strength(3).sound(BlockSoundSets.STONE));
         registerDefaultState(defaultBlockState().setValue(NORTH,false).setValue(EAST,false).setValue(SOUTH,false).setValue(WEST,false));
     }
+    @Override protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params)
+    {
+        final List<ItemStack> drops = new ArrayList<>(super.getDrops(state, params));
+        if (params.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof CrucibleData data && data.getLevel() instanceof ServerLevel server)
+            ContainerLoot.transfer(drops, this, () -> data.crucibleItem(server));
+        return drops;
+    }
+
     @Override public net.dries007.tfc.fabric.common.component.size.Size getSize(ItemStack stack)
     { return net.dries007.tfc.fabric.common.component.size.Size.HUGE; }
     @Override public net.dries007.tfc.fabric.common.component.size.Weight getWeight(ItemStack stack)

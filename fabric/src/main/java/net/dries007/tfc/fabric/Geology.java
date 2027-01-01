@@ -123,6 +123,7 @@ public final class Geology implements Feature
     public static void register()
     {
         DynamicRegistries.register(GeologySettings.ROCK_KEY, GeologySettings.Rock.CODEC);
+        ServerLifecycleEvents.SERVER_STARTING.register(server -> warnLegacyWorldgen(server.getResourceManager()));
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> GeologyRegion.clear());
         Registry.register(BuiltInRegistries.CHUNK_GENERATOR, LFC.id("overworld"), TFCChunkGenerator.CODEC);
         Registry.register(BuiltInRegistries.BIOME_SOURCE, LFC.id("overworld"), RegionBiomeSource.CODEC);
@@ -132,6 +133,20 @@ public final class Geology implements Feature
         GeologyLooseRock.register();
         GeologyGroundcover.register();
         VolcanicEasingPlacement.register();
+    }
+
+    private static void warnLegacyWorldgen(net.minecraft.server.packs.resources.ResourceManager resources)
+    {
+        for (String old : List.of("worldgen/configured_feature", "worldgen/configured_carver",
+            "tags/worldgen/configured_feature", "tags/worldgen/configured_carver"))
+        {
+            final var entries = resources.listResources(old, id -> id.getPath().endsWith(".json"));
+            if (!entries.isEmpty())
+            {
+                final var packs = entries.values().stream().map(resource -> resource.sourcePackId()).distinct().sorted().toList();
+                LFC.LOGGER.warn("Ignored {} legacy {} files in {}. Convert the original TFC data pack with fabric/scripts/world_entries.py before generating new chunks.", entries.size(), old, packs);
+            }
+        }
     }
 
     static JsonObject template(String path)
