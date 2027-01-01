@@ -15,9 +15,9 @@ import net.minecraft.world.item.ItemStack;
 abstract class ItemBarMixin
 {
     @ModifyReturnValue(method = "isBarVisible", at = @At("RETURN"))
-    private boolean lfc$showBar(boolean original) { return original || ItemLooksClient.barWidth((ItemStack) (Object) this) >= 0; }
+    private boolean lfc$showBar(boolean original) { return original || !BarSystem.checking() && ItemLooksClient.barWidth((ItemStack) (Object) this) >= 0; }
     @ModifyReturnValue(method = "getBarWidth", at = @At("RETURN"))
-    private int lfc$barWidth(int original) { final int width = ItemLooksClient.barWidth((ItemStack) (Object) this); return width >= 0 ? width : original; }
+    private int lfc$barWidth(int original) { final int width = BarSystem.checking() ? -1 : ItemLooksClient.barWidth((ItemStack) (Object) this); return width >= 0 ? width : original; }
     @ModifyReturnValue(method = "getBarColor", at = @At("RETURN"))
-    private int lfc$barColor(int original) { return ItemLooksClient.barWidth((ItemStack) (Object) this) >= 0 ? ItemLooksClient.barColor((ItemStack) (Object) this) : original; }
+    private int lfc$barColor(int original) { return !BarSystem.checking() && ItemLooksClient.barWidth((ItemStack) (Object) this) >= 0 ? ItemLooksClient.barColor((ItemStack) (Object) this) : original; }
 }

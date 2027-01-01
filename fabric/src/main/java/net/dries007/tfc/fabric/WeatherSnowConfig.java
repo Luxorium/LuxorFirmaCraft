@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 final class WeatherSnowConfig
 {
     private static volatile int maxUpdates = 256, maxChunks = 4;
+    static void reset() { maxUpdates=256; maxChunks=4; }
     static void register() { ServerLifecycleEvents.SERVER_STARTING.register(server -> load()); }
     static int maxUpdates() { return maxUpdates; }
     static int maxChunks() { return maxChunks; }
@@ -27,8 +28,8 @@ final class WeatherSnowConfig
             try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) { p.load(reader); }
         }
         catch (IOException e) { LFC.LOGGER.warn("Unable to read TFC weather settings {}; using defaults", path, e); }
-        maxUpdates = number(p, "snowMaxAccumulationOnUpdate", 256, 0, 256);
-        maxChunks = number(p, "snowMaxCatchUpChunksPerTick", 4, 1, 16);
+        var c=net.dries007.tfc.fabric.config.TFCConfig.SERVER;
+        maxUpdates=c.snowMaxAccumulationOnUpdate.get(); maxChunks=c.snowMaxCatchUpChunksPerTick.get();
     }
     private static int number(Properties p, String key, int fallback, int min, int max)
     {

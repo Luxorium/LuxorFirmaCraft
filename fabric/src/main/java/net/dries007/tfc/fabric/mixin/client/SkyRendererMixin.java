@@ -18,6 +18,9 @@ import com.llamalad7.mixinextras.sugar.Local;
 @Mixin(SkyRenderer.class)
 abstract class SkyRendererMixin
 {
+    @Inject(method = "close", at = @At("HEAD"))
+    private void tfc$closeStars(CallbackInfo ci) { SkyClient.clearStars(); }
+
     @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void lfc$positions(net.minecraft.client.multiplayer.ClientLevel level, float partialTick, net.minecraft.client.Camera camera,
         net.minecraft.client.renderer.state.level.SkyRenderState state, CallbackInfo ci) { SkyClient.extract(level, partialTick, camera.position(), state); }
@@ -42,8 +45,15 @@ abstract class SkyRendererMixin
     private void lfc$starCatalog(SkyRenderer sky, RenderPass pass, float brightness, PoseStack stack, Operation<Void> original)
     {
         if (!SkyClient.active() || SkyClient.stars().isEmpty()) { original.call(sky, pass, brightness, stack); return; }
-        for (SkyClient.StarGroup group : SkyClient.stars()) { SkyClient.drawing = group; original.call(sky, pass, brightness, stack); }
-        SkyClient.drawing = null;
+        try
+        {
+            for (SkyClient.StarGroup group : SkyClient.stars())
+            {
+                SkyClient.drawing = group;
+                original.call(sky, pass, brightness, stack);
+            }
+        }
+        finally { SkyClient.drawing = null; }
     }
 
     @ModifyExpressionValue(method = "renderStars", at = @At(value = "FIELD", target = "Lnet/minecraft/client/renderer/SkyRenderer;starIndexCount:I"))

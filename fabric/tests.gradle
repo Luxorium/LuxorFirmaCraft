@@ -1,0 +1,41 @@
+// Keep upstream tests and assertions as the source of truth for the portable suites.
+def portTests = tasks.register('portTests', Sync) {
+    inputs.file "tests.gradle"
+    from('../src/test/java/net/dries007/tfc/test') {
+        include 'block/BranchDirectionTest.java', 'block/DirectionPropertyBlockTest.java', 'util/*Test.java'
+        filter { String line ->
+            if (line.startsWith('import net.dries007.tfc.client.overworld.SolarCalculator;') ||
+                line.startsWith('import net.dries007.tfc.data.providers.BuiltinWorldPreset;')) return null
+            line.replace('tfc.world.river.Flow', 'tfc.fabric.world.river.Flow')
+                .replace('class DirectionPropertyBlockTest', 'class DirectionPropertyBlockTest implements net.dries007.tfc.test.VanillaBootstrap')
+                .replace('tfc.util.rotation.', 'tfc.fabric.rotation.')
+                .replace('tfc.common.component.forge.', 'tfc.fabric.')
+                .replaceAll(/\bForge(Rule|Step)\b/, 'Anvil$1')
+                .replace('net.dries007.tfc.test.TestAssertions', 'org.junit.jupiter.api.Assertions')
+                .replace('BuiltinWorldPreset.defaultSettings().temperatureScale()', 'CalendarDate.TEMPERATURE_SCALE')
+                .replace('SolarCalculator.getLatitude', 'Solar.latitude')
+                .replace('SolarCalculator.getSunPosition', 'Solar.sun')
+                .replace('SolarCalculator.getSunBasedDayTime', 'WeatherClimateMath.sunBasedDayTime')
+        }
+        filesMatching('util/SolarCalculatorTest.java') {
+            filter { String line -> line.replace('package net.dries007.tfc.test.util;', 'package net.dries007.tfc.fabric;') }
+        }
+    }
+    into layout.buildDirectory.dir('generated/tests')
+}
+
+sourceSets.test.java.srcDir portTests
+test {
+    useJUnitPlatform()
+    workingDir = layout.buildDirectory.dir("run/unitTests").get().asFile
+    doFirst { workingDir.mkdirs() }
+}
+
+// Test-only entrypoints exercise the real tag, data-manager and recipe reloads.
+fabricApi.configureTests {
+    createSourceSet = true
+    modId = 'tfc_gametest'
+    enableGameTests = true
+    enableClientGameTests = false
+    eula = false
+}

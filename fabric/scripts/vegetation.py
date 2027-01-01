@@ -544,12 +544,12 @@ import net.dries007.tfc.fabric.mixin.StructureTemplateAccessor;
     source_crop = text('common/blocks/crop/WildCropBlock')
     config = text('config/ServerConfig')
     maturity = method(source_crop, 'public static boolean isMature')
-    maturity = maturity.replace('isMature(Level level', 'isMature(CalendarDate date')
+    maturity = maturity.replace('isMature(Level level', 'isMature(CalendarDate date, boolean client')
     maturity = maturity.replace('Calendars.get(level).getHemispheralCalendarMonthOfYear(SolarCalculator.getInNorthernHemisphere(pos, level))',
                                 'date.localMonth(pos.getZ())')
     for key in ('wildCropMaturityStartMonth', 'wildCropMaturityEndMonth'):
-        month = re.search(r'"' + key + r'", (Month\.\w+)\)', config)[1]
-        maturity = maturity.replace('TFCConfig.SERVER.' + key + '.get()', month)
+        value = '(client ? net.dries007.tfc.fabric.config.TFCConfig.CLIENT_SERVER : net.dries007.tfc.fabric.config.TFCConfig.SERVER).'
+        maturity = maturity.replace('TFCConfig.SERVER.' + key + '.get()', 'Month.valueOf(' + value + key + '.get().name())')
     part = text('common/blocks/crop/DoubleCropBlock')
     part = part[part.index('    public enum Part implements StringRepresentable'):]
     (out / 'WildCropSeason.java').write_text(tree[:tree.index('package ')] + '''package net.dries007.tfc.fabric;
@@ -561,7 +561,7 @@ import net.minecraft.util.StringRepresentable;
 
 final class WildCropSeason
 {
-''' + maturity + '\n\n' + part)
+''' + maturity + '''\n\n    static boolean isMature(CalendarDate date, BlockPos pos)\n    {\n        return isMature(date, false, pos);\n    }\n\n''' + part)
 
     forest = text('world/feature/tree/ForestFeature')
     entry = text('world/feature/tree/ForestConfig')

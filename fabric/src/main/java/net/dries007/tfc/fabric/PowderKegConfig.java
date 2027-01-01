@@ -16,6 +16,7 @@ final class PowderKegConfig
     private static volatile int fuse=80;
     static boolean enabled() {return enabled;} static boolean onlyNatural() {return onlyNatural;} static boolean automation() {return automation;}
     static double strength() {return strength;} static int fuse() {return fuse;}
+    static void reset() { enabled=true; onlyNatural=false; automation=true; strength=1; fuse=80; }
     static void register() {ServerLifecycleEvents.SERVER_STARTING.register(server->load());}
     private static void load() {
         Path path=FabricLoader.getInstance().getConfigDir().resolve("tfc-powderkeg.properties"); Properties p=new Properties();
@@ -24,8 +25,9 @@ final class PowderKegConfig
             if(Files.notExists(path)) try {Files.writeString(path,"# Restart after changing these powderkeg settings.\npowderKegEnabled=true\npowderKegOnlyBreaksNaturalBlocks=false\npowderKegEnableAutomation=true\npowderKegStrengthModifier=1\npowderKegFuseTime=80\n",java.nio.file.StandardOpenOption.CREATE_NEW);} catch(java.nio.file.FileAlreadyExistsException ignored) {}
             try(var reader=Files.newBufferedReader(path)) {p.load(reader);}
         } catch(Exception ex) {LoggerFactory.getLogger("tfc-powderkeg").warn("Could not read {}; using defaults",path,ex);}
-        enabled=bool(p,"powderKegEnabled",true); onlyNatural=bool(p,"powderKegOnlyBreaksNaturalBlocks",false); automation=bool(p,"powderKegEnableAutomation",true);
-        strength=number(p,"powderKegStrengthModifier",1,0,64); fuse=(int)number(p,"powderKegFuseTime",80,1,Integer.MAX_VALUE);
+        var c=net.dries007.tfc.fabric.config.TFCConfig.SERVER;
+        enabled=c.powderKegEnabled.get(); onlyNatural=c.powderKegOnlyBreaksNaturalBlocks.get(); automation=c.powderKegEnableAutomation.get();
+        strength=c.powderKegStrengthModifier.get(); fuse=c.powderKegFuseTime.get();
     }
     private static boolean bool(Properties p,String key,boolean fallback) {String v=p.getProperty(key);return v==null?fallback:v.equalsIgnoreCase("true")?true:v.equalsIgnoreCase("false")?false:fallback;}
     private static double number(Properties p,String key,double fallback,double min,double max) {try {double v=Double.parseDouble(p.getProperty(key,"")); return Double.isFinite(v)&&v>=min&&v<=max?v:fallback;}catch(NumberFormatException ex){return fallback;}}

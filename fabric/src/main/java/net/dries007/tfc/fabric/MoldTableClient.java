@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -50,7 +51,7 @@ final class MoldTableClient implements BlockEntityRenderer<MoldTable.Data,MoldTa
         models.updateForTopItem(state.mold,model,ItemDisplayContext.FIXED,data.getLevel(),null,0);
         Casting.Charge charge=mold.get(Casting.METAL); String metal="unknown"; boolean solid=false;
         if(!data.items.get(1).isEmpty()) {state.fill=1;solid=true;var melt=Metals.melt(data.items.get(1));if(melt!=null)metal=melt.metal();}
-        else if(charge!=null){state.fill=Math.min(1f,(float)charge.amount()/Math.max(1,Casting.moldCapacity(mold)));metal=charge.metal(data.getLevel());solid=!charge.molten(data.getLevel(),data.getLevel().getGameTime(),false);}
+        else if(charge!=null){state.fill=Math.min(1f,(float)charge.amount()/Math.max(1,Casting.moldCapacity(TFCConfig.server(data.getLevel()), mold)));metal=charge.metal(data.getLevel());solid=!charge.molten(data.getLevel(),data.getLevel().getGameTime(),false);}
         if(data.source!=null && !data.route.isEmpty())
         {
             BlockPos parent=data.route.getLast(); state.fall=Math.max(0,parent.getY()-data.getBlockPos().getY());

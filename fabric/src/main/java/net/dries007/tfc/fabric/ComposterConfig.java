@@ -14,6 +14,7 @@ final class ComposterConfig
     private static volatile boolean automation=true;
     static int ticks() { return ticks; }
     static boolean automation() { return automation; }
+    static void reset() { ticks=288000; automation=true; }
     static void register()
     {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
@@ -26,11 +27,9 @@ final class ComposterConfig
                 try (var reader=Files.newBufferedReader(path,StandardCharsets.UTF_8)) { values.load(reader); }
             }
             catch (java.io.IOException error) { LFC.LOGGER.warn("Could not read {}; using defaults",path,error); }
-            try { ticks=Math.max(20,Integer.parseInt(values.getProperty("composterTicks","288000").trim())); }
-            catch (NumberFormatException error) { ticks=288000; LFC.LOGGER.warn("Invalid composterTicks; using 288000"); }
-            String enabled=values.getProperty("composterEnableAutomation","true").trim();
-            if (!enabled.equalsIgnoreCase("true") && !enabled.equalsIgnoreCase("false")) { automation=true; LFC.LOGGER.warn("Invalid composterEnableAutomation; using true"); }
-            else automation=Boolean.parseBoolean(enabled);
+            var config = net.dries007.tfc.fabric.config.TFCConfig.SERVER;
+            ticks = config.composterTicks.get();
+            automation = config.composterEnableAutomation.get();
         });
     }
     private ComposterConfig() {}

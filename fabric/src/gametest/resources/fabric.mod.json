@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "tfc_gametest",
+  "version": "1.0.0",
+  "name": "LuxorFirmaCraft registry tests",
+  "license": "EUPL-1.2",
+  "depends": {
+    "tfc": "*",
+    "fabric-gametest-api-v1": "*"
+  },
+  "entrypoints": {
+    "fabric-gametest": [
+      "net.dries007.tfc.fabric.TestSetup",
+      "net.dries007.tfc.fabric.HeatingItemTest",
+      "net.dries007.tfc.fabric.FluidComponentTest",
+      "net.dries007.tfc.fabric.MoldTest",
+      "net.dries007.tfc.fabric.VesselTest",
+      "net.dries007.tfc.fabric.CraftingRecipesTest",
+      "net.dries007.tfc.fabric.BlocksTest"
+    ]
+  }
+}

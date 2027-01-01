@@ -13,7 +13,6 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentTarget;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -66,7 +65,6 @@ final class OreChisel extends Item
 
     static void cycle(Player player)
     {
-        if (!(player.getMainHandItem().getItem() instanceof OreChisel)) return;
         final ChiselMode next=mode(player).next();
         ((AttachmentTarget) player).setAttached(MODE,next.id());
         player.sendOverlayMessage(Component.literal(next.getSerializedName()));

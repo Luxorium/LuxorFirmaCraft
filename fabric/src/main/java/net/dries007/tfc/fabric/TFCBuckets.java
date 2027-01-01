@@ -145,8 +145,11 @@ final class TFCBuckets
                         { if (!c.placeLiquid(level, dest, target, fluid.defaultFluidState())) return false; }
                         else
                         {
-                            final var placed = sources() && content.amount() >= FluidConstants.BUCKET ? fluid.defaultFluidState().createLegacyBlock() : flowing.getFlowing(1).createLegacyBlock();
-                            if (!level.setBlock(dest, placed, 3)) return false;
+                            if (sources() && content.amount() >= FluidConstants.BUCKET)
+                            {
+                                if (!target.getFluidState().isSourceOfType(fluid) && !level.setBlock(dest, fluid.defaultFluidState().createLegacyBlock(), 3)) return false;
+                            }
+                            else if (target.getFluidState().getType() != fluid && !level.setBlock(dest, flowing.getFlowing(1).createLegacyBlock(), 3)) return false;
                         }
                         tx.commit(); level.playSound(null, dest, SoundEvents.BUCKET_EMPTY, SoundSource.PLAYERS, 1, 1); return true;
                     }

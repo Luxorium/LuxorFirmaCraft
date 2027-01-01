@@ -84,29 +84,23 @@ final class SurvivalActionOverlays
             lines.add(Component.translatable("glass.tfc.complete"));
             return;
         }
-        String op = null;
+        GlassOperation op = null;
         if (hit != null)
         {
             final BlockPos center = hit.getBlockPos().relative(hit.getDirection());
-            if (GlassPour.validBasin(mc.level, center)) op = "basin_pour";
+            if (GlassPour.validBasin(mc.level, center)) op = GlassOperation.byId(LFC.id("basin_pour"));
             else if (hit.getDirection() == Direction.UP && mc.level.getBlockState(hit.getBlockPos()).is(GlassPour.TABLE)
-                && mc.level.getBlockState(center).isAir()) op = "table_pour";
+                && mc.level.getBlockState(center).isAir()) op = GlassOperation.byId(LFC.id("table_pour"));
         }
-        if (op == null)
-        {
-            if (other.isEmpty()) op = player.getLookAngle().y() < -0.95 ? "stretch" : "blow";
-            else if (other.is(LFC.item("wool_cloth"))) op = "roll";
-            else if (other.is(LFC.item("jacks"))) op = "pinch";
-            else if (other.is(LFC.item("paddle"))) op = "flatten";
-            else if (other.is(LFC.item("gem_saw"))) op = "saw";
-        }
+        if (op == null) op = other.isEmpty() ? GlassOperation.byId(LFC.id(player.getLookAngle().y() < -0.95 ? "stretch" : "blow"))
+            : GlassOperation.forItem(other, GlassOperation.Kind.TOOL);
         if (op == null) return;
         final HeatComponent heat = held.get(HeatComponent.TYPE);
         final long tick = CalendarSystem.snapshot(player).map(s -> s.playerTicks()).orElse(0L);
         final float t = heat == null ? 0 : heat.temperature(held, tick);
         final ChatFormatting color = t < 480 ? ChatFormatting.GRAY : t < 730 ? ChatFormatting.DARK_RED : t < 930 ? ChatFormatting.RED :
             t < 1100 ? ChatFormatting.GOLD : t < 1400 ? ChatFormatting.YELLOW : ChatFormatting.WHITE;
-        final var line = Component.translatable("glass_operation.tfc." + op).withStyle(t > 0 ? color : ChatFormatting.WHITE);
+        final var line = Component.translatable("glass_operation." + op.id().toLanguageKey()).withStyle(t > 0 ? color : ChatFormatting.WHITE);
         if (player.isUsingItem() && player.getUseItem() == held)
             line.append(" " + "|".repeat(Math.clamp((40 - player.getUseItemRemainingTicks()) / 8 + 1, 0, 5)));
         lines.add(line);

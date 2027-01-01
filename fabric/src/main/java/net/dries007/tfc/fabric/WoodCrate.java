@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
@@ -159,6 +160,7 @@ final class WoodCrate extends Block implements EntityBlock
         }
         Storage<ItemVariant> storage(Direction side)
         {
+            if (side != null && !TFCConfig.SERVER.crateEnableAutomation.get()) return null;
             List<SingleStackStorage> slots=new ArrayList<>();
             for(int i=0;i<36;i++)
             {

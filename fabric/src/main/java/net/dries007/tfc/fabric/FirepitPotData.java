@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -38,22 +39,22 @@ import net.minecraft.world.level.storage.ValueOutput;
 import net.dries007.tfc.fabric.common.component.food.FoodData;
 
 /** One-bucket cooking pot with five ingredient slots and persistent jam/soup output. */
-final class FirepitPotData extends FirepitData
+final class FirepitPotData extends FirepitData implements PotOutput.Access
 {
     private static final long PER_MB = FluidConstants.BUCKET / 1000;
     private static final TagKey<Fluid> ALLOWED = TagKey.create(Registries.FLUID, LFC.id("usable_in_pot"));
-    private static final TagKey<Item> BOWLS = TagKey.create(Registries.ITEM, LFC.id("soup_bowls"));
-    private static final TagKey<Item> SEALED_JARS = TagKey.create(Registries.ITEM, LFC.id("foods/empty_jars_with_lid"));
-    private CompoundTag rawFluid = new CompoundTag(), unresolvedOutput;
+    private CompoundTag rawFluid = new CompoundTag();
+    private net.minecraft.nbt.Tag unresolvedOutput;
     private boolean invalidFluid;
     private int preBoilingTicks, boilingTicks, lastHash;
     private FirepitPotRecipes.Recipe recipe;
     private long recipeEpoch = -1;
     private boolean recipeScanned;
-    private ItemStack soup = ItemStack.EMPTY, jam = ItemStack.EMPTY, sealedJam = ItemStack.EMPTY;
-    private String jamTexture = "";
+    private PotOutput output = PotOutput.EMPTY;
     private boolean needsClientSync = true;
-    private int visualKind, visualServings;
+    private int visualKind, visualServings, visualColor = -1;
+    private float visualHeight = .625f;
+    private ItemStack visualOutput = ItemStack.EMPTY;
     private FluidVariant visualFluid = FluidVariant.blank();
     private String visualTexture = "";
     private boolean visualBoiling;
@@ -66,7 +67,12 @@ final class FirepitPotData extends FirepitData
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
         }
     }
+    ItemStack inspectionOutput() { return unresolvedOutput != null ? ItemStack.EMPTY : output.displayItem(); }
     boolean isBoiling() { return boilingTicks > 0; }
+    int boilingPhase() { return boilingTicks > 0 ? Math.floorMod(boilingTicks, 35) + 1 : 0; }
+    ItemStack visualOutput() { return visualOutput; }
+    int visualColor() { return visualColor; }
+    float visualHeight() { return visualHeight; }
     int visualKind() { return visualKind; }
     int visualServings() { return visualServings; }
     FluidVariant visualFluid() { return visualFluid; }
@@ -83,11 +89,17 @@ final class FirepitPotData extends FirepitData
             if (!item.isEmpty()) ItemStackWithSlot.CODEC.encodeStart(ops, new ItemStackWithSlot(slot, item)).result().ifPresent(items::add);
         }
         tag.put("pot_items", items);
-        int kind = !jam.isEmpty() ? 3 : !soup.isEmpty() ? 2 : tank.amount > 0 && !tank.variant.isBlank() ? 1 : 0;
+        boolean visible = !output.isEmpty();
+        int kind = visible && output.texture() != null ? 3 : visible && output.fluidColor() != -1 ? 2
+            : tank.amount > 0 && !tank.variant.isBlank() ? 1 : 0;
         tag.putInt("pot_visual_kind", kind);
-        tag.putInt("pot_visual_servings", kind == 3 ? jam.getCount() : kind == 2 ? soup.getCount() : 0);
+        ItemStack display = visible ? output.displayItem() : ItemStack.EMPTY;
+        tag.putInt("pot_visual_servings", display.getCount());
+        tag.putInt("pot_visual_color", visible ? output.fluidColor() : -1);
+        tag.putFloat("pot_visual_height", visible ? output.fluidYLevel() : .625f);
         if (kind == 1) FluidVariant.CODEC.encodeStart(ops, tank.variant).result().ifPresent(value -> tag.put("pot_visual_fluid", value));
-        if (kind == 3) tag.putString("pot_visual_texture", jamTexture);
+        if (kind == 3) tag.putString("pot_visual_texture", output.texture().toString());
+        if (!display.isEmpty()) ItemStack.CODEC.encodeStart(ops, display).result().ifPresent(value -> tag.put("pot_visual_output", value));
         tag.putBoolean("pot_visual_boiling", boilingTicks > 0);
         return tag;
     }
@@ -106,6 +118,11 @@ final class FirepitPotData extends FirepitData
         visualFluid = input.read("pot_visual_fluid", PotteryLegacyComponents.RAW_TAG).flatMap(tag ->
             FluidVariant.CODEC.parse(input.lookup().createSerializationContext(NbtOps.INSTANCE), tag).result()).orElse(FluidVariant.blank());
         visualTexture = input.getStringOr("pot_visual_texture", "");
+        visualColor = input.getIntOr("pot_visual_color", -1);
+        float height = input.getFloatOr("pot_visual_height", .625f);
+        visualHeight = Float.isFinite(height) ? Math.clamp(height, 0f, 1f) : .625f;
+        visualOutput = input.read("pot_visual_output", PotteryLegacyComponents.RAW_TAG).flatMap(tag ->
+            ItemStack.CODEC.parse(input.lookup().createSerializationContext(NbtOps.INSTANCE), tag).result()).orElse(ItemStack.EMPTY);
         visualBoiling = input.getBooleanOr("pot_visual_boiling", false);
     }
     final SingleFluidStorage tank = new SingleFluidStorage() {
@@ -115,7 +132,7 @@ final class FirepitPotData extends FirepitData
         @Override protected void onFinalCommit() { writeFluid(); recipe = null; recipeScanned = false; setChanged(); }
     };
     FirepitPotData(BlockPos pos, BlockState state) { super(FirepitPot.type, pos, state, 9); }
-    boolean hasOutput() { return unresolvedOutput != null || !soup.isEmpty() || !jam.isEmpty() || !sealedJam.isEmpty(); }
+    boolean hasOutput() { return unresolvedOutput != null || !output.isEmpty(); }
     boolean canInteract()
     {
         if (invalidFluid || unresolvedOutput != null) return false;
@@ -134,6 +151,7 @@ final class FirepitPotData extends FirepitData
     boolean canRemovePot() { return canInteract() && !cooking(); }
     SingleSlotStorage<FluidVariant> fluidStorage(Direction side)
     {
+        if (side != null && !TFCConfig.SERVER.firePitEnableAutomation.get()) return null;
         final boolean insert = side == null || side == Direction.UP;
         final boolean extract = side == null || side.getAxis().isHorizontal();
         if (!insert && !extract) return null;
@@ -191,35 +209,40 @@ final class FirepitPotData extends FirepitData
     private void finish(ServerLevel level, FirepitPotRecipes.Recipe r)
     {
         List<ItemStack> occupied = inputs().stream().filter(s -> !s.isEmpty()).map(ItemStack::copy).toList();
-        List<ItemStack> result = new ArrayList<>();
-        FluidVariant outputFluid = FluidVariant.blank();
+        PotOutput result;
         if (r.type().equals("tfc:pot"))
         {
+            List<ItemStack> items = new ArrayList<>();
             for (int i = 0; i < r.outputs().size(); i++)
             {
                 ItemStack source = i < occupied.size() ? occupied.get(i) : ItemStack.EMPTY;
-                ItemStack output = r.outputs().get(i).applySingle(source, level, occupied);
-                if (output.isEmpty()) return; // unresolved output must not consume ingredients
-                result.add(output);
+                ItemStack item = r.outputs().get(i).applySingle(source, level, occupied);
+                if (item.isEmpty()) return;
+                items.add(item);
             }
+            FluidVariant fluid = FluidVariant.blank();
             if (!r.outputFluid().isEmpty())
             {
                 Identifier id = Identifier.tryParse(r.outputFluid());
-                Fluid fluid = id == null ? Fluids.EMPTY : BuiltInRegistries.FLUID.getOptional(id).orElse(Fluids.EMPTY);
-                if (fluid == Fluids.EMPTY || r.outputMb() <= 0 || r.outputMb() > 1000) return;
-                outputFluid = FluidVariant.of(fluid);
+                Fluid found = id == null ? Fluids.EMPTY : BuiltInRegistries.FLUID.getOptional(id).orElse(Fluids.EMPTY);
+                if (found == Fluids.EMPTY || r.outputMb() <= 0 || r.outputMb() > 1000) return;
+                fluid = FluidVariant.of(found);
             }
+            result = new PotOutputs.Simple(items, fluid, r.outputMb() * PER_MB,
+                !r.usesAllFluid() && fluid.isBlank(), r.fluidMb() * PER_MB);
         }
         else if (r.type().equals("tfc:pot_jam"))
         {
             ItemStack unsealed = stack(r.unsealed(), r.servings()), sealed = stack(r.sealed(), r.servings());
-            if (unsealed.isEmpty() || sealed.isEmpty()) return;
-            jam = unsealed; sealedJam = sealed; jamTexture = r.texture();
+            Identifier texture = Identifier.tryParse(r.texture());
+            if (unsealed.isEmpty() || sealed.isEmpty() || texture == null) return;
+            result = new PotOutputs.Jam(unsealed, sealed, texture);
         }
         else
         {
-            soup = makeSoup(level, occupied);
+            ItemStack soup = makeSoup(level, occupied);
             if (soup.isEmpty()) return;
+            result = new PotOutputs.Soup(soup);
         }
         for (int slot = INPUT; slot < 9; slot++)
         {
@@ -227,17 +250,29 @@ final class FirepitPotData extends FirepitData
             var remainder = original.isEmpty() ? null : original.getItem().getCraftingRemainder();
             inventory.setItem(slot, remainder == null ? ItemStack.EMPTY : remainder.create());
         }
-        for (int i = 0; i < result.size(); i++) inventory.setItem(INPUT + i, result.get(i));
-        if (r.type().equals("tfc:pot") && !r.usesAllFluid() && outputFluid.isBlank())
+        result.onFinish(this);
+        output = result.isEmpty() ? PotOutput.EMPTY : result;
+        writeFluid(); preBoilingTicks = boilingTicks = 0; recipe = null; recipeScanned = false; setChanged();
+    }
+    @Override public void setResultItem(int index, ItemStack stack)
+    {
+        if (index < 0 || index >= 5) throw new IndexOutOfBoundsException(index);
+        inventory.setItem(INPUT + index, stack);
+    }
+    @Override public void setResultFluid(FluidVariant fluid, long amount, boolean retainRemainder, long consumed)
+    {
+        java.util.Objects.requireNonNull(fluid, "fluid");
+        if (amount < 0 || amount > FluidConstants.BUCKET || consumed < 0 || fluid.isBlank() != (amount == 0))
+            throw new IllegalArgumentException("Invalid pot output fluid");
+        if (retainRemainder && fluid.isBlank())
         {
-            tank.amount = Math.max(0, tank.amount - r.fluidMb() * PER_MB);
+            tank.amount = Math.max(0, tank.amount - consumed);
             if (tank.amount == 0) tank.variant = FluidVariant.blank();
         }
         else
         {
-            tank.variant = outputFluid; tank.amount = outputFluid.isBlank() ? 0 : r.outputMb() * PER_MB;
+            tank.variant = fluid; tank.amount = fluid.isBlank() ? 0 : amount;
         }
-        writeFluid(); preBoilingTicks = boilingTicks = 0; recipe = null; recipeScanned = false; setChanged();
     }
     private static ItemStack stack(String name, int count)
     {
@@ -268,17 +303,12 @@ final class FirepitPotData extends FirepitData
     }
     boolean serve(Player player, ItemStack held)
     {
-        if (!canInteract() || held.isEmpty()) return false;
-        ItemStack result;
-        if (!soup.isEmpty() && held.is(BOWLS))
-        { result = soup.split(1); result.set(RecipeBowl.TYPE, new RecipeBowl(held.copyWithCount(1))); }
-        else if (!jam.isEmpty() && held.is(LFC.item("empty_jar")))
-        { result = jam.split(1); sealedJam.shrink(1); }
-        else if (!sealedJam.isEmpty() && held.is(SEALED_JARS))
-        { result = sealedJam.split(1); jam.shrink(1); }
-        else return false;
+        if (!canInteract() || held.isEmpty() || output.isEmpty()) return false;
+        ItemStack result = output.take(held);
+        if (result.isEmpty()) return false;
         held.shrink(1);
         if (!player.getInventory().add(result)) player.drop(result, false, net.minecraft.util.Prediction.SERVER_ONLY);
+        if (output.isEmpty()) output = PotOutput.EMPTY;
         setChanged(); return true;
     }
     private boolean canEncode(FluidVariant variant)
@@ -315,42 +345,27 @@ final class FirepitPotData extends FirepitData
             else { tank.variant = FluidVariant.of(fluid, patch); tank.amount = droplets; }
         }
         preBoilingTicks = Math.max(0, in.getIntOr("preBoilingTicks", 0)); boilingTicks = Math.max(0, in.getIntOr("boilingTicks", 0));
-        soup = jam = sealedJam = ItemStack.EMPTY; unresolvedOutput = in.read("output", CompoundTag.CODEC).orElse(null);
-        if (unresolvedOutput != null)
+        output = PotOutput.EMPTY;
+        unresolvedOutput = in.read("output", PotteryLegacyComponents.RAW_TAG).orElse(null);
+        if (unresolvedOutput instanceof CompoundTag)
         {
-            var ops = in.lookup().createSerializationContext(NbtOps.INSTANCE);
-            String type = unresolvedOutput.getStringOr("type", "");
-            if (type.equals("tfc:soup") && unresolvedOutput.contains("item"))
-            {
-                var parsed = ItemStack.CODEC.parse(ops, unresolvedOutput.get("item")).result();
-                if (parsed.isPresent()) { soup = parsed.get(); unresolvedOutput = null; }
-            }
-            else if (type.equals("tfc:jam") && unresolvedOutput.contains("unsealed_result") && unresolvedOutput.contains("sealed_result"))
-            {
-                var a = ItemStack.CODEC.parse(ops, unresolvedOutput.get("unsealed_result")).result();
-                var b = ItemStack.CODEC.parse(ops, unresolvedOutput.get("sealed_result")).result();
-                if (a.isPresent() && b.isPresent()) { jam = a.get(); sealedJam = b.get(); jamTexture = unresolvedOutput.getStringOr("texture", ""); unresolvedOutput = null; }
-            }
+            var decoded = in.child("output").flatMap(PotOutput::read);
+            if (decoded.isPresent()) { output = decoded.get(); unresolvedOutput = null; }
         }
         recipe = null; recipeScanned = false;
     }
     private CompoundTag outputTag(net.minecraft.core.HolderGetter.Provider registries)
     {
-        if (unresolvedOutput != null) return unresolvedOutput.copy();
-        CompoundTag output = new CompoundTag(); var ops = registries.createSerializationContext(NbtOps.INSTANCE);
-        if (!soup.isEmpty()) { output.putString("type", "tfc:soup"); output.put("item", ItemStack.CODEC.encodeStart(ops, soup).getOrThrow()); }
-        else if (!jam.isEmpty() && !sealedJam.isEmpty())
-        { output.putString("type", "tfc:jam"); output.put("unsealed_result", ItemStack.CODEC.encodeStart(ops, jam).getOrThrow()); output.put("sealed_result", ItemStack.CODEC.encodeStart(ops, sealedJam).getOrThrow()); output.putString("texture", jamTexture); }
-        return output;
+        if (output.isEmpty()) return new CompoundTag();
+        var view = net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING, registries);
+        PotOutput.write(view, output);
+        return view.buildResult();
     }
     @Override protected void saveAdditional(ValueOutput out)
     {
         super.saveAdditional(out); if (!rawFluid.isEmpty()) out.store("pot_fluid", CompoundTag.CODEC, rawFluid);
-        if (unresolvedOutput != null) out.store("output", CompoundTag.CODEC, unresolvedOutput);
-        else if (!soup.isEmpty())
-        { ValueOutput output = out.child("output"); output.putString("type", "tfc:soup"); output.store("item", ItemStack.CODEC, soup); }
-        else if (!jam.isEmpty() && !sealedJam.isEmpty())
-        { ValueOutput output = out.child("output"); output.putString("type", "tfc:jam"); output.store("unsealed_result", ItemStack.CODEC, jam); output.store("sealed_result", ItemStack.CODEC, sealedJam); output.putString("texture", jamTexture); }
+        if (unresolvedOutput != null) out.store("output", PotteryLegacyComponents.RAW_TAG, unresolvedOutput);
+        else if (!output.isEmpty()) PotOutput.write(out.child("output"), output);
         out.putInt("preBoilingTicks", preBoilingTicks); out.putInt("boilingTicks", boilingTicks);
     }
     @Override public void preRemoveSideEffects(BlockPos pos, BlockState state)
@@ -359,7 +374,8 @@ final class FirepitPotData extends FirepitData
         // The contents spill when the pot breaks, but data which could not be read is kept.
         if (!(level instanceof ServerLevel server) || !invalidFluid && unresolvedOutput == null) return;
         CompoundTag data = new CompoundTag(); if (!rawFluid.isEmpty()) data.put("pot_fluid", rawFluid.copy());
-        CompoundTag output = outputTag(server.registryAccess()); if (!output.isEmpty()) data.put("output", output);
+        if (unresolvedOutput != null) data.put("output", unresolvedOutput.copy());
+        else if (!output.isEmpty()) data.put("output", outputTag(server.registryAccess()));
         ItemStack recovery = new ItemStack(LFC.item(state.getBlock() instanceof FirepitStovePot ? "stove_pot" : "pot"));
         recovery.set(DataComponents.BLOCK_ENTITY_DATA, TypedEntityData.of(FirepitPot.type, data)); Block.popResource(server, pos, recovery);
     }

@@ -2,7 +2,6 @@
 package net.dries007.tfc.fabric;
 
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -38,25 +37,21 @@ public final class BlowpipeItem extends Item
     @Override public int getUseDuration(ItemStack stack, LivingEntity entity) { return 40; }
     @Override public ItemUseAnimation getUseAnimation(ItemStack stack) { return ItemUseAnimation.SPYGLASS; }
 
-    private static Identifier operation(Player player, InteractionHand hand)
+    static GlassOperation operation(Player player, InteractionHand hand)
     {
         ItemStack other = player.getItemInHand(hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
-        if (other.isEmpty()) return LFC.id(player.getLookAngle().y() < -0.95 ? "stretch" : "blow");
-        if (other.is(LFC.item("wool_cloth"))) return LFC.id("roll");
-        if (other.is(LFC.item("jacks"))) return LFC.id("pinch");
-        if (other.is(LFC.item("paddle"))) return LFC.id("flatten");
-        if (other.is(LFC.item("gem_saw"))) return LFC.id("saw");
-        return null;
+        return other.isEmpty() ? GlassOperation.byId(LFC.id(player.getLookAngle().y() < -0.95 ? "stretch" : "blow"))
+            : GlassOperation.forItem(other, GlassOperation.Kind.TOOL);
     }
-    private static boolean hot(ItemStack stack, ServerLevel level, Identifier op)
+    private static boolean hot(ItemStack stack, ServerLevel level, GlassOperation op)
     {
         HeatComponent heat = stack.get(HeatComponent.TYPE);
-        return heat != null && heat.temperature(stack, CalendarSystem.playerTicks(level)) > (op.equals(LFC.id("saw")) ? 0f : 480f);
+        return heat != null && op != null && heat.temperature(stack, CalendarSystem.playerTicks(level)) > op.minimumTemperature();
     }
     @Override public InteractionResult use(Level level, Player player, InteractionHand hand)
     {
         if (!loaded) return ItemUtils.startUsingInstantly(level, player, hand);
-        Identifier op = operation(player, hand);
+        GlassOperation op = operation(player, hand);
         if (op == null) return InteractionResult.PASS;
         if (level instanceof ServerLevel server && !hot(player.getItemInHand(hand), server, op))
         {
@@ -75,9 +70,10 @@ public final class BlowpipeItem extends Item
             && level.getBlockState(center).isAir();
         if (!basin && !table) return InteractionResult.PASS;
         ItemStack held = context.getItemInHand(); ItemStack probe = held.copy();
-        Identifier op = LFC.id(basin ? "basin_pour" : "table_pour");
+        GlassOperation op = GlassOperation.byId(LFC.id(basin ? "basin_pour" : "table_pour"));
+        if (op == null) return InteractionResult.PASS;
         GlassOperations before = probe.getOrDefault(GlassOperations.TYPE, GlassOperations.EMPTY);
-        GlassOperations after = before.append(op);
+        GlassOperations after = before.append(op.id());
         if (after == before) return InteractionResult.PASS;
         probe.set(GlassOperations.TYPE, after);
         GlassworkingRecipe.Input input = new GlassworkingRecipe.Input(probe);
@@ -101,10 +97,10 @@ public final class BlowpipeItem extends Item
     @Override public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity)
     {
         if (!loaded || !(entity instanceof Player player) || !(level instanceof ServerLevel server)) return stack;
-        Identifier op = operation(player, player.getUsedItemHand());
+        GlassOperation op = operation(player, player.getUsedItemHand());
         if (op == null || !hot(stack, server, op)) return stack;
         GlassOperations previous = stack.getOrDefault(GlassOperations.TYPE, GlassOperations.EMPTY);
-        GlassOperations changed = previous.append(op);
+        GlassOperations changed = previous.append(op.id());
         if (changed == previous) return stack;
         stack.set(GlassOperations.TYPE, changed);
         GlassworkingRecipe.Input input = new GlassworkingRecipe.Input(stack);

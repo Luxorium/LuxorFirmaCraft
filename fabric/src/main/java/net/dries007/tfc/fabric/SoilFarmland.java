@@ -64,8 +64,8 @@ public final class SoilFarmland extends BaseEntityBlock
 
     public static int hydration(ServerLevel level, BlockPos pos)
     {
-        final var climate = Geology.climateAt(level, pos.getX(), pos.getZ());
-        return SoilHydration.of(level, pos, SoilHydration.rain(SurvivalClimate.seasonalRainfall(climate.rainfall(), climate.rainfallVariance(), CalendarSystem.now(level).fractionOfYear())));
+        final CalendarDate date = CalendarSystem.now(level);
+        return SoilHydration.of(level, pos, SoilHydration.rain(SurvivalClimate.growthRainfall(level, pos, date.ticks(), date.daysInMonth())));
     }
 
     static float fertilityBonus(BlockState state)

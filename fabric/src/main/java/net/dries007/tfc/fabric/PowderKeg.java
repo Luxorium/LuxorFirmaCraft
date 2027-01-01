@@ -105,11 +105,15 @@ final class PowderKeg extends BaseEntityBlock implements net.dries007.tfc.fabric
     @Override public ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader level,BlockPos pos,BlockState state,boolean includeData) {
         ItemStack stack=super.getCloneItemStack(level,pos,state,includeData);
         if(state.getValue(SEALED) && level.getBlockEntity(pos) instanceof PowderKegData data) data.saveToDrop(stack,state);
+        modifyWeight(stack);
         return stack;
     }
     @Override protected List<ItemStack> getDrops(BlockState state,LootParams.Builder params) {
         List<ItemStack> drops=super.getDrops(state,params); var entity=params.getOptionalParameter(LootContextParams.BLOCK_ENTITY);
-        if(entity instanceof PowderKegData data) for(ItemStack stack:drops) if(stack.is(asItem())) data.saveToDrop(stack,state);
+        for(ItemStack stack:drops) if(stack.is(asItem())) {
+            if(entity instanceof PowderKegData data) data.saveToDrop(stack,state);
+            modifyWeight(stack);
+        }
         return drops;
     }
     static int strength(int count) {return Math.min(64,(int)Math.floor(PowderKegConfig.strength()*Math.max(0,count)/12));}

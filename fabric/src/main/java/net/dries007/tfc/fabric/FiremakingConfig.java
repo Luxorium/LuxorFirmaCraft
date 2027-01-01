@@ -35,6 +35,7 @@ final class FiremakingConfig
         catch(NumberFormatException ignored) {}
         LOG.warn("Invalid jackOLanternTicks: {}; using 108000",raw); return 108000;
     }
+    static void reset() { chance=.5; flintChance=.25; jackTicks=108000; }
     static void register() { ServerLifecycleEvents.SERVER_STARTING.register(server -> load()); }
     static double parse(Properties values)
     {
@@ -64,7 +65,8 @@ final class FiremakingConfig
             try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) { values.load(reader); }
         }
         catch (IOException exception) { LOG.warn("Could not read {}; using defaults", path, exception); }
-        chance = parse(values); flintChance = parseFlint(values); jackTicks = parseJack(values);
+        var config = net.dries007.tfc.fabric.config.TFCConfig.SERVER;
+        chance = config.fireStarterChance.get(); flintChance = config.flintAndPyriteChance.get(); jackTicks = config.jackOLanternTicks.get();
     }
     private FiremakingConfig() {}
 }

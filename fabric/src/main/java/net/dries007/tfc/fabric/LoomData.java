@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
 import net.fabricmc.fabric.api.transfer.v1.item.base.SingleStackStorage;
 import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
@@ -43,6 +44,7 @@ class LoomData extends BlockEntity
     protected boolean canPushManually() { return true; }
     boolean unresolved() { return unresolved != null; }
     ItemStack displayed() { return slots.get(1).isEmpty() ? slots.get(0) : slots.get(1); }
+    ItemStack inspectionInput() { return slots.get(0); }
     int visualCount() { return slots.get(0).getCount(); }
     int visualProgress() { return progress; }
     int visualMaxPieces() { return visualMaxPieces; }
@@ -131,6 +133,7 @@ class LoomData extends BlockEntity
 
     Storage<ItemVariant> storage(Direction side)
     {
+        if (side != null && !TFCConfig.SERVER.loomEnableAutomation.get()) return null;
         if (side == null || !(level instanceof ServerLevel)) return null;
         final boolean insert = side.getAxis().isHorizontal();
         final boolean extract = side == Direction.DOWN;

@@ -1,6 +1,10 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import java.time.LocalDate;
+import java.time.Month;
+import net.minecraft.client.GraphicsPreset;
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,23 +71,46 @@ final class PlantSeasonClient
         TreeSeasonClient.register();
         PlantTintClient.register();
     }
+    private static final String KRUMMHOLZ = "block/plant/krummholz_dynamic/";
+    private static volatile boolean decorated;
+
+    static boolean decorated(CalendarDate date, LocalDate today, boolean fancy)
+    {
+        int day = TFCConfig.CLIENT.inGameDateForXmas.get();
+        return fancy && day != -2 && (date != null && date.month() == Month.DECEMBER && date.day() == day
+            || today.getMonth() == Month.DECEMBER && today.getDayOfMonth() >= 24 && today.getDayOfMonth() <= 26);
+    }
+
+    private static boolean tree(Identifier id)
+    {
+        return id.getNamespace().equals(LFC.MOD_ID) && id.getPath().startsWith(KRUMMHOLZ);
+    }
+
+    private static Identifier decoratedModel(Identifier id)
+    {
+        return id.withPath("block/plant/xmas_tree/" + id.getPath().substring(KRUMMHOLZ.length()));
+    }
+
     private static boolean seasonal(Identifier id)
     { return seasonalModels.contains(id); }
     private static Identifier phaseId(Identifier id,int phase) { return id.withPath(id.getPath()+"__season_"+NAMES[phase]); }
 
     private static final class Root implements BlockStateModel.UnbakedRoot
     {
-        private final BlockStateModel.UnbakedRoot source; private boolean dynamic;
+        private final BlockStateModel.UnbakedRoot source; private boolean dynamic, krummholz;
         Root(BlockStateModel.UnbakedRoot source) { this.source=source; }
         @Override public void resolveDependencies(ResolvableModel.Resolver resolver)
         {
             source.resolveDependencies(id -> {
                 resolver.markDependency(id);
-                if (seasonal(id)) { dynamic=true; for(int i=0;i<NAMES.length;i++) resolver.markDependency(phaseId(id,i)); }
+                if (tree(id)) { krummholz = true; resolver.markDependency(decoratedModel(id)); }
+                else if (seasonal(id)) { dynamic=true; for(int i=0;i<NAMES.length;i++) resolver.markDependency(phaseId(id,i)); }
             });
         }
         @Override public BlockStateModel bake(BlockState state, ModelBaker baker)
         {
+            if (krummholz && !dynamic) return new SeasonalModel(new BlockStateModel[] {
+                source.bake(state, baker), source.bake(state, new PhaseBaker(baker, -1))});
             if (!dynamic) return source.bake(state,baker);
             BlockStateModel[] phases=new BlockStateModel[NAMES.length];
             for(int i=0;i<phases.length;i++) phases[i]=source.bake(state,new PhaseBaker(baker,i));
@@ -93,7 +120,11 @@ final class PlantSeasonClient
     }
     private record PhaseBaker(ModelBaker parent,int phase) implements ModelBaker
     {
-        @Override public ResolvedModel getModel(Identifier id) { return parent.getModel(seasonal(id)?phaseId(id,phase):id); }
+        @Override public ResolvedModel getModel(Identifier id)
+        {
+            if (phase == -1) return parent.getModel(tree(id) ? decoratedModel(id) : id);
+            return parent.getModel(seasonal(id) ? phaseId(id, phase) : id);
+        }
         @Override public BlockStateModelPart missingBlockModelPart() { return parent.missingBlockModelPart(); }
         @Override public MaterialBaker materials() { return parent.materials(); }
         @Override public ModelBaker.Interner interner() { return parent.interner(); }
@@ -121,6 +152,7 @@ final class PlantSeasonClient
     }
     static int phase(BlockPos pos,BlockState state)
     {
+        if (state.getBlock() instanceof Krummholz) return decorated ? 1 : 0;
         final Frame f=frame; final PlantSeasonLogic.Parameters p=plants.get(state.getBlock());
         if(f==null || p==null) return 0;
         float temperature=f.temperature, variance=f.variance;
@@ -146,12 +178,15 @@ final class PlantSeasonClient
         final var player=mc.player; final ClientLevel level=mc.level;
         if(player==null || level==null) { frame=null; SECTIONS.get().clear(); return; }
         final var date=CalendarSystem.clientDate(player).orElse(null);
+        boolean next = decorated(date, LocalDate.now(), mc.options.graphicsPreset().get() != GraphicsPreset.FAST);
+        boolean changed = next != decorated;
+        decorated = next;
         final var climate=SurvivalClimate.snapshot(player).orElse(null);
         if(date==null || climate==null || !Float.isFinite(climate.hemisphereScale())
             || !Float.isFinite(climate.averageTemperature()) || !Float.isFinite(climate.rainfallVariance()))
         {
             final Frame old=frame; frame=null;
-            if(old!=null) for(long section:SECTIONS.getAndSet(ConcurrentHashMap.newKeySet()))
+            if(old!=null || changed) for(long section:SECTIONS.getAndSet(ConcurrentHashMap.newKeySet()))
                 level.setSectionDirtyWithNeighbors(SectionPos.x(section),SectionPos.y(section),SectionPos.z(section));
             return;
         }
@@ -165,7 +200,7 @@ final class PlantSeasonClient
         final float noise=weather==null ? Float.NaN : day==weather.day() ? weather.dailyNoise() : day==weather.day()+1 ? weather.nextDailyNoise() : Float.NaN;
         frame=new Frame(level,date,scale,noise,year,time,ForestPlacement.getInNorthernHemisphere(z,scale),
             climate.averageTemperature(),climate.temperature(),climate.averageRainfall(),climate.rainfallVariance(),slot);
-        if(old!=null && old.level==level && old.slot==slot && old.north==frame.north) return;
+        if(!changed && old!=null && old.level==level && old.slot==slot && old.north==frame.north) return;
         for(long section:SECTIONS.getAndSet(ConcurrentHashMap.newKeySet()))
             level.setSectionDirtyWithNeighbors(SectionPos.x(section),SectionPos.y(section),SectionPos.z(section));
     }

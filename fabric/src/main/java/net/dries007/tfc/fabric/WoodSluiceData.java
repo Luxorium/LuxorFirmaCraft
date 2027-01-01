@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderGetter;
@@ -31,8 +32,9 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
-import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.dries007.tfc.fabric.util.data.Deposit;
 
 final class WoodSluiceData extends BlockEntity
@@ -59,18 +61,17 @@ final class WoodSluiceData extends BlockEntity
             if(level.getGameTime()%20==0) data.gather(server,pos);
             if(--data.ticksRemaining<=0)
             {
-                data.ticksRemaining=100;
+                data.ticksRemaining=TFCConfig.SERVER.sluiceTicks.get();
                 for(int i=0;i<data.inventory.size();i++)
                 {
                     ItemStack item=data.inventory.get(i); if(item.isEmpty()) continue;
                     Deposit deposit=Deposit.get(item);
                     if(deposit==null) continue; // Keep legacy inputs whose data definition is unavailable.
-                    var original=deposit.lootTable().identifier();
-                    ResourceKey<LootTable> table=original.getNamespace().equals(LFC.MOD_ID)
-                        ? ResourceKey.create(Registries.LOOT_TABLE,LFC.id("sluice/"+original.getPath())) : deposit.lootTable();
+                    ResourceKey<LootTable> table=deposit.lootTable();
                     var registries=server.getServer().reloadableRegistries();
                     if(registries.lookup().lookupOrThrow(Registries.LOOT_TABLE).get(table).isEmpty()) continue;
-                    LootParams params=new LootParams.Builder(server).create(LootContextParamSets.EMPTY);
+                    LootParams params=new LootParams.Builder(server).withParameter(LootFlags.SLUICE,true)
+                        .withParameter(LootContextParams.ORIGIN,Vec3.atCenterOf(pos)).create(LootFlags.SLUICE_CONTEXT);
                     for(ItemStack result:registries.getLootTable(table).getRandomItems(params))
                     {
                         ItemEntity drop=new ItemEntity(server,out.getX()+.5,out.getY()+1.125,out.getZ()+.5,result);

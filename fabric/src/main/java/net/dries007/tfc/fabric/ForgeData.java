@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -70,6 +71,7 @@ final class ForgeData extends BlockEntity implements WorldlyContainer, BellowsCo
         }
         return result;
     }
+    float inspectionTemperature() { return temperature; }
     private boolean reserved(int slot) { return FirepitInventory.reserved(unresolved, slot); }
     @Override public void intakeAir(int amount) { airTicks = Math.clamp(airTicks + amount, 0, 600); setChanged(); }
     void initialize(ServerLevel level) { burnTicks = 200; burnTemperature = 500; lastPlayerTick = CalendarSystem.playerTicks(level); setChanged(); }
@@ -182,15 +184,20 @@ final class ForgeData extends BlockEntity implements WorldlyContainer, BellowsCo
     {
         if (reserved(slot)) return;
         final ItemStack stack = items.get(slot); if (stack.isEmpty()) return;
+        if (Casting.canFire(stack))
+        {
+            final ItemStack heated = Casting.heatInDevice(level, stack, temperature, 3);
+            if (heated != stack) setItem(slot, heated);
+            return;
+        }
         final HeatComponent old = stack.get(HeatComponent.TYPE);
         final Metals.Heat definition = Metals.heat(stack);
-        if (old == null && definition == null && !Casting.canFire(stack)) return;
+        if (old == null && definition == null) return;
         final long now = CalendarSystem.playerTicks(level);
         final float capacity = old != null ? old.capacity(stack) : definition == null ? 1.2f : definition.capacity();
         final float previous = old == null ? 0 : old.temperature(stack, now);
         final float current = HeatCapability.addTemp(previous, capacity, temperature, 3);
         stack.set(HeatComponent.TYPE, new HeatComponent(old == null ? definition == null ? 1.2f : 0f : old.heatCapacity(), current, now));
-        if (Casting.canFire(stack)) { final ItemStack heated = Casting.fire(stack, (int) current, level); if (heated != stack) setItem(slot, heated); return; }
         final FirepitHeatingRecipe.Input input = new FirepitHeatingRecipe.Input(stack);
         final var recipe = level.recipeAccess().getRecipeFor(FirepitHeatingRecipe.TYPE, input, level).map(h -> h.value()).orElse(null);
         if (recipe == null || current < recipe.temperature()) return;
@@ -275,7 +282,7 @@ final class ForgeData extends BlockEntity implements WorldlyContainer, BellowsCo
         final var context = net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext.withConstant(stack.copyWithCount(1));
         return context.find(net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage.ITEM) != null;
     }
-    @Override public int[] getSlotsForFace(Direction side) { return side == Direction.UP ? new int[] {0,1,2,3,4} : new int[] {5,6,7,8,9}; }
-    @Override public boolean canPlaceItemThroughFace(int slot, ItemStack stack, Direction side) { return side != Direction.DOWN && canPlaceItem(slot, stack); }
-    @Override public boolean canTakeItemThroughFace(int slot, ItemStack stack, Direction side) { return side == Direction.DOWN && slot >= INPUT && slot < EXTRA && !reserved(slot); }
+    @Override public int[] getSlotsForFace(Direction side) { return !TFCConfig.SERVER.charcoalForgeEnableAutomation.get() ? new int[0] : side == Direction.UP ? new int[] {0,1,2,3,4} : new int[] {5,6,7,8,9}; }
+    @Override public boolean canPlaceItemThroughFace(int slot, ItemStack stack, Direction side) { return TFCConfig.SERVER.charcoalForgeEnableAutomation.get() && side != Direction.DOWN && canPlaceItem(slot, stack); }
+    @Override public boolean canTakeItemThroughFace(int slot, ItemStack stack, Direction side) { return TFCConfig.SERVER.charcoalForgeEnableAutomation.get() && side == Direction.DOWN && slot >= INPUT && slot < EXTRA && !reserved(slot); }
 }

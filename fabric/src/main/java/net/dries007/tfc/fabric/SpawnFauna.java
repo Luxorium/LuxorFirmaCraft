@@ -5,7 +5,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -22,9 +21,9 @@ import net.minecraft.world.level.material.Fluid;
 /** Datapack-backed spawn rules for the migrated fauna types. */
 public final class SpawnFauna
 {
-    private static final TagKey<Fluid> ANY_WATER = TagKey.create(Registries.FLUID, Identifier.fromNamespaceAndPath("tfc", "any_infinite_water"));
-    private static final SpawnPlacementType WATER = (level, pos, type) -> type != null && level.getWorldBorder().isWithinBounds(pos)
-        && (level.getFluidState(pos).is(ANY_WATER) || level.getFluidState(pos).is(FluidTags.WATER))
+    public static final TagKey<Fluid> ANY_WATER = TagKey.create(Registries.FLUID, Identifier.fromNamespaceAndPath("tfc", "any_infinite_water"));
+    public static final SpawnPlacementType WATER = (level, pos, type) -> type != null && level.getWorldBorder().isWithinBounds(pos)
+        && level.getFluidState(pos).is(ANY_WATER)
         && !level.getBlockState(pos.above()).isRedstoneConductor(level, pos.above());
 
     public static void register()

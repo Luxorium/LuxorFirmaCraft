@@ -24,7 +24,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.animal.feline.CatVariant;
-import net.minecraft.world.item.DyeColor;
 
 final class PetClient
 {
@@ -38,10 +37,13 @@ final class PetClient
     private static final class Commands extends Screen
     {
         private final PetAnimal animal;
+        private int titleY;
         Commands(PetAnimal animal){super(Component.translatable("tfc.screen.pet_command"));this.animal=animal;}
         @Override protected void init()
         {
-            int y=height/4+72;
+            final int rows = PetAnimal.Command.values().length - (animal.getHealth() < 5 ? 1 : 0);
+            int y = (height - rows * 24) / 2 + 14;
+            titleY = y - 26;
             for(PetAnimal.Command command:PetAnimal.Command.values())
             {
                 if(command==PetAnimal.Command.SIT && animal.getHealth()<5)continue;
@@ -51,7 +53,7 @@ final class PetClient
             }
         }
         @Override public void extractRenderState(net.minecraft.client.gui.GuiGraphicsExtractor gui)
-        { gui.centeredText(font,title,width/2,60,0xffffffff); super.extractRenderState(gui); }
+        { gui.centeredText(font,title,width/2,titleY,0xffffffff); super.extractRenderState(gui); }
         @Override public boolean isPauseScreen(){return false;}
     }
     private static final class DogState extends WolfRenderState { boolean sleeping; }

@@ -238,6 +238,13 @@ final class JeiStacks
                 case "tfc:empty_bowl" -> result = RecipeBowl.get(input);
                 case "tfc:remove_dye" -> { result = input.copyWithCount(1); result.remove(DataComponents.DYED_COLOR); }
                 case "tfc:dye_leather" -> result = DyedItemColor.applyDyes(result, List.of(modifier.color().orElseThrow()));
+                case "tfc:add_glass" -> {
+                    if (!result.isEmpty() && !input.isEmpty())
+                    {
+                        var existing = result.getOrDefault(GlassOperations.TYPE, GlassOperations.EMPTY);
+                        result.set(GlassOperations.TYPE, new GlassOperations(existing.steps(), input.copyWithCount(1)));
+                    }
+                }
                 case "tfc:flower_cutting" -> result = input.isEmpty() ? ItemStack.EMPTY : FlowerCutting.grow(input.copyWithCount(1));
                 case "tfc:add_trait" -> result = trait(result.copy(), modifier.trait().orElseThrow(), true);
                 case "tfc:remove_trait" -> result = trait(result.copy(), modifier.trait().orElseThrow(), false);

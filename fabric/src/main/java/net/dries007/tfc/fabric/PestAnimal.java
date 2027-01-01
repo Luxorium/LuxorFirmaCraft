@@ -1,6 +1,7 @@
 /* Adapted from TFC Pest, PestAi, PestFeastBehavior and Helpers.tickInfestation, licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
@@ -62,7 +63,6 @@ final class PestAnimal extends WildPrey
     static final int DRAG_TIME = 200, EAT_TIME = 200;
     final AnimationState sniffing = new AnimationState(), searching = new AnimationState(), eating = new AnimationState(), dragging = new AnimationState(), walking = new AnimationState();
     private int dragTicks = -1, patience;
-    private GlobalPos smelled;
 
     static void register()
     {
@@ -88,8 +88,8 @@ final class PestAnimal extends WildPrey
         moveControl = new MoveControl<PestAnimal>(this) { @Override public void tick() { if (canMove()) super.tick(); } };
     }
     boolean canMove() { return dragTicks == -1 || dragTicks > DRAG_TIME + EAT_TIME; }
-    void smell(GlobalPos pos) { smelled = pos; patience = 100; }
-    GlobalPos smelled() { return smelled; }
+    void smell(GlobalPos pos) { getBrain().setMemory(TFCBrain.SMELLY_POS, pos); patience = 100; }
+    GlobalPos smelled() { return getBrain().getMemory(TFCBrain.SMELLY_POS).orElse(null); }
     @Override protected PathNavigation createNavigation(Level level) { return new WallClimberNavigation(this, level); }
     @Override protected void defineSynchedData(SynchedEntityData.Builder builder) { super.defineSynchedData(builder); builder.define(CLIMBING, false); }
     boolean climbing() { return entityData.get(CLIMBING); }
@@ -102,16 +102,17 @@ final class PestAnimal extends WildPrey
         if (random.nextFloat() < .2f) setBaby(true);
         return result;
     }
-    @Override protected void addAdditionalSaveData(ValueOutput out) { super.addAdditionalSaveData(out); if (smelled != null) out.store("lfc:smelled", GlobalPos.CODEC, smelled); }
+    @Override protected void addAdditionalSaveData(ValueOutput out) { super.addAdditionalSaveData(out); if (smelled() != null) out.store("lfc:smelled", GlobalPos.CODEC, smelled()); }
     @Override protected void readAdditionalSaveData(ValueInput in)
     {
         super.readAdditionalSaveData(in);
-        smelled = in.read("lfc:smelled", GlobalPos.CODEC).or(() -> in.childOrEmpty("Brain").childOrEmpty("memories").childOrEmpty("tfc:smelly_pos").read("value", GlobalPos.CODEC)).orElse(null);
+        in.read("lfc:smelled", GlobalPos.CODEC).or(() -> in.childOrEmpty("Brain").childOrEmpty("memories").childOrEmpty("tfc:smelly_pos").read("value", GlobalPos.CODEC)).ifPresent(this::smell);
     }
 
     @Override protected void customServerAiStep(ServerLevel level) { super.customServerAiStep(level); seekFood(level); }
     void seekFood(ServerLevel level)
     {
+        final GlobalPos smelled = smelled();
         if (smelled == null || !getMainHandItem().isEmpty() || isPassenger() || getBrain().hasMemoryValue(MemoryModuleType.AVOID_TARGET)) return;
         if (!smelled.dimension().equals(level.dimension()) || level.getBlockEntity(smelled.pos()) == null) return;
         if (level.getBlockEntity(blockPosition()) != null) { steal(level); getBrain().eraseMemory(MemoryModuleType.WALK_TARGET); }
@@ -135,7 +136,7 @@ final class PestAnimal extends WildPrey
             for (int i = 1; i < 6; i++) tickInfestation(level, pos, i, null); // The infestation is getting worse
             return;
         }
-        smelled = null;
+        getBrain().eraseMemory(TFCBrain.SMELLY_POS);
     }
 
     @Override public void tick()
@@ -180,6 +181,7 @@ final class PestAnimal extends WildPrey
     /** Counts at most five stacks of food, then may draw a pest to the store. */
     static void opened(ServerLevel level, BlockPos pos, Iterable<ItemStack> contents, Player player)
     {
+        if (!TFCConfig.SERVER.enableInfestations.get()) return;
         int food = 0;
         for (ItemStack stack : contents) if (stack.is(FOODS) && ++food == 5) break;
         tickInfestation(level, pos, food, player);

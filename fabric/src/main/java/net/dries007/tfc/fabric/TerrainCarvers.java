@@ -5,10 +5,8 @@ import java.util.BitSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.QuartPos;
 import net.dries007.tfc.fabric.world.biome.RegionBiomeSource;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.valueproviders.ConstantFloat;
@@ -36,11 +34,8 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 /** Reuses the current game's carver geometry with the 1.21 TFC configuration. */
 public final class TerrainCarvers
 {
-    private static final TagKey<Block> REPLACEABLE = tag("minecraft", "overworld_carver_replaceables");
-    private static final TagKey<Block> RAW = tag("c", "stones/raw"), HARDENED = tag("c", "stones/hardened");
-    private static final TagKey<Block> GRAVELS = tag("c", "gravels"), COBBLES = tag("c", "cobblestones");
-    private static TagKey<Block> tag(String namespace, String path)
-    { return TagKey.create(Registries.BLOCK, Identifier.fromNamespaceAndPath(namespace, path)); }
+    // The generated tag restores the 1.21 overworld carver list, including data pack changes.
+    private static final TagKey<Block> REPLACEABLE = TagKey.create(Registries.BLOCK, Identifier.withDefaultNamespace("overworld_carver_replaceables"));
 
     static void apply(ChunkAccess chunk, ChunkNoiseFiller filler, long seed, NoiseSettings settings, int seaLevel, BitSet mask, RegionBiomeSource source)
     {
@@ -126,20 +121,8 @@ public final class TerrainCarvers
 
     static boolean replaceable(BlockState state)
     {
-        // TFC removes water from vanilla carver replaceables.
-        if (state.is(Blocks.WATER)) return false;
-        if (state.is(REPLACEABLE) || state.is(RAW) || state.is(HARDENED) || state.is(GRAVELS) || state.is(COBBLES)
-            || state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.DIRT) || state.is(BlockTags.SAND)
-            || state.is(BlockTags.TERRACOTTA) || state.is(BlockTags.IRON_ORES) || state.is(BlockTags.COPPER_ORES)) return true;
-        if (state.is(Blocks.GRAVEL) || state.is(Blocks.SUSPICIOUS_GRAVEL) || state.is(Blocks.SANDSTONE)
-            || state.is(Blocks.RED_SANDSTONE) || state.is(Blocks.CALCITE) || state.is(Blocks.SNOW)
-            || state.is(Blocks.PACKED_ICE) || state.is(Blocks.RAW_IRON_BLOCK) || state.is(Blocks.RAW_COPPER_BLOCK)) return true;
-        final Identifier id = BuiltInRegistries.BLOCK.getKey(state.getBlock());
-        if (!id.getNamespace().equals("tfc")) return false;
-        final String path = id.getPath();
-        return path.startsWith("rock/raw/") || path.startsWith("rock/hardened/") || path.startsWith("rock/gravel/")
-            || path.startsWith("rock/cobble/") || path.startsWith("raw_sandstone/") || path.startsWith("sand/")
-            || path.startsWith("dirt/") || path.startsWith("grass/") || path.startsWith("coarse_dirt/") || path.startsWith("mud/");
+        return state.is(REPLACEABLE);
     }
+
     private TerrainCarvers() {}
 }

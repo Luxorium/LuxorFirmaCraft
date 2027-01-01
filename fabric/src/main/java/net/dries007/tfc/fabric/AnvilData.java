@@ -160,7 +160,7 @@ final class AnvilData extends BlockEntity
         }
         effects(server);
         AnvilRecipe recipe = selected.value();
-        if (work.work() == recipe.target(server.getSeed()) && work.matches(recipe.rules()))
+        if (recipe.workMatches(work.work(), server.getSeed()) && work.matches(recipe.rules()))
         {
             ItemStack result = recipe.assemble(new AnvilRecipe.Input(stack, tier(), server.getSeed()));
             preserveHeat(server, result, stack);
@@ -201,7 +201,7 @@ final class AnvilData extends BlockEntity
             return true;
         }
         effects(server);
-        if (work.work()==recipe.target(server.getSeed()) && work.matches(recipe.rules()))
+        if (recipe.workMatches(work.work(), server.getSeed()) && work.matches(recipe.rules()))
         {
             ItemStack result=recipe.assemble(new AnvilRecipe.Input(stack,tier(),server.getSeed()));
             preserveHeat(server,result,stack); inventory.setItem(MAIN,result);

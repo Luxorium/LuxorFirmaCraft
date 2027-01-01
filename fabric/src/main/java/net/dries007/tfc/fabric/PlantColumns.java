@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -42,7 +43,7 @@ final class PlantColumns
         @Override protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) { return supported(level,pos,this,getBodyBlock()); }
         @Override protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
         {
-            if (state.getValue(AGE)<25 && random.nextDouble()<0.03 && canGrowInto(level.getBlockState(pos.above())))
+            if (state.getValue(AGE)<25 && random.nextDouble()<TFCConfig.SERVER.plantLongGrowthChance.get() && canGrowInto(level.getBlockState(pos.above())))
                 level.setBlockAndUpdate(pos.above(),state.cycle(AGE));
         }
         @Override public BlockState getStateForPlacement(BlockPlaceContext context)

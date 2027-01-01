@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric.mixin;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.dries007.tfc.fabric.*;
 import net.minecraft.core.*;
 import net.minecraft.server.level.ServerLevel;
@@ -18,5 +19,5 @@ import com.llamalad7.mixinextras.sugar.Local;
 abstract class RulesBoneMealMixin
 {
     @Inject(method = {"growCrop", "growWaterPlant"}, at = @At("HEAD"), cancellable = true)
-    private static void lfc$notInstant(CallbackInfoReturnable<Boolean> cir) { cir.setReturnValue(false); }
+    private static void lfc$notInstant(CallbackInfoReturnable<Boolean> cir) { if (!TFCConfig.SERVER.enableVanillaBonemeal.get()) cir.setReturnValue(false); }
 }

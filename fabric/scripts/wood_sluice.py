@@ -1,4 +1,4 @@
-"""Species sluices and dedicated upstream deposit loot with the sluice condition true."""
+"""Species sluices and their upstream loot and recipes."""
 from pathlib import Path
 from stone import read, write, loot_node
 
@@ -20,18 +20,4 @@ def generate(output):
         recipe=read(DATA/'tfc/recipe/crafting'/(name+'.json'))
         recipe['key']={k:v['item'] if 'item' in v else '#'+v['tag'] for k,v in recipe['key'].items()}
         write(output/'data/tfc/recipe/crafting'/(name+'.json'),recipe)
-    copied=set()
-    for path in sorted((DATA/'tfc/tfc/deposit').glob('*/*.json')):
-        location=read(path)['loot_table']
-        if not location.startswith('tfc:'): continue
-        original=location[4:]
-        if original in copied: continue
-        copied.add(original)
-        table=read(MAIN/(original+'.json'))
-        # The same alternatives are retained, but every sluice condition is true.
-        def convert(node):
-            if isinstance(node,list): return [convert(x) for x in node]
-            if not isinstance(node,dict): return node
-            return {k:convert([v for v in value if v.get('condition')!='tfc:is_sluice']) if k=='conditions' else convert(value) for k,value in node.items()}
-        write(output/'data/tfc/loot_table/sluice'/(original+'.json'),loot_node(convert(table)))
     return blocks,set(blocks)

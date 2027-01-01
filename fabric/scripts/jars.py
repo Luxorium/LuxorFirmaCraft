@@ -78,6 +78,8 @@ def generate(output):
     for fruit in FRUITS:
         for source,dest in (('jar/'+fruit,'jar/'+fruit+'_unsealed'),('jar/'+fruit+'_unsealed',fruit+'_jam')):
             recipe={'type':'tfc:advanced_shapeless_crafting','category':'misc','ingredients':['tfc:'+source],
+                    'primary_ingredient':'tfc:'+source,
+                    'tfc_primary_condition':{'index':0,'ingredient':{'type':'tfc:not_rotten'}},
                     'result':{'id':'tfc:'+dest,'count':1},
                     'tfc_conditions':[{'index':0,'ingredient':{'type':'tfc:not_rotten'}}]}
             name = 'jar/'+fruit+'_unsealed' if source=='jar/'+fruit else fruit+'_jam'

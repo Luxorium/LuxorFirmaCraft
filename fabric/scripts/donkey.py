@@ -14,6 +14,10 @@ def write(path,value):
 
 def generate(output):
     output=Path(output)
+    # 26.4 validates the equipped stack against the mount's entity type even after loading.
+    tags = output / 'data/minecraft/tags/entity_type'
+    write(tags / 'can_equip_saddle.json', {'values': [f'tfc:{name}' for name in NAMES]})
+    write(tags / 'can_wear_horse_armor.json', {'values': ['tfc:horse']})
     for source in (ASSETS/'textures/entity/chest/horse').glob('*.png'):
         target=output/'assets/tfc/textures/entity/chest/horse'/source.name
         target.parent.mkdir(parents=True,exist_ok=True)

@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -58,10 +59,14 @@ final class ForgeBloomery extends BaseEntityBlock
         final Direction a = axis == Direction.Axis.X ? Direction.NORTH : Direction.WEST;
         return level.getBlockState(pos.relative(a)).is(INSULATION) && level.getBlockState(pos.relative(a.getOpposite())).is(INSULATION);
     }
+    static int maximumHeight(LevelReader level, BlockPos center)
+    {
+        return Math.min(level.getMaxY() - center.getY(), TFCConfig.SERVER.bloomeryMaxChimneyHeight.get());
+    }
     static int chimney(LevelReader level, BlockPos center)
     {
         int height = 0;
-        for (int i = 1; i <= 3; i++)
+        for (int i = 1, max = maximumHeight(level, center); i <= max; i++)
         {
             final BlockPos pos = center.above(i); final BlockState inside = level.getBlockState(pos);
             if (!inside.isAir() && !(inside.getBlock() instanceof ForgeMolten)) break;
@@ -79,7 +84,7 @@ final class ForgeBloomery extends BaseEntityBlock
         if ((!inside.isAir() && !(inside.getBlock() instanceof ForgeMolten) && !(inside.getBlock() instanceof ForgeBloom)) || !level.getBlockState(center.below()).is(INSULATION) || !gateValid(level, gate, facing.getAxis())) return 0;
         for (Direction dir : Direction.Plane.HORIZONTAL)
             if (dir != facing && !level.getBlockState(center.relative(dir)).is(INSULATION)) return 0;
-        return chimney(level, center) * 16;
+        return Math.clamp((long) chimney(level, center) * TFCConfig.SERVER.bloomeryCapacity.get(), 0, Integer.MAX_VALUE);
     }
     static boolean ignite(ServerLevel level, BlockPos pos)
     {

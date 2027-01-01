@@ -49,9 +49,13 @@ final class Scribing extends HorizontalDirectionalBlock
         menu=Registry.register(BuiltInRegistries.MENU,LFC.id("scribing_table"),new MenuType<>((id,inv)->new ScribingMenu(id,inv,ContainerLevelAccess.NULL),FeatureFlags.VANILLA_SET));
         PayloadTypeRegistry.serverboundPlay().register(Rename.TYPE,Rename.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Rename.TYPE,(packet,context)->{
-            var player=context.player(); if(player.containerMenu instanceof ScribingMenu open && open.containerId==packet.menuId() && open.stillValid(player)) open.setName(packet.name());
+            handle(context.player(),packet);
         });
         for(String wood:woods) { Block block=LFC.block("wood/scribing_table/"+wood,Scribing::new); FlammableBlockRegistry.getDefaultInstance().add(block,30,20); }
+    }
+    static void handle(net.minecraft.server.level.ServerPlayer player, Rename packet)
+    {
+        if (player.containerMenu instanceof ScribingMenu open && open.containerId == packet.menuId() && open.canRename(player)) open.setName(packet.name());
     }
     private Scribing(Properties p) { super(p.mapColor(MapColor.WOOD).strength(2.5f).sound(BlockSoundSets.WOOD).noOcclusion()); registerDefaultState(defaultBlockState().setValue(FACING,Direction.NORTH)); }
     private static final VoxelShape BASE=Shapes.or(box(0,12,0,16,16,16),box(1,0,1,4,12,4),box(12,0,1,15,12,4),box(1,0,12,4,12,15),box(12,0,12,15,12,15));

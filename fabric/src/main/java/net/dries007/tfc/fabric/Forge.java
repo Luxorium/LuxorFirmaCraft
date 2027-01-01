@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.fabricmc.fabric.api.transfer.v1.item.ContainerStorage;
@@ -56,7 +57,8 @@ final class Forge extends BaseEntityBlock
         ForgePile.registerBreakHandler();
         ForgeMenu.register();
         ForgeBloomery.register();
-        ItemStorage.SIDED.registerForBlockEntity((data, face) -> ContainerStorage.of(data, face), TYPE);
+        ItemStorage.SIDED.registerForBlockEntity((data, face) -> face == null || TFCConfig.SERVER.charcoalForgeEnableAutomation.get()
+            ? ContainerStorage.of(data, face) : net.fabricmc.fabric.api.transfer.v1.storage.Storage.empty(), TYPE);
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             final ItemStack item = player.getItemInHand(hand);
             if (!(level instanceof ServerLevel server) || !(item.is(Items.FLINT_AND_STEEL) || item.is(Items.FIRE_CHARGE))

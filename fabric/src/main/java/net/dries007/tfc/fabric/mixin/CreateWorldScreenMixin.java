@@ -23,6 +23,6 @@ public abstract class CreateWorldScreenMixin
     private static ResourceKey<WorldPreset> changeDefaultWorldType()
     {
         // The selected entry and its initial dimensions are initialized separately.
-        return Geology.PRESET;
+        return Geology.defaultPreset();
     }
 }

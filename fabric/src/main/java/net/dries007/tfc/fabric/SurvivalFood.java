@@ -259,6 +259,16 @@ public record SurvivalFood(long creationDate, long sealedAt, List<Identifier> tr
 
     private static volatile net.minecraft.server.MinecraftServer server;
     private static boolean dating;
+
+    public static ItemStack creativeDisplay(ItemStack stack)
+    {
+        final SurvivalFood food = stack.get(TYPE);
+        if (food == null || food.creationDate == -1) return stack;
+        final ItemStack display = stack.copy();
+        display.set(TYPE, food.withDate(-1, -1));
+        return display;
+    }
+
     /**
      * Called for every new stack. Only food made by game logic on the server thread is dated. Recipe templates,
      * client previews and stacks that already carry a date are left alone.

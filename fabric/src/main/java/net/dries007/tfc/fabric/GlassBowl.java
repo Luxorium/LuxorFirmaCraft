@@ -1,7 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
-import java.util.Map;
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.minecraft.core.BlockPos;
@@ -53,13 +53,6 @@ final class GlassBowl extends BaseEntityBlock
 {
     private static final TagKey<Item> SALTABLE = TagKey.create(Registries.ITEM, LFC.id("foods/can_be_salted"));
     private static final TagKey<Item> POWDERS = TagKey.create(Registries.ITEM, LFC.id("bowl_powders"));
-    private static final Map<String, String> OPERATIONS = Map.ofEntries(
-        Map.entry("amethyst", "amethyst"), Map.entry("soda_ash", "soda_ash"), Map.entry("sulfur", "sulfur"),
-        Map.entry("hematite", "iron"), Map.entry("limonite", "iron"), Map.entry("magnetite", "iron"),
-        Map.entry("ruby", "ruby"), Map.entry("lapis_lazuli", "lapis_lazuli"), Map.entry("pyrite", "pyrite"),
-        Map.entry("sapphire", "sapphire"), Map.entry("native_gold", "gold"), Map.entry("graphite", "graphite"),
-        Map.entry("native_copper", "copper"), Map.entry("malachite", "copper"), Map.entry("tetrahedrite", "copper"),
-        Map.entry("garnierite", "nickel"), Map.entry("cassiterite", "tin"), Map.entry("native_silver", "silver"));
     private static final String[] POWDER_NAMES = {"charcoal", "coke", "flux", "kaolinite", "lime", "salt", "soda_ash", "wood_ash",
         "native_copper", "native_gold", "hematite", "native_silver", "cassiterite", "bismuthinite", "garnierite",
         "malachite", "magnetite", "limonite", "sphalerite", "tetrahedrite", "graphite", "saltpeter", "sulfur", "sylvite",
@@ -119,12 +112,11 @@ final class GlassBowl extends BaseEntityBlock
         GlassOperations glass = held.getOrDefault(GlassOperations.TYPE, GlassOperations.EMPTY);
         if (!glass.batch().isEmpty())
         {
-            Identifier id = BuiltInRegistries.ITEM.getKey(current.getItem());
-            String operation = id.getNamespace().equals("tfc") && id.getPath().startsWith("powder/") ? OPERATIONS.get(id.getPath().substring(7)) : null;
+            Identifier operation = GlassPowder.operation(current);
             if (operation == null) return InteractionResult.PASS;
             if (!level.isClientSide())
             {
-                held.set(GlassOperations.TYPE, glass.append(LFC.id(operation))); current.shrink(1); data.setChanged();
+                held.set(GlassOperations.TYPE, glass.append(operation)); current.shrink(1); data.setChanged();
                 player.getCooldowns().addCooldown(held, 10);
                 DeviceSounds.vanilla(level, pos, "block.sand.place");
             }
@@ -186,6 +178,7 @@ final class GlassBowl extends BaseEntityBlock
         /** Powder goes in from above and comes out of every other side. */
         net.fabricmc.fabric.api.transfer.v1.storage.Storage<net.fabricmc.fabric.api.transfer.v1.item.ItemVariant> storage(Direction side)
         {
+            if (side != null && !TFCConfig.SERVER.powderBowlEnableAutomation.get()) return null;
             if (unresolved != null || !(level instanceof ServerLevel)) return null;
             return new net.fabricmc.fabric.api.transfer.v1.item.base.SingleStackStorage()
             {

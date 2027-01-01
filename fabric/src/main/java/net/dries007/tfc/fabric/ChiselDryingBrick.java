@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -94,7 +95,7 @@ final class ChiselDryingBrick extends Block implements EntityBlock
     {
         if(state.getValue(DRIED) || !(level.getBlockEntity(pos) instanceof BerryTickCounter timer)) return;
         if(level.isRainingAt(pos.above())) timer.reset(level);
-        else if(CalendarSystem.playerTicks(level)-timer.lastTick()>28800L)
+        else if (TFCConfig.SERVER.mudBricksTicks.get() >= 0 && CalendarSystem.playerTicks(level) - timer.lastTick() > TFCConfig.SERVER.mudBricksTicks.get())
         {
             level.setBlockAndUpdate(pos,state.setValue(DRIED,true));
             for(Direction direction:Direction.Plane.HORIZONTAL)

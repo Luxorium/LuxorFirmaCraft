@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -162,7 +163,7 @@ final class PlantExtras
         @Override protected boolean isPathfindable(BlockState state, net.minecraft.world.level.pathfinder.PathComputationType type) { return false; }
         @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) { return box(4,0,4,12,8,12); }
         @Override protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity, InsideBlockEffectApplier effects, boolean moving) { hurt(level, entity); }
-        @Override protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) { if (state.getValue(BlockStateProperties.AGE_3) < 3 && random.nextDouble() < 0.04) level.setBlock(pos, state.cycle(BlockStateProperties.AGE_3), UPDATE_ALL); }
+        @Override protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) { if (state.getValue(BlockStateProperties.AGE_3) < 3 && random.nextDouble() < TFCConfig.SERVER.plantGrowthChance.get()) level.setBlock(pos, state.cycle(BlockStateProperties.AGE_3), UPDATE_ALL); }
         @Override protected boolean canBeReplaced(BlockState state, BlockPlaceContext context) { return !context.isSecondaryUseActive() && context.getItemInHand().is(asItem()) && state.getValue(BlockStateProperties.AGE_3) < 3 || super.canBeReplaced(state, context); }
         @Override public BlockState getStateForPlacement(BlockPlaceContext context) { final BlockState current = context.getLevel().getBlockState(context.getClickedPos()); return current.is(this) ? current.setValue(BlockStateProperties.AGE_3, Math.min(3, current.getValue(BlockStateProperties.AGE_3)+1)) : defaultBlockState(); }
     }
@@ -170,6 +171,12 @@ final class PlantExtras
     {
         private final String body;
         VineHead(Properties p, String name) { super(PlantColumns.properties(p,false), Direction.DOWN, box(4,9,4,12,16,12), false, 0.03); body = name + "_plant"; }
+        @Override protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
+        {
+            if (state.getValue(AGE) < 25 && random.nextDouble() < TFCConfig.SERVER.plantLongGrowthChance.get()
+                && canGrowInto(level.getBlockState(pos.below())))
+                level.setBlockAndUpdate(pos.below(), state.cycle(AGE));
+        }
         @Override protected Block getBodyBlock() { return LFC.block("plant/" + body); }
         @Override protected int getBlocksToGrowWhenBonemealed(RandomSource random) { return 0; }
         @Override protected boolean canGrowInto(BlockState state) { return state.isAir(); }

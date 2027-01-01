@@ -196,6 +196,7 @@ final class Mechanical
         }
         @Override public ClientboundBlockEntityDataPacket getUpdatePacket() { return ClientboundBlockEntityDataPacket.create(this); }
         @Override public CompoundTag getUpdateTag(HolderGetter.Provider registries) { return saveCustomOnly(registries); }
+        float inspectionSpeed() { return visualConnected ? Math.abs(visualSpeed) : 0; }
         boolean invalid() { return invalid; }
         @Override protected void saveAdditional(ValueOutput out)
         { super.saveAdditional(out); out.putBoolean("invalid", invalid); out.putFloat("rtAngle", angle); out.putFloat("rtSpeed", speed); out.putFloat("targetSpeed", targetSpeed); out.putBoolean("obstructed", obstructed); out.putBoolean("visualConnected", visualConnected); out.putFloat("visualAngle", visualAngle); out.putFloat("visualSpeed", visualSpeed); out.putLong("visualTick", visualTick); }

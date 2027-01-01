@@ -90,7 +90,7 @@ final class MoldItem extends Item
                     player.sendOverlayMessage(Component.translatable("tfc.tooltip.small_vessel.alloy_molten"));
                     return InteractionResult.CONSUME;
                 }
-                final ItemStack result = assemble(level, mold, recipe);
+                final ItemStack result = assemble(level, stack, mold, recipe);
                 empty(server, stack, recipe);
                 player.getInventory().placeItemBackInInventory(result, Prediction.SERVER_ONLY);
             }
@@ -111,7 +111,7 @@ final class MoldItem extends Item
             {
                 final Casting.Recipe recipe = Casting.recipe(player.level(), stack, mold.metal(player.level()));
                 if (recipe == null || recipe.amount() != mold.amount()) return false;
-                final ItemStack result = assemble(player.level(), mold, recipe);
+                final ItemStack result = assemble(player.level(), stack, mold, recipe);
                 final boolean noCarry = carried.isEmpty();
                 final boolean stackable = ItemStack.isSameItemSameComponents(result, carried) && result.getCount() + carried.getCount() <= carried.getMaxStackSize();
                 if (!noCarry && !stackable) return false;
@@ -128,11 +128,10 @@ final class MoldItem extends Item
         return false;
     }
 
-    private static ItemStack assemble(Level level, Casting.Charge mold, Casting.Recipe recipe)
+    private static ItemStack assemble(Level level, ItemStack input, Casting.Charge mold, Casting.Recipe recipe)
     {
-        final ItemStack result = recipe.stack() != null ? recipe.stack().copy()
-            : new ItemStack(BuiltInRegistries.ITEM.getOptional(Identifier.parse(recipe.output())).orElseThrow());
-        HeatComponent.setTemperature(result, level, mold.temperature(level, level.getGameTime(), false));
+        final ItemStack result = recipe.assemble(input, level);
+        Casting.heatResult(result, level, mold.temperature(level, level.getGameTime(), false));
         return result;
     }
 

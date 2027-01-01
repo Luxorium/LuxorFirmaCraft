@@ -77,6 +77,8 @@ final class SurvivalHud
         HudElementRegistry.attachElementAfter(VanillaHudElements.INFO_BAR_FOREGROUND, LFC.id("vertical_jump_bar"), SurvivalHud::jump);
         HudElementRegistry.attachElementAfter(VanillaHudElements.HOTBAR, LFC.id("chisel_mode"), SurvivalHud::chisel);
         HudElementRegistry.addLast(LFC.id("ink_splatter"), SurvivalHud::ink);
+        HudElementRegistry.attachElementAfter(VanillaHudElements.CROSSHAIR, LFC.id("familiarity"), FamiliarityHud::draw);
+        HudElementRegistry.attachElementAfter(VanillaHudElements.INFO_BAR_FOREGROUND, LFC.id("fishing_exhaustion"), SurvivalHud::fishing);
     }
 
     private static HudElement conditional(HudElement original, BooleanSupplier useOriginal, HudElement replacement)
@@ -108,7 +110,7 @@ final class SurvivalHud
         return switch (SurvivalHudConfig.experienceLayout)
         {
             case HOVER -> 0;
-            case BUMP -> player != null && player.jumpableVehicle() != null ? 0 : 6;
+            case BUMP -> player != null && (player.jumpableVehicle() != null || player.fishing instanceof PortFishingHook) ? 0 : 6;
             case LEFT_HOTBAR -> 6;
         };
     }
@@ -117,7 +119,8 @@ final class SurvivalHud
     {
         final var player = Minecraft.getInstance().player;
         if (SurvivalHudConfig.experience || SurvivalHudConfig.experienceLayout != SurvivalHudConfig.ExperienceLayout.LEFT_HOTBAR
-            || player == null || player.jumpableVehicle() == null || Minecraft.getInstance().gui.hud.isHidden()) return;
+            || player == null || !(Minecraft.getInstance().getCameraEntity() instanceof Player)
+            || player.jumpableVehicle() == null || Minecraft.getInstance().gui.hud.isHidden()) return;
         final int height = SurvivalHudConfig.health ? 42 : 32;
         final int u = SurvivalHudConfig.health ? 186 : 175;
         final int x = graphics.guiWidth() / 2 - 97;
@@ -126,24 +129,49 @@ final class SurvivalHud
         if (amount > 0) bar(graphics, x, graphics.guiHeight() - amount, u + 5, 36 + height - amount, 5, amount);
     }
 
+    private static void fishing(GuiGraphicsExtractor graphics)
+    {
+        final var client = Minecraft.getInstance();
+        final var player = client.player;
+        if (player == null || !(client.getCameraEntity() instanceof Player) || client.gui.hud.isHidden()
+            || !(player.fishing instanceof PortFishingHook hook)) return;
+        if (!SurvivalHudConfig.experience && SurvivalHudConfig.experienceLayout == SurvivalHudConfig.ExperienceLayout.LEFT_HOTBAR)
+        {
+            final boolean tall = player.getVehicle() instanceof LivingEntity && SurvivalHudConfig.health;
+            final int height = tall ? 42 : 32, u = tall ? 164 : 153;
+            final int amount = Math.clamp((int) Math.ceil(Math.clamp(hook.exhaustion / 100f, 0f, 1f) * (height + 1)), 0, height);
+            final int x = graphics.guiWidth() / 2 - 97;
+            bar(graphics, x, graphics.guiHeight() - height, u, 36, 5, height);
+            if (amount > 0) bar(graphics, x, graphics.guiHeight() - amount, u + 5, 36 + height - amount, 5, amount);
+        }
+        else
+        {
+            final int x = graphics.guiWidth() / 2 - 91, y = graphics.guiHeight() - 29;
+            final int amount = Math.clamp((int) Math.ceil(Math.clamp(hook.exhaustion / 100f, 0f, 1f) * 183), 0, 182);
+            bar(graphics, x, y, 0, 111, 182, 5);
+            if (amount > 0) bar(graphics, x, y, 0, 116, amount, 5);
+        }
+    }
+
     private static void chisel(GuiGraphicsExtractor graphics)
     {
         final Minecraft client = Minecraft.getInstance();
-        if (client.gui.hud.isHidden() || !(client.getCameraEntity() instanceof Player player)
-            || !(player.getMainHandItem().getItem() instanceof OreChisel)) return;
+        if (client.gui.hud.isHidden() || !(client.getCameraEntity() instanceof Player player)) return;
+        final var chisel = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
+            Identifier.fromNamespaceAndPath("c", "tools/chisel"));
+        if (!player.getMainHandItem().is(chisel)) return;
         final var hammer = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM,
             Identifier.fromNamespaceAndPath("c", "tools/hammer"));
-        final int u;
-        if (!player.getOffhandItem().is(hammer)) u = 60;
-        else u = switch (OreChisel.mode(player).getSerializedName()) { case "slab" -> 40; case "stair" -> 20; default -> 0; };
-        bar(graphics, graphics.guiWidth() / 2 + 100, graphics.guiHeight() - 21, u, 58, 20, 20);
+        final int x = graphics.guiWidth() / 2 + 100, y = graphics.guiHeight() - 21;
+        if (!player.getOffhandItem().is(hammer)) bar(graphics, x, y, 60, 58, 20, 20);
+        else OreChisel.mode(player).createHotbarIcon((texture, u, v) -> graphics.blit(GuiPipeline.TEXTURED, texture, x, y, u, v, 20, 20, 256, 256));
     }
 
     private static void ink(GuiGraphicsExtractor graphics)
     {
         final Minecraft client = Minecraft.getInstance();
         final Player player = client.player;
-        if (!SurvivalHudConfig.ink || client.gui.hud.isHidden() || !client.options.getCameraType().isFirstPerson() || player == null) return;
+        if (!SurvivalHudConfig.ink || !client.options.getCameraType().isFirstPerson() || player == null) return;
         final Identifier texture;
         if (InkEffects.INK != null && player.hasEffect(InkEffects.INK)) texture = LFC.id("textures/misc/ink_splatter.png");
         else if (InkEffects.GLOW_INK != null && player.hasEffect(InkEffects.GLOW_INK)) texture = LFC.id("textures/misc/glow_ink_splatter.png");

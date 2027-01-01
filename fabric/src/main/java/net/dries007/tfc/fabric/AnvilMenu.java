@@ -21,7 +21,7 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 final class AnvilMenu extends AbstractContainerMenu
 {
     private static final ExtendedMenuType<AnvilMenu, BlockPos> TYPE = new ExtendedMenuType<>(AnvilMenu::new, BlockPos.STREAM_CODEC);
-    private static final int PREVIEW = 4, PLAYER_START = 5;
+    static final int PREVIEW = 4, PLAYER_START = 5;
     private final AnvilData anvil;
     private final BlockPos pos;
     private final SimpleContainer preview = new SimpleContainer(1);
@@ -43,20 +43,21 @@ final class AnvilMenu extends AbstractContainerMenu
         this.pos = pos;
         this.anvil = anvil;
         SimpleContainer slots = anvil == null ? new SimpleContainer(4) : anvil.inventory;
+        // Each 26.4 slot group catches clicks throughout its bounds. Keep the space for the forge buttons clear.
         addSlot(new Slot(slots, AnvilData.MAIN, 22, 76, Slot.Section.INPUT) {
             @Override public boolean mayPlace(ItemStack stack) { return anvil == null || !anvil.reserved(AnvilData.MAIN); }
             @Override public int getMaxStackSize() { return 1; }
             @Override public void onTake(Player player, ItemStack stack) { AnvilWorking.clearIfUnworked(stack); super.onTake(player, stack); }
         });
-        addSlot(new Slot(slots, AnvilData.SECOND, 22, 20, Slot.Section.INPUT) {
+        addSlot(new Slot(slots, AnvilData.SECOND, 22, 20, Slot.Section.SECOND_INPUT) {
             @Override public boolean mayPlace(ItemStack stack) { return anvil == null || !anvil.reserved(AnvilData.SECOND); }
             @Override public int getMaxStackSize() { return 1; }
         });
-        addSlot(new Slot(slots, AnvilData.HAMMER, 138, 76, Slot.Section.INPUT) {
+        addSlot(new Slot(slots, AnvilData.HAMMER, 138, 76, Slot.Section.EQUIPMENT) {
             @Override public boolean mayPlace(ItemStack stack) { return stack.is(AnvilBlock.HAMMER) && (anvil == null || !anvil.reserved(AnvilData.HAMMER)); }
             @Override public int getMaxStackSize() { return 1; }
         });
-        addSlot(new Slot(slots, AnvilData.FLUX, 22, 38, Slot.Section.INPUT) {
+        addSlot(new Slot(slots, AnvilData.FLUX, 22, 38, Slot.Section.SECOND_INPUT) {
             @Override public boolean mayPlace(ItemStack stack) { return stack.is(AnvilBlock.FLUX) && (anvil == null || !anvil.reserved(AnvilData.FLUX)); }
         });
         addSlot(new Slot(preview, 0, 138, 20, Slot.Section.RESULT) {
@@ -103,7 +104,7 @@ final class AnvilMenu extends AbstractContainerMenu
 
     @Override public boolean clickMenuButton(Player player, int id)
     {
-        if (!(player instanceof ServerPlayer server) || anvil == null || !stillValid(player)) return false;
+        if (!(player instanceof ServerPlayer server) || !player.canInteractWithLevel() || anvil == null || !stillValid(player)) return false;
         if (id >= 0 && id < AnvilStep.VALUES.length) { anvil.work(server, AnvilStep.VALUES[id]); return true; }
         if (id == 10)
         {
@@ -124,7 +125,7 @@ final class AnvilMenu extends AbstractContainerMenu
 
     @Override public boolean stillValid(Player player)
     {
-        return anvil == null || !anvil.isRemoved() && player.level().getBlockEntity(pos) == anvil && player.isWithinBlockInteractionRange(pos, 4);
+        return anvil == null || InputValidation.blockEntity(player, anvil);
     }
     @Override public ItemStack quickMoveStack(Player player, int index)
     {

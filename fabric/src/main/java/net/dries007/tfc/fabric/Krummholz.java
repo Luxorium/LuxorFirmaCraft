@@ -33,7 +33,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-final class Krummholz extends Block
+final class Krummholz extends Block implements FoliageBlock
 {
     static final BooleanProperty TIP = BooleanProperty.create("tip");
     static final BooleanProperty BOTTOM = BooleanProperty.create("bottom");

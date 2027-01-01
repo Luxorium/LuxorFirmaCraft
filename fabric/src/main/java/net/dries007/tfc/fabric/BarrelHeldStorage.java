@@ -168,7 +168,7 @@ final class BarrelHeldStorage implements SingleSlotStorage<FluidVariant>
     {
         StoragePreconditions.notBlankNotNegative(v, max); ServerLevel level = world(); ItemStack s = stack(); Content c = read(s, level);
         if (level == null || c.invalid || c.locked || !v.getFluid().builtInRegistryHolder().is(ALLOWED) || !c.variant.isBlank() && !c.variant.equals(v)) return 0;
-        long n = Math.min(max, Math.max(0, BarrelData.CAPACITY - c.amount));
+        long n = Math.min(max, Math.max(0, BarrelData.capacity() - c.amount));
         return n > 0 && write(s,c,v,c.amount+n,true,level) && context.exchange(ItemVariant.of(s), 1, tx)==1 ? n : 0;
     }
     @Override public long extract(FluidVariant v, long max, TransactionContext tx)
@@ -182,5 +182,5 @@ final class BarrelHeldStorage implements SingleSlotStorage<FluidVariant>
     @Override public boolean isResourceBlank() { return getResource().isBlank(); }
     @Override public FluidVariant getResource() { return current().variant; }
     @Override public long getAmount() { return current().amount; }
-    @Override public long getCapacity() { return Math.max(BarrelData.CAPACITY, getAmount()); }
+    @Override public long getCapacity() { return Math.max(BarrelData.capacity(), getAmount()); }
 }

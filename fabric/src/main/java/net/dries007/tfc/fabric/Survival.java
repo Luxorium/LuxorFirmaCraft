@@ -356,8 +356,9 @@ public final class Survival
             pickup.pickupBlock(player, level, pos, state);
     }
 
-    private static void stackFood(ServerPlayer player, int index)
+    static void stackFood(ServerPlayer player, int index)
     {
+        if (!player.canInteractWithLevel()) return;
         if (!(player.containerMenu instanceof InventoryMenu menu) || index < 0 || index >= menu.slots.size()) return;
         final Slot targetSlot = menu.getSlot(index);
         if (targetSlot instanceof ResultSlot || !targetSlot.mayPickup(player)) return;

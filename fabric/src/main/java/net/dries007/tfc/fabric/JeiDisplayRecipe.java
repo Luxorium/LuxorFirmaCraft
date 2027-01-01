@@ -32,7 +32,7 @@ final class JeiDisplayRecipe extends CustomRecipe
         this.serializer = serializer;
     }
 
-    /** Lists the grain, dough and glass recipes under their upstream names. */
+    /** Lists the grain and dough recipes under their upstream names. */
     static List<RecipeHolder<CraftingRecipe>> all()
     {
         final List<RecipeHolder<CraftingRecipe>> result = new ArrayList<>();
@@ -53,12 +53,6 @@ final class JeiDisplayRecipe extends CustomRecipe
                 result.add(holder(name + "_" + count, inputs, List.of(JeiStacks.fresh(new ItemStack(process.result(), count))), serializer));
             }
         });
-        for (String pipe : List.of("blowpipe", "ceramic_blowpipe"))
-        {
-            final List<ItemStack> batches = JeiStacks.tag("tfc:glass_batches");
-            result.add(holder("crafting/" + pipe + "_with_glass", List.of(List.of(JeiStacks.stack(pipe)), batches),
-                batches.stream().map(batch -> GlassBatchRecipe.load(JeiStacks.stack(pipe), batch)).toList(), GlassBatchRecipe.INSTANCE.getSerializer()));
-        }
         return result;
     }
 

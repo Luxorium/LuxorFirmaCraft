@@ -6,6 +6,7 @@
 
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
@@ -72,7 +73,7 @@ final class VesselItem extends Item
         final HeatComponent oldHeat = stack.get(HeatComponent.TYPE);
         final float temperature = oldHeat == null ? 0 : oldHeat.temperature(stack, CalendarSystem.playerTicks(server));
         if (!contents.equals(ItemContainerContents.EMPTY)) stack.set(DataComponents.CONTAINER, contents);
-        if (alloy.amount() > 0) stack.set(Casting.METAL, new Casting.Charge(alloy, temperature, level.getGameTime()));
+        if (alloy.amount() > 0) stack.set(Casting.METAL, new Casting.Charge(alloy, temperature, level.getGameTime(), Casting.solidCapacity(stack)));
         stack.remove(PotteryLegacyComponents.VESSEL);
         return true;
     }
@@ -92,7 +93,12 @@ final class VesselItem extends Item
 
     static boolean canContainItem(ItemStack stack)
     {
-        return !stack.isEmpty() && ItemSizeManager.get(stack).getSize(stack).isEqualOrSmallerThan(Size.SMALL);
+        return canContainItem(stack, TFCConfig.SERVER.smallVesselMaximumItemSize.get());
+    }
+
+    static boolean canContainItem(ItemStack stack, Size limit)
+    {
+        return !stack.isEmpty() && ItemSizeManager.get(stack).getSize(stack).isEqualOrSmallerThan(limit);
     }
 
     static void read(ItemStack stack, Player player, NonNullList<ItemStack> items)
@@ -128,7 +134,7 @@ final class VesselItem extends Item
     @Override
     public boolean overrideStackedOnOther(ItemStack stack, Slot slot, ClickAction action, Player player)
     {
-        if (inventoryMode(stack, player) && !player.isCreative() && action == ClickAction.SECONDARY)
+        if (TFCConfig.server(player.level()).enableSmallVesselInventoryInteraction.get() && inventoryMode(stack, player) && !player.isCreative() && action == ClickAction.SECONDARY)
         {
             final NonNullList<ItemStack> contents = NonNullList.withSize(Casting.SLOTS, ItemStack.EMPTY);
             read(stack, player, contents);
@@ -155,13 +161,13 @@ final class VesselItem extends Item
     @Override
     public boolean overrideOtherStackedOnMe(ItemStack stack, ItemStack carried, Slot slot, ClickAction action, Player player, SlotAccess carriedSlot)
     {
-        if (inventoryMode(stack, player) && !player.isCreative() && action == ClickAction.SECONDARY && slot.allowModification(player))
+        if (TFCConfig.server(player.level()).enableSmallVesselInventoryInteraction.get() && inventoryMode(stack, player) && !player.isCreative() && action == ClickAction.SECONDARY && slot.allowModification(player))
         {
             final NonNullList<ItemStack> contents = NonNullList.withSize(Casting.SLOTS, ItemStack.EMPTY);
             read(stack, player, contents);
             if (!carried.isEmpty())
             {
-                if (!canContainItem(carried)) return false;
+                if (!canContainItem(carried, TFCConfig.server(player.level()).smallVesselMaximumItemSize.get())) return false;
                 final int count = carried.getCount();
                 final ItemStack remaining = carried.copy();
                 final int slotCapacity = Math.min(remaining.getMaxStackSize(), Casting.SLOT_LIMIT);

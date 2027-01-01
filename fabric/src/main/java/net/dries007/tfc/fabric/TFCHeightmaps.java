@@ -19,6 +19,7 @@ public final class TFCHeightmaps
         return state -> {
             // This predicate runs per block during generation. Read the bound holder directly.
             final var id = state.getBlock().builtInRegistryHolder().key().identifier();
+            if (type == Heightmap.Types.MOTION_BLOCKING && RainBlocking.blocks(state)) return true;
             if (!id.getNamespace().equals(LFC.MOD_ID)) return nativePredicate.test(state);
             return (state.isSolid() || (includeFluids && (id.getPath().equals("thatch") || !state.getFluidState().isEmpty())))
                 && (!excludeLeaves || !(state.getBlock() instanceof LeavesBlock));

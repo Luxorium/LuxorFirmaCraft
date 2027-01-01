@@ -13,10 +13,15 @@ record PetCommand(int entity,int command) implements CustomPacketPayload
     static void register()
     {
         PayloadTypeRegistry.serverboundPlay().register(TYPE,CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(TYPE,(packet,context)->{
-            var player=context.player();if(packet.command<0||packet.command>=PetAnimal.Command.values().length)return;
-            if(player.level().getEntity(packet.entity) instanceof PetAnimal pet && player.distanceToSqr(pet)<64 && pet.isOwnedBy(player))pet.receiveCommand(player,PetAnimal.Command.values()[packet.command]);
-        });
+        ServerPlayNetworking.registerGlobalReceiver(TYPE,(packet,context)->handle(context.player(),packet));
+    }
+    static void handle(net.minecraft.server.level.ServerPlayer player, PetCommand packet)
+    {
+        if (!player.isAlive() || !player.canInteractWithLevel() || packet.command < 0 || packet.command >= PetAnimal.Command.values().length) return;
+        if (player.level().getEntity(packet.entity) instanceof PetAnimal pet && pet.isAlive() && !pet.isRemoved()
+            && pet.level() == player.level() && player.distanceToSqr(pet) < 64
+            && player.isWithinEntityInteractionRange(pet, 4) && pet.isOwnedBy(player))
+            pet.receiveCommand(player, PetAnimal.Command.values()[packet.command]);
     }
     @Override public Type<PetCommand> type(){return TYPE;}
 }

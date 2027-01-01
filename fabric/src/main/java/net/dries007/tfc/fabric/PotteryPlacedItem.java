@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -49,7 +50,6 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.dries007.tfc.fabric.common.component.size.ItemSizeManager;
-import net.dries007.tfc.fabric.common.component.size.Size;
 
 final class PotteryPlacedItem extends Block implements EntityBlock
 {
@@ -120,13 +120,14 @@ final class PotteryPlacedItem extends Block implements EntityBlock
     { return (hit.getLocation().x - pos.getX() < 0.5 ? 1 : 0) + (hit.getLocation().z - pos.getZ() < 0.5 ? 2 : 0); }
     private static void placeSpecial(ServerPlayer player)
     {
-        if (player.isSpectator() || !player.mayBuild()) return;
+        if (!player.canInteractWithLevel() || !player.mayBuild()
+            || !net.dries007.tfc.fabric.config.TFCConfig.SERVER.enablePlacingItems.get()) return;
         final ServerLevel level = player.level();
         final HitResult result = player.pick(Math.min(5.0, player.blockInteractionRange()), 1f, false);
         if (!(result instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return;
         final BlockPos clicked = hit.getBlockPos();
         final ItemStack held = player.getMainHandItem();
-        if (!player.isWithinBlockInteractionRange(clicked, 0) || !level.mayInteract(player, clicked)) return;
+        if (!level.hasChunkAt(clicked) || !player.isWithinBlockInteractionRange(clicked, 0) || !level.mayInteract(player, clicked)) return;
         if (ForgePile.placeFromKey(player, hit)) return;
         if (WoodShelf.placeFromKey(player, hit)) return;
         if (hit.getDirection() != Direction.UP) return;
@@ -149,8 +150,8 @@ final class PotteryPlacedItem extends Block implements EntityBlock
         final Block block = LFC.block("placed_item");
         final BlockState state = supported(level, target, block.defaultBlockState());
         int slot = selected(hit, target);
-        boolean large = !ItemSizeManager.get(held).getSize(held).isEqualOrSmallerThan(Size.LARGE);
-        if (!state.getValue(OCCUPIED[slot]) || large && !allSupport(state) || !ItemSizeManager.get(held).getSize(held).isEqualOrSmallerThan(Size.HUGE)) return false;
+        boolean large = !ItemSizeManager.get(held).getSize(held).isEqualOrSmallerThan(TFCConfig.SERVER.maxPlacedItemSize.get());
+        if (!state.getValue(OCCUPIED[slot]) || large && !allSupport(state) || large && !ItemSizeManager.get(held).getSize(held).isEqualOrSmallerThan(TFCConfig.SERVER.maxPlacedLargeItemSize.get())) return false;
         if (!level.setBlock(target, state, UPDATE_ALL)) return false;
         if (!(level.getBlockEntity(target) instanceof Data data)) { level.removeBlock(target, false); return false; }
         if (large) slot = 0;
@@ -183,8 +184,8 @@ final class PotteryPlacedItem extends Block implements EntityBlock
             data.changed();
             return InteractionResult.SUCCESS;
         }
-        boolean large = !ItemSizeManager.get(held).getSize(held).isEqualOrSmallerThan(Size.LARGE);
-        if (!getBlockStateForSupport(level, pos).getValue(OCCUPIED[slot]) || !ItemSizeManager.get(held).getSize(held).isEqualOrSmallerThan(Size.HUGE)) return InteractionResult.PASS;
+        boolean large = !ItemSizeManager.get(held).getSize(held).isEqualOrSmallerThan(TFCConfig.SERVER.maxPlacedItemSize.get());
+        if (!getBlockStateForSupport(level, pos).getValue(OCCUPIED[slot]) || large && !ItemSizeManager.get(held).getSize(held).isEqualOrSmallerThan(TFCConfig.SERVER.maxPlacedLargeItemSize.get())) return InteractionResult.PASS;
         if (large && allSupport(level.getBlockState(pos)) && data.items.stream().allMatch(ItemStack::isEmpty)) slot = 0;
         else if (large || data.large || !data.items.get(slot).isEmpty()) return InteractionResult.PASS;
         data.items.set(slot, held.consumeAndReturn(1, player));

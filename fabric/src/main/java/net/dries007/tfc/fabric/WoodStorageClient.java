@@ -30,6 +30,7 @@ public final class WoodStorageClient
     }
     private static final class Shelf implements BlockEntityRenderer<WoodStorageData,PotteryClient.State>
     {
+        @Override public int getViewDistance() { return 24; }
         private final ItemModelResolver models;
         Shelf(BlockEntityRendererProvider.Context context) { models=context.itemModelResolver(); }
         @Override public PotteryClient.State createRenderState() { return new PotteryClient.State(); }

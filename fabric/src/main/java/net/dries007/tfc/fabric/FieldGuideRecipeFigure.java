@@ -40,6 +40,7 @@ final class FieldGuideRecipeFigure implements FieldGuidePages.Figure
     private final boolean heatingFluid;
     private final Component annotation;
     private final List<Component> operations;
+    private final List<Component> anvilDetails;
 
     FieldGuideRecipeFigure(JsonObject recipe, Font font, IntSupplier ticks)
     {
@@ -58,19 +59,35 @@ final class FieldGuideRecipeFigure implements FieldGuidePages.Figure
             }
         }
         operations = List.copyOf(steps);
+        final List<Component> details = new ArrayList<>();
+        if (type.equals("tfc:anvil"))
+        {
+            final int tier = recipe.has("tier") ? recipe.get("tier").getAsInt() : 0;
+            details.add(Component.translatable("tfc.tooltip.anvil_tier_required", Component.translatable("tfc.tooltip.tier_" + tier)));
+            if (recipe.has("rules") && recipe.get("rules").isJsonArray())
+            {
+                for (JsonElement value : recipe.getAsJsonArray("rules"))
+                {
+                    if (!value.isJsonPrimitive()) continue;
+                    for (AnvilRule rule : AnvilRule.VALUES)
+                        if (rule.getSerializedName().equals(value.getAsString())) { details.add(rule.getDescriptionId()); break; }
+                }
+            }
+        }
+        anvilDetails = List.copyOf(details);
         final long duration = recipe.has("duration") ? recipe.get("duration").getAsLong() : 0;
         annotation = type.equals("tfc:heating") && recipe.has("temperature") ? heatTemperature(recipe.get("temperature").getAsFloat(), false)
-            : type.equals("tfc:barrel_sealed") && duration > 0
-                ? duration >= 24000 ? Component.translatable("tfc.tooltip.time_delta_days", Math.round(duration / 24000d))
-                    : Component.translatable("tfc.field_guide.hours", Math.round(duration / 1000d)) : null;
+            : type.equals("tfc:barrel_sealed") && duration > 0 ? FieldGuideBook.duration(duration) : null;
         final JsonElement first = first(recipe, "ingredient", "first_input", "input_item", "batch");
         final JsonElement second = first(recipe, "second_input");
         final JsonElement inFluid = first(recipe, "input_fluid");
-        final JsonElement out = first(recipe, "result_item", "output_item", "result");
+        final JsonElement out = type.equals("tfc:scraping") ? first(recipe, "result")
+            : first(recipe, "result_item", "output_item", "result");
         final JsonElement outFluid = first(recipe, "result_fluid", "output_fluid");
         heatingFluid = type.equals("tfc:heating") && outFluid != null;
         doubleInput = second != null || inFluid != null || type.equals("tfc:welding") || heatingFluid;
-        slots = new Slot[]{slot(first, null), slot(second, inFluid), slot(out, heatingFluid ? null : outFluid),
+        final Slot input = slot(first, null);
+        slots = new Slot[]{input, slot(second, inFluid), output(out, heatingFluid ? null : outFluid, input),
             slot(null, heatingFluid ? outFluid : null)};
     }
 
@@ -78,6 +95,19 @@ final class FieldGuideRecipeFigure implements FieldGuidePages.Figure
     {
         for (String key : keys) if (json.has(key)) return json.get(key);
         return null;
+    }
+
+    private static Slot output(JsonElement item, JsonElement fluid, Slot input)
+    {
+        // A dyeing recipe copies the input. Keep its preview on the same cycle as the ingredient.
+        final var level = Minecraft.getInstance().level;
+        if (item != null && item.isJsonObject() && item.getAsJsonObject().has("modifiers") && level != null)
+        {
+            final var ops = level.registryAccess().createSerializationContext(com.mojang.serialization.JsonOps.INSTANCE);
+            final var output = RecipeOutput.CODEC.parse(ops, item).result();
+            if (output.isPresent()) return new Slot(JeiStacks.outputs(output.get(), input.items()), fluid);
+        }
+        return slot(item, fluid);
     }
 
     private static Slot slot(JsonElement item, JsonElement fluid)
@@ -117,8 +147,20 @@ final class FieldGuideRecipeFigure implements FieldGuidePages.Figure
         }
         gui.pose().popMatrix();
         if (annotation != null) gui.text(font, annotation, x + (size - font.width(annotation)) / 2, y + 28, 0xff404040, false);
-        for (int i = 0; i < operations.size(); i++)
-            gui.text(font, operations.get(i), left + 5, y + 30 + i * 9, 0xff404040, false);
+        int operationY = y + 30;
+        for (Component operation : operations)
+            for (var line : font.split(operation, size - 5))
+            {
+                gui.text(font, line, x + 5, operationY, 0xff404040, false);
+                operationY += FieldGuidePages.LINE_HEIGHT;
+            }
+        int detailY = y + 30;
+        for (Component detail : anvilDetails)
+            for (var line : font.split(detail, size))
+            {
+                gui.text(font, line, x, detailY, 0xff404040, false);
+                detailY += FieldGuidePages.LINE_HEIGHT;
+            }
         final int index = slotAt(x, y, size, gui.mouseX(), gui.mouseY());
         if (index >= 0)
         {
@@ -129,7 +171,22 @@ final class FieldGuideRecipeFigure implements FieldGuidePages.Figure
         }
     }
 
-    @Override public int textOffset(int size) { return operations.isEmpty() ? 45 : 80; }
+    @Override public int textOffset(int size)
+    {
+        if (!anvilDetails.isEmpty())
+        {
+            int lines = 0;
+            for (Component detail : anvilDetails) lines += font.split(detail, size).size();
+            return 34 + lines * FieldGuidePages.LINE_HEIGHT;
+        }
+        if (!operations.isEmpty())
+        {
+            int lines = 0;
+            for (Component operation : operations) lines += font.split(operation, size - 5).size();
+            return 35 + lines * FieldGuidePages.LINE_HEIGHT;
+        }
+        return 45;
+    }
     @Override public boolean fullWidth() { return true; }
 
     @Override public ItemStack itemAt(int x, int y, int size, double mouseX, double mouseY)
@@ -194,7 +251,9 @@ final class FieldGuideRecipeFigure implements FieldGuidePages.Figure
         if (fluid == null) return Component.literal(ingredient(spec));
         final Identifier id = BuiltInRegistries.FLUID.getKey(fluid);
         final int amount = spec.isJsonObject() && spec.getAsJsonObject().has("amount") ? spec.getAsJsonObject().get("amount").getAsInt() : 0;
-        final Component name = Component.translatable("fluid." + id.getNamespace() + "." + id.getPath().replace('/', '.'));
+        final String key = id.toLanguageKey("fluid");
+        final Component name = !key.equals(net.minecraft.client.resources.language.I18n.get(key))
+            ? Component.translatable(key) : PotteryJug.fluidName(fluid);
         return amount > 0 ? Component.empty().append(name).append(" (" + amount + " mB)") : name;
     }
 

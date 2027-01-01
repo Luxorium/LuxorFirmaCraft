@@ -84,7 +84,7 @@ final class MoldTable extends BaseEntityBlock
         if (!(l.getBlockEntity(p) instanceof Data d)) return 0;
         if (!d.items.get(1).isEmpty()) return 15;
         ItemStack stack=d.items.get(0); if (!(stack.getItem() instanceof MoldItem)) return 0;
-        Casting.Charge charge=stack.get(Casting.METAL); return charge==null?1:1+13*charge.amount()/Math.max(1,Casting.moldCapacity(stack));
+        Casting.Charge charge=stack.get(Casting.METAL); return charge==null?1:1 + (int) Math.min(13L, 13L * charge.amount() / Math.max(1, Casting.moldCapacity(stack)));
     }
     static final class Data extends BlockEntity implements WorldlyContainer,BellowsConsumer
     {
@@ -124,8 +124,12 @@ final class MoldTable extends BaseEntityBlock
                 Casting.Recipe recipe=Casting.recipe(level,mold,c.metal(level));
                 if(recipe!=null && recipe.amount()==c.amount())
                 {
-                    ItemStack result=recipe.stack()!=null?recipe.stack().copy():BuiltInRegistries.ITEM.getOptional(net.minecraft.resources.Identifier.parse(recipe.output())).map(ItemStack::new).orElse(ItemStack.EMPTY);
-                    if(!result.isEmpty()) { HeatComponent.setTemperature(result,level,c.temperature(level,level.getGameTime(),false)); data.items.set(1,result); mold.remove(Casting.METAL); Casting.storePotteryHeat(mold,level,c.temperature(level,level.getGameTime(),false)); data.finish(); data.changed(); }
+                    ItemStack result=recipe.assemble(mold,level);
+                    if(!result.isEmpty()) Casting.heatResult(result,level,c.temperature(level,level.getGameTime(),false));
+                    data.items.set(1,result); mold.remove(Casting.METAL);
+                    Casting.storePotteryHeat(mold,level,c.temperature(level,level.getGameTime(),false));
+                    if(!result.isEmpty()) data.finish();
+                    data.changed();
                 }
             }
         }

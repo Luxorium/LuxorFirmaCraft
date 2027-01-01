@@ -1,13 +1,13 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
 import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
 import net.fabricmc.fabric.api.transfer.v1.storage.StoragePreconditions;
 import net.fabricmc.fabric.api.transfer.v1.storage.base.SingleSlotStorage;
 import net.fabricmc.fabric.api.transfer.v1.transaction.TransactionContext;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
@@ -26,7 +26,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.dries007.tfc.fabric.util.data.LampFuel;
-import java.util.List;
 
 final class MetalLampItem extends BlockItem
 {
@@ -86,7 +85,7 @@ final class MetalLampItem extends BlockItem
         if (!content.variant().isBlank())
         {
             var fluid = content.variant().getFluid();
-            tooltip.accept(Component.translatable("tfc.tooltip.fluid_units_and_capacity_of", (content.amount() + MetalLampData.PER_MB - 1) / MetalLampData.PER_MB, 250,
+            tooltip.accept(Component.translatable("tfc.tooltip.fluid_units_and_capacity_of", (content.amount() + MetalLampData.PER_MB - 1) / MetalLampData.PER_MB, TFCConfig.CLIENT_SERVER.lampCapacity.get(),
                 Component.translatable(fluid.defaultFluidState().createLegacyBlock().getBlock().getDescriptionId())));
         }
     }
@@ -101,7 +100,7 @@ final class MetalLampItem extends BlockItem
             ItemStack stack = stack(); if (stack.isEmpty() || !(item instanceof MetalLampItem lamp) || LampFuel.get(resource.getFluid(), lamp.getBlock().defaultBlockState()) == null) return 0;
             var current = content(stack);
             if (current.blocked() || (!current.variant().isBlank() && !current.variant().equals(resource))) return 0;
-            long added = Math.min(max, Math.max(0, MetalLampData.CAPACITY - current.amount()));
+            long added = Math.min(max, Math.max(0, MetalLampData.capacity() - current.amount()));
             return added > 0 && set(stack, resource, current.amount() + added) && context.exchange(ItemVariant.of(stack), 1, tx) == 1 ? added : 0;
         }
         @Override public long extract(FluidVariant resource, long max, TransactionContext tx)
@@ -114,6 +113,6 @@ final class MetalLampItem extends BlockItem
         @Override public boolean isResourceBlank() { return getResource().isBlank(); }
         @Override public FluidVariant getResource() { return content(stack()).variant(); }
         @Override public long getAmount() { return content(stack()).amount(); }
-        @Override public long getCapacity() { return Math.max(MetalLampData.CAPACITY, getAmount()); }
+        @Override public long getCapacity() { return Math.max(MetalLampData.capacity(), getAmount()); }
     }
 }

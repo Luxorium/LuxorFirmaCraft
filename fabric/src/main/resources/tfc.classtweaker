@@ -1,0 +1,3 @@
+classTweaker v1 official
+# Let baited bobbers enter the same state as hooks which hit an entity in flight.
+accessible class net/minecraft/world/entity/projectile/FishingHook$FishHookState

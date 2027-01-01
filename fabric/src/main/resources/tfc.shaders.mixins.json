@@ -1,6 +1,7 @@
 {
   "required": false,
   "package": "net.dries007.tfc.fabric.mixin.shaders",
+  "plugin": "net.dries007.tfc.fabric.mixin.shaders.ShaderMixinPlugin",
   "compatibilityLevel": "JAVA_25",
   "client": [
     "IrisBlockIdsMixin",

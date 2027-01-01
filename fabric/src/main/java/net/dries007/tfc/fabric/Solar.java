@@ -20,8 +20,9 @@ public final class Solar
 
     static double latitude(double z, float scale)
     {
+        if (scale == 0) return 0;
         final float value = (float) (z - 0.5f * scale), frequency = 1f / (4f * scale);
-        return -Mth.HALF_PI * (Math.abs(4f * frequency * value + 1f - 4f * Mth.floor(frequency * value + 0.75f)) - 1f);
+        return 0f - Mth.HALF_PI * (Math.abs(4f * frequency * value + 1f - 4f * Mth.floor(frequency * value + 0.75f)) - 1f);
     }
 
     static SkyPos sun(double z, float scale, double year, double day)

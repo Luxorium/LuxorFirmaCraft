@@ -1,6 +1,7 @@
 /* Adapted from TFC LivestockAi, OviparousAi, PreyAi and BreedBehavior, licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.minecraft.world.entity.ai.sensing.Sensor;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +49,12 @@ final class LivestockBrain
         MemoryModuleType.BREED_TARGET, MemoryModuleType.TEMPTING_PLAYER, MemoryModuleType.NEAREST_VISIBLE_ADULT,
         MemoryModuleType.TEMPTATION_COOLDOWN_TICKS, MemoryModuleType.AVOID_TARGET,
         MemoryModuleType.HURT_BY_ENTITY, MemoryModuleType.HURT_BY, MemoryModuleType.IS_PANICKING);
+    private static final Brain.Provider<LivestockAnimal> HERD = Brain.provider(MEMORIES, List.of(SensorType.NEAREST_LIVING_ENTITIES,
+        SensorType.NEAREST_PLAYERS, SensorType.NEAREST_ADULT, SensorType.HURT_BY, TFCBrain.TEMPT),
+        mob -> List.of(core(), idle(), avoid()));
+    private static final Brain.Provider<LivestockAnimal> BIRD = Brain.provider(MEMORIES, List.of(SensorType.NEAREST_LIVING_ENTITIES,
+        SensorType.NEAREST_PLAYERS, SensorType.NEAREST_ADULT, SensorType.HURT_BY, TFCBrain.TEMPT, TFCBrain.NEAREST_NEST),
+        mob -> List.of(core(), birdIdle(), avoid()));
     private static Holder<PoiType> nests;
 
     static void registerNest(Block block)
@@ -66,9 +73,7 @@ final class LivestockBrain
 
     static Brain<LivestockAnimal> make(LivestockAnimal animal, Brain.Packed packed)
     {
-        final Brain.Provider<LivestockAnimal> provider = Brain.provider(MEMORIES, ImmutableList.of(SensorType.NEAREST_LIVING_ENTITIES,
-            SensorType.NEAREST_PLAYERS, SensorType.NEAREST_ADULT, SensorType.HURT_BY, SensorType.FOOD_TEMPTATIONS),
-            mob -> List.of(core(), mob instanceof Poultry ? birdIdle() : idle(), avoid()));
+        final Brain.Provider<LivestockAnimal> provider = animal instanceof Poultry ? BIRD : HERD;
         final Brain<LivestockAnimal> brain = provider.makeBrain(animal, packed);
         brain.setCoreActivities(Set.of(Activity.CORE));
         brain.setDefaultActivity(Activity.IDLE);
@@ -81,7 +86,7 @@ final class LivestockBrain
     {
         final var memories = new java.util.ArrayList<>(MEMORIES); memories.add(MemoryModuleType.GAZE_COOLDOWN_TICKS);
         final Brain.Provider<Camel> provider = Brain.provider(memories, ImmutableList.of(SensorType.NEAREST_LIVING_ENTITIES, SensorType.NEAREST_PLAYERS,
-            SensorType.NEAREST_ITEMS, SensorType.NEAREST_ADULT, SensorType.HURT_BY, SensorType.FOOD_TEMPTATIONS), mob -> List.of(
+            SensorType.NEAREST_ITEMS, SensorType.NEAREST_ADULT, SensorType.HURT_BY, TFCBrain.TEMPT), mob -> List.of(
                 ActivityData.create(Activity.CORE, 0, ImmutableList.of(new Swim<Camel>(0.8f), new LookAtTargetSink(45, 90), new MoveToTargetSink(),
                     new CountDownCooldownTicks(MemoryModuleType.TEMPTATION_COOLDOWN_TICKS), new CountDownCooldownTicks(MemoryModuleType.GAZE_COOLDOWN_TICKS))),
                 ActivityData.create(Activity.IDLE, 0, ImmutableList.of(watchPlayers(), avoidPredators(), new Breed(2f), new CamelAi.CamelPanic(4f),
@@ -263,15 +268,41 @@ final class LivestockBrain
         }
     }
 
-    /** Birds look for a nest box with room within 48 blocks, climb onto it, and the nest box collects the egg. */
-    private static final class LayEgg extends Behavior<LivestockAnimal>
+    static final class NearestNest extends Sensor<LivestockAnimal>
     {
         private final Map<BlockPos, Long> tried = new HashMap<>();
+
+        @Override public Set<MemoryModuleType<?>> requires() { return Set.of(TFCBrain.NEST); }
+
+        @Override protected void doTick(ServerLevel level, LivestockAnimal animal)
+        {
+            if (!(animal instanceof Poultry)) return;
+            final var brain = animal.getBrain();
+            if (!LayEgg.ready(level, animal))
+            {
+                brain.eraseMemory(TFCBrain.NEST);
+                return;
+            }
+            if (brain.getMemory(TFCBrain.NEST).filter(pos -> LayEgg.room(level, pos)).isPresent()) return;
+            brain.eraseMemory(TFCBrain.NEST);
+            final long now = level.getGameTime();
+            tried.values().removeIf(until -> until < now);
+            final Set<BlockPos> found = level.getPoiManager().findAllClosestFirstWithType(type -> type.equals(nests), pos -> !tried.containsKey(pos),
+                animal.blockPosition(), 48, PoiManager.Occupancy.ANY).map(Pair::getSecond).filter(pos -> LayEgg.room(level, pos)).limit(5).collect(Collectors.toSet());
+            if (found.isEmpty()) return;
+            for (BlockPos pos : found) tried.put(pos, now + 80);
+            final var path = animal.getNavigation().createPath(found, 1);
+            if (path != null && path.canReach()) brain.setMemory(TFCBrain.NEST, path.getTarget());
+        }
+    }
+
+    /** Birds walk to a reachable nest. The nest box collects the egg. */
+    private static final class LayEgg extends Behavior<LivestockAnimal>
+    {
         private BlockPos target;
         private int remaining;
-        private long search;
 
-        LayEgg() { super(Map.of(MemoryModuleType.WALK_TARGET, MemoryStatus.REGISTERED, MemoryModuleType.LOOK_TARGET, MemoryStatus.REGISTERED)); }
+        LayEgg() { super(Map.of(TFCBrain.NEST, MemoryStatus.VALUE_PRESENT, MemoryModuleType.WALK_TARGET, MemoryStatus.REGISTERED, MemoryModuleType.LOOK_TARGET, MemoryStatus.REGISTERED)); }
 
         private static boolean room(ServerLevel level, BlockPos pos)
         {
@@ -285,18 +316,8 @@ final class LivestockBrain
 
         @Override protected boolean checkExtraStartConditions(ServerLevel level, LivestockAnimal animal)
         {
-            final long now = level.getGameTime();
-            if (now < search) return false;
-            search = now + 20;
-            if (!ready(level, animal)) return false;
-            tried.values().removeIf(until -> until < now);
-            final Set<BlockPos> found = level.getPoiManager().findAllClosestFirstWithType(type -> type.equals(nests), pos -> !tried.containsKey(pos),
-                animal.blockPosition(), 48, PoiManager.Occupancy.ANY).map(Pair::getSecond).filter(pos -> room(level, pos)).limit(5).collect(Collectors.toSet());
-            if (found.isEmpty()) return false;
-            for (BlockPos pos : found) tried.put(pos, now + 80);
-            final var path = animal.getNavigation().createPath(found, 1);
-            target = path != null && path.canReach() ? path.getTarget() : null;
-            return target != null;
+            target = animal.getBrain().getMemory(TFCBrain.NEST).orElse(null);
+            return target != null && ready(level, animal) && room(level, target);
         }
 
         @Override protected void start(ServerLevel level, LivestockAnimal animal, long time)
@@ -336,7 +357,7 @@ final class LivestockBrain
             }
         }
 
-        @Override protected void stop(ServerLevel level, LivestockAnimal animal, long time) { target = null; remaining = 0; }
+        @Override protected void stop(ServerLevel level, LivestockAnimal animal, long time) { animal.getBrain().eraseMemory(TFCBrain.NEST); target = null; remaining = 0; }
     }
 
     private LivestockBrain() {}

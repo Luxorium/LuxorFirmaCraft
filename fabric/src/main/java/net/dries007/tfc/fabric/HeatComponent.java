@@ -46,8 +46,14 @@ record HeatComponent(float heatCapacity, float lastTemperature, long lastTick)
     {
         final HeatComponent previous = stack.get(TYPE);
         final Metals.Heat definition = Metals.heat(stack);
-        if (previous == null && definition == null) return;
-        final float capacity = previous == null ? 0f : previous.heatCapacity;
+        final Casting.Charge charge = stack.get(Casting.METAL);
+        final boolean vessel = Casting.isVessel(stack);
+        if (previous == null && definition == null && charge == null && !vessel && !(stack.getItem() instanceof MoldItem)) return;
+        final float capacity = charge != null ? charge.capacity(level, vessel)
+            : vessel || stack.getItem() instanceof MoldItem ? 1.2f + Casting.solidCapacity(stack)
+            : previous == null ? 0f : previous.heatCapacity;
+        if (charge != null)
+            stack.set(Casting.METAL, new Casting.Charge(charge.alloy(), Math.max(0, temperature), level.getGameTime(), charge.solids()));
         final long now = level instanceof ServerLevel server ? CalendarSystem.playerTicks(server) : level.getGameTime();
         stack.set(TYPE, temperature <= 0 ? new HeatComponent(capacity, 0f, 0L) : new HeatComponent(capacity, temperature, now));
     }

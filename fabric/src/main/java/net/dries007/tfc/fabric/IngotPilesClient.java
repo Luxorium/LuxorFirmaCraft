@@ -30,12 +30,13 @@ final class IngotPilesClient implements BlockEntityRenderer<IngotPiles.Data, Ing
     static final class State extends BlockEntityRenderState
     { final Identifier[] textures = new Identifier[64]; int count; boolean doubled; }
     @Override public State createRenderState() { return new State(); }
-    private static String metal(ItemStack stack, boolean doubled)
+    static String metal(ItemStack stack, boolean doubled)
     {
         if (stack.isEmpty()) return "unknown";
         final String prefix = doubled ? "double_ingots/" : "ingots/";
+        final var excluded = net.dries007.tfc.fabric.config.TFCConfig.CLIENT_SERVER.excludedMetalTagNames.get();
         return stack.getItem().builtInRegistryHolder().tags().map(tag -> tag.location())
-            .filter(id -> id.getNamespace().equals("c") && id.getPath().startsWith(prefix))
+            .filter(id -> id.getNamespace().equals("c") && id.getPath().startsWith(prefix) && !excluded.contains(id.getPath()))
             .map(id -> id.getPath().substring(prefix.length())).filter(name -> !name.contains("/"))
             .filter(name -> TEXTURES.contains(name) || net.minecraft.client.Minecraft.getInstance().getResourceManager()
                 .getResource(LFC.id("textures/block/metal/smooth/" + name + ".png")).isPresent())

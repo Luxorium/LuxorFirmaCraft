@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.dries007.tfc.fabric.util.climate.ClimateRange;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderGetter;
@@ -96,7 +97,9 @@ final class CropData extends BlockEntity
             }
         }
         data.n = absorbed[0]; data.p = absorbed[1]; data.k = absorbed[2];
-        final float progress = (server.getRandom().nextFloat() * (1.1f - 0.9f) + 0.9f) * delta * (1f / (24 * CalendarDate.DAY))
+        final float growthModifier = TFCConfig.SERVER.cropGrowthModifier.get().floatValue();
+        final float expiryLimit = 2f * TFCConfig.SERVER.cropExpiryModifier.get().floatValue() / growthModifier;
+        final float progress = (1f / growthModifier) * (server.getRandom().nextFloat() * (1.1f - 0.9f) + 0.9f) * delta * (1f / (24 * CalendarDate.DAY))
             + (totalPositive > 0 ? 0.5f * consumed / totalPositive : 0);
         final float oldGrowth = data.growth;
         final float limit = plant.growthLimit(server, pos, state);
@@ -115,16 +118,14 @@ final class CropData extends BlockEntity
             for (int i = 0; i < 3; i++) if (required[i] < 0)
                 soil.setNutrient(types[i], soil.nutrient(types[i]) - required[i] * bonus * gained * (0.3f + 0.7f * consumedFraction));
         }
-        if (!healthy || data.expiry >= 2f) { plant.die(server, pos, state, data.growth >= 1f); return false; }
+        if (!healthy || data.expiry >= expiryLimit) { plant.die(server, pos, state, data.growth >= 1f); return false; }
         data.lastGrowthTick = now;
         return true;
     }
 
     private static int hydrationAt(ServerLevel level, BlockPos pos, long calendarTicks, int daysInMonth)
     {
-        final var climate = Geology.climateAt(level, pos.getX(), pos.getZ());
-        final var date = new CalendarDate(calendarTicks, daysInMonth);
-        return SoilHydration.of(level, pos, SoilHydration.rain(SurvivalClimate.seasonalRainfall(climate.rainfall(), climate.rainfallVariance(), date.fractionOfYear())));
+        return SoilHydration.of(level, pos, SoilHydration.rain(SurvivalClimate.growthRainfall(level, pos, calendarTicks, daysInMonth)));
     }
 
     @Override protected void loadAdditional(ValueInput in)

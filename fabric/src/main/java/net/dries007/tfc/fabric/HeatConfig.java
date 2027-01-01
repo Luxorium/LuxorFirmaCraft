@@ -60,6 +60,11 @@ final class HeatConfig
         catch(NumberFormatException ignored) {}
         LOG.warn("Invalid {}: {}; using {}",key,raw,fallback); return fallback;
     }
+    static Settings fromConfig()
+    {
+        var config = net.dries007.tfc.fabric.config.TFCConfig.SERVER;
+        return new Settings(config.itemCoolingModifier.get(), config.itemHeatingModifier.get(), config.deviceHeatingModifier.get());
+    }
     private static void load()
     {
         Path path=FabricLoader.getInstance().getConfigDir().resolve("tfc-heat.properties");
@@ -75,7 +80,7 @@ final class HeatConfig
             try(var reader=Files.newBufferedReader(path,StandardCharsets.UTF_8)) { p.load(reader); }
         }
         catch(IOException exception) { LOG.warn("Could not read {}; using defaults",path,exception); }
-        current=parse(p);
+        current = fromConfig();
     }
     private HeatConfig() {}
 }

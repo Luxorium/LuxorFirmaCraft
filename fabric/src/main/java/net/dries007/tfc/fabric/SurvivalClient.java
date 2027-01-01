@@ -54,7 +54,6 @@ public final class SurvivalClient
             while (chiselMode.consumeClick())
             {
                 if (client.player != null && client.gui.screen() == null && !client.isPaused()
-                    && client.player.getMainHandItem().getItem() instanceof OreChisel
                     && ClientPlayNetworking.canSend(OreChisel.Cycle.TYPE))
                     ClientPlayNetworking.send(new OreChisel.Cycle());
             }
@@ -74,6 +73,8 @@ public final class SurvivalClient
         final MetalAlloy molten = crucible == null ? null : CrucibleData.decodeAlloy(crucible.getCompoundOrEmpty("fluid"));
         if (molten != null && molten.amount() > 0 && Minecraft.getInstance().level != null)
             tooltip.add(Component.translatable("tfc.tooltip.fluid_units_of", molten.amount(), Component.translatable("fluid.tfc.metal." + molten.result(Minecraft.getInstance().level))));
+        final GlassOperation tool = GlassOperation.forItem(stack, GlassOperation.Kind.TOOL);
+        if (tool != null) tooltip.add(Component.translatable("tfc.tooltip.glass.tool_description", Component.translatable("glass_operation." + tool.id().toLanguageKey())));
         final GlassOperations glass = stack.getOrDefault(GlassOperations.TYPE, GlassOperations.EMPTY);
         if (!glass.batch().isEmpty())
         {
@@ -111,6 +112,17 @@ public final class SurvivalClient
             : CalendarSystem.clientDate(reader).map(CalendarDate::daysInMonth).orElse(CalendarDate.DEFAULT_MONTH_LENGTH));
         if (net.dries007.tfc.fabric.util.data.Deposit.get(stack) != null)
             tooltip.add(Component.translatable("tfc.tooltip.usable_in_sluice_and_pan").withStyle(ChatFormatting.GRAY));
+    }
+
+    public static boolean rotten(ItemStack stack)
+    {
+        final SurvivalFood component = stack.get(SurvivalFood.TYPE);
+        if (component == null || component.creationDate() == -1) return false;
+        final Player player = Minecraft.getInstance().player;
+        if (player == null) return false;
+        final var profile = SurvivalFood.profile(stack);
+        return profile != null && component.remaining(profile,
+            ((AttachmentTarget) player).getAttachedOrElse(Survival.FOOD_CLOCK, 0L), FoodDecayConfig.forPlayer(player)) <= 0;
     }
 
     private static void describeFood(ItemStack stack, List<Component> tooltip)
@@ -172,8 +184,9 @@ public final class SurvivalClient
         for (var trait : component.traits())
         {
             final float modifier = FoodDecayConfig.trait(trait, FoodDecayConfig.forPlayer(player));
-            if (!trait.getNamespace().equals("tfc") || Float.isNaN(modifier)) continue;
-            final var line = Component.translatable("tfc.tooltip.food_trait." + trait.getPath());
+            final var definition = FoodTraits.REGISTRY.getValue(trait);
+            if (definition == null || definition.translationKey() == null || Float.isNaN(modifier)) continue;
+            final var line = Component.translatable(definition.translationKey());
             tooltip.add(modifier > 1 ? line.withStyle(ChatFormatting.RED) : line);
         }
     }

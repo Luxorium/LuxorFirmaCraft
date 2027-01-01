@@ -236,7 +236,7 @@ def ingredient(value, output, items):
 SIMPLE_MODIFIERS = frozenset('tfc:' + name for name in (
     'copy_input', 'copy_food', 'copy_oldest_food', 'copy_heat', 'copy_forging_bonus',
     'reset_food', 'empty_bowl', 'crafting_remainder', 'damage_crafting_remainder',
-    'remove_dye', 'round_creation_date', 'add_powder', 'flower_cutting', 'add_bait_to_rod',
+    'remove_dye', 'round_creation_date', 'add_glass', 'add_powder', 'flower_cutting', 'add_bait_to_rod',
 ))
 DYE_COLORS = frozenset(('white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink',
     'gray', 'light_gray', 'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black'))
@@ -458,6 +458,10 @@ def crafting(output, items, root='tfc/recipe'):
                     data['input_row'], data['input_column'] = row, column
                 else:
                     data['type'] = 'tfc:advanced_shapeless_crafting'
+                    # Vanilla has no designated input. Keep its first ingredient, including any component check.
+                    data['primary_ingredient'] = converted[0]
+                    if conditions[0]['index'] == 0:
+                        data['tfc_primary_condition'] = conditions[0]
         write(target, data)
         count += 1
     return count
@@ -657,7 +661,7 @@ def tag_label(path, names):
     return ' / '.join(words(value) for value in parts)
 
 
-def translate_item_tags(output):
+def translate_tags(output):
     langfile = output / 'assets/tfc/lang/en_us.json'
     if not langfile.is_file(): return 0
     lang = read(langfile)
@@ -680,6 +684,30 @@ def translate_item_tags(output):
                 names.append(translated or subpath.rsplit('/', 1)[-1].replace('_', ' ').title())
         lang[key] = fallback.get(namespace + ':' + name) or tag_label(name, names)
         changed += 1
+    # Fluid ingredients in 26.4 use the same translation convention as item ingredients.
+    for path in sorted((output / 'data').glob('*/tags/fluid/**/*.json')):
+        relative = path.relative_to(output / 'data')
+        namespace, name = relative.parts[0], Path(*relative.parts[3:]).with_suffix('').as_posix()
+        if namespace not in ('tfc', 'c'): continue
+        key = 'tag.fluid.' + namespace + '.' + name.replace('/', '.')
+        if key in lang: continue
+        lang[key] = {'plantoil': 'Plant Oil', 'milks': 'Milk', 'dyes': 'Dyes'}.get(name, tag_label(name, []))
+        changed += 1
+
+    # Vanilla tags used by viewers without names in the 26.4.1 language files.
+    unnamed = {
+        'fluid': 'axolotl_tries_to_find dolphin_tries_to_find entity_floatable frog_tries_to_find_land_near swimmable',
+        'item': ('brewing_potion_inputs clonable_maps concrete concrete_powders concrete_slabs concrete_stairs cushions '
+                 'douses_campfires extendable_maps frostbite_preferred_weapons furnace_fuel_bottom_takeable glazed_terracotta '
+                 'jukebox_containers knocks_back_players_even_with_zero_damage mushrooms ores poplar_logs sheep_wool_dyes '
+                 'sulfur_cube_food sulfur_cube_swallowable wool_slabs wool_stairs'),
+    }
+    for kind, paths in unnamed.items():
+        for name in paths.split():
+            lang.setdefault(f'tag.{kind}.minecraft.' + name, tag_label(name, []))
+    for name in ('bouncy', 'cold', 'explosive', 'fast_flat', 'fast_sliding', 'high_resistance', 'hot', 'light',
+                 'regular', 'slow_bouncy', 'slow_flat', 'slow_sliding', 'sticky'):
+        lang.setdefault('tag.item.minecraft.sulfur_cube_archetype.' + name, tag_label(name, []) + ' Sulfur Cubes')
     if changed: write(langfile, lang)
     return changed
 
@@ -758,5 +786,5 @@ def finish(directory, registered_blocks=None, registered_items=None):
     pots = pot_resources(output)
     barrels = barrel_resources(output, items)
     loot = compatible_loot(output, items, blocks) + preserve_bison_loot(output, items, blocks)
-    translations = translate_item_tags(output)
-    print(f'{tags} upstream tag sources merged, {recipes} compatible crafting recipes, {looms} live loom recipes, {pots} live pot recipes, {barrels} live barrel recipes, {loot} compatible loot tables, {translations} item-tag names')
+    translations = translate_tags(output)
+    print(f'{tags} upstream tag sources merged, {recipes} compatible crafting recipes, {looms} live loom recipes, {pots} live pot recipes, {barrels} live barrel recipes, {loot} compatible loot tables, {translations} tag names')

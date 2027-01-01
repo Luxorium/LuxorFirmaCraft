@@ -17,6 +17,12 @@ import com.llamalad7.mixinextras.sugar.Local;
 @Mixin(net.minecraft.world.entity.SpawnPlacements.class)
 abstract class RulesSpawnMixin
 {
+    @com.llamalad7.mixinextras.injector.ModifyReturnValue(method = "getPlacementType", at = @At("RETURN"))
+    private static net.minecraft.world.entity.SpawnPlacementType tfc$water(net.minecraft.world.entity.SpawnPlacementType type)
+    {
+        return type == net.minecraft.world.entity.SpawnPlacementTypes.IN_WATER ? SpawnFauna.WATER : type;
+    }
+
     @Inject(method = "checkSpawnRules", at = @At("HEAD"), cancellable = true)
     private static void lfc$undergroundOnly(net.minecraft.world.entity.EntityType<?> type, ServerLevelAccessor level, net.minecraft.world.entity.EntitySpawnReason reason,
         BlockPos pos, net.minecraft.util.RandomSource random, CallbackInfoReturnable<Boolean> cir)

@@ -102,7 +102,14 @@ final class JugConfig
             try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) { values.load(reader); }
         }
         catch (IOException exception) { LOG.warn("Could not read {}; using defaults", path, exception); }
-        current = parse(values);
+        current = fromConfig();
+    }
+    static Settings fromConfig()
+    {
+        var c = net.dries007.tfc.fabric.config.TFCConfig.SERVER;
+        return new Settings(c.jugCapacity.get(), c.jugBreakChance.get().floatValue(), c.silicaGlassBottleCapacity.get(), c.silicaGlassBottleBreakChance.get().floatValue(),
+            c.hematiticGlassBottleCapacity.get(), c.hematiticGlassBottleBreakChance.get().floatValue(), c.volcanicGlassBottleCapacity.get(), c.volcanicGlassBottleBreakChance.get().floatValue(),
+            c.olivineGlassBottleCapacity.get(), c.olivineGlassBottleBreakChance.get().floatValue());
     }
     static Settings parse(Properties values)
     {

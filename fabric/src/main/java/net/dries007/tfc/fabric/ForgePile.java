@@ -51,6 +51,7 @@ final class ForgePile extends Block
         if (!(state.getBlock() instanceof ForgePile) || state.getValue(LAYERS) == 8)
         {
             pos = clicked.relative(hit.getDirection());
+            if (!level.hasChunkAt(pos)) return true;
             state = level.getBlockState(pos);
         }
         if (!level.mayInteract(player, pos) || !player.mayUseItemAt(pos, hit.getDirection(), held)) return true;

@@ -136,9 +136,10 @@ final class Composter extends BaseEntityBlock
         void resetCounter(ServerLevel level) { lastUpdateTick=CalendarSystem.now(level).ticks(); setChanged(); }
         private void reset(ServerLevel level)
         { green=0; brown=0; inventory.set(0,ItemStack.EMPTY); resetCounter(level); level.setBlockAndUpdate(worldPosition,getBlockState().setValue(TYPE,CompostType.NORMAL).setValue(STAGE,0)); sync(level); }
+        long lastUpdateTick() { return lastUpdateTick; }
         long readyTicks(ServerLevel level)
         {
-            float rainfall=SurvivalWeather.managed(level)?Geology.climateAt(level,worldPosition.getX(),worldPosition.getZ()).rainfall():SurvivalClimate.averageGroundwater(level,worldPosition);
+            float rainfall=ClimateModels.get(level).averageRainfall(level,worldPosition);
             long ticks=ComposterConfig.ticks();
             if (rainfall<150) ticks*=(long)((150-rainfall)/50+1); else if (rainfall>350) ticks*=(long)((rainfall-350)/50+1);
             for(Direction d:Direction.Plane.HORIZONTAL) { BlockPos neighbor=worldPosition.relative(d); if (level.hasChunkAt(neighbor) && level.getBlockState(neighbor).getBlock() instanceof Composter) ticks=(long)(ticks*1.05f); }

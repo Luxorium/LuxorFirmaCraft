@@ -32,9 +32,6 @@ def loot_node(node):
         return 'minecraft:tool/can_silk_touch'
     if node.get('condition') == 'minecraft:block_state_property':
         return {'type': 'minecraft:match_block', 'blocks': node['block'], 'state': node['properties']}
-    if node.get('type') == 'minecraft:alternatives' and node['children'][0].get('conditions') == [{'condition': 'tfc:is_isolated'}]:
-        # The raw block handles isolated rock removal and its intact drop in StoneRaw.tick.
-        return loot_node(node['children'][1])
     out = {}
     for key, value in node.items():
         if key == '__comment__' or (key == 'name' and value == 'loot_pool'):

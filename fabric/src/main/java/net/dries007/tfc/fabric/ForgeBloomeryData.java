@@ -1,10 +1,10 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -15,7 +15,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
@@ -37,6 +36,10 @@ final class ForgeBloomeryData extends BlockEntity
                 if (holder.value() instanceof ForgeBloomRecipe recipe && recipe.melt(stack, level) > 0) return recipe;
         return null;
     }
+    int inspectionCount() { return unresolved == null ? inputs.size() : -1; }
+    ForgeBloomRecipe inspectionRecipe(ServerLevel server) { return unresolved == null ? recipe(server) : null; }
+    long inspectionRemaining(ServerLevel server, ForgeBloomRecipe recipe) { return recipe.duration() - (CalendarSystem.playerTicks(server) - litTick); }
+
     int timerSignal()
     {
         if (!(level instanceof ServerLevel server) || unresolved != null || !getBlockState().getValue(LIT)) return 0;
@@ -157,9 +160,9 @@ final class ForgeBloomeryData extends BlockEntity
     }
     private void tower(ServerLevel level, boolean lit)
     {
-        int layers = inputs.isEmpty() ? 0 : Math.max(1, 4 * inputs.size() / 16);
+        int layers = inputs.isEmpty() ? 0 : Math.clamp(4L * inputs.size() / TFCConfig.SERVER.bloomeryCapacity.get(), 1, Integer.MAX_VALUE);
         final BlockPos center = center();
-        for (int y = 0; y < 3; y++)
+        for (int y = 0, max = ForgeBloomery.maximumHeight(level, center); y < max; y++)
         {
             final BlockPos pos = center.above(y); final BlockState old = level.getBlockState(pos);
             if (layers > 0 && (old.isAir() || old.getBlock() instanceof ForgeMolten))
@@ -176,7 +179,11 @@ final class ForgeBloomeryData extends BlockEntity
     }
     private static void clearTower(ServerLevel level, BlockPos center)
     {
-        for (int i = 0; i < 3; i++) { final BlockPos pos = center.above(i); if (level.getBlockState(pos).getBlock() instanceof ForgeMolten) level.removeBlock(pos, false); }
+        for (int i = 0, max = ForgeBloomery.maximumHeight(level, center); i < max; i++)
+        {
+            final BlockPos pos = center.above(i);
+            if (level.getBlockState(pos).getBlock() instanceof ForgeMolten) level.removeBlock(pos, false);
+        }
     }
     @Override protected void loadAdditional(ValueInput in)
     {

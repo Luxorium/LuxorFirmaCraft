@@ -3,12 +3,16 @@ plugins {
 }
 
 group = 'dev.luxorium'
-version = '0.1.0-alpha.7.5'
+version = '0.1.0-alpha.8'
 base.archivesName = "LuxorFirmaCraft-Fabric-${minecraft_version}"
+
+loom {
+    accessWidenerPath = file('src/main/resources/tfc.classtweaker')
+}
 
 repositories {
     mavenCentral()
-    // Only the optional recipe viewer integration comes from here.
+    // Only optional integration dependencies come from here.
     exclusiveContent {
         forRepository { maven { url = 'https://api.modrinth.com/maven' } }
         filter { includeGroup 'maven.modrinth' }
@@ -20,6 +24,11 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
     compileOnly "maven.modrinth:jei:${jei_version}"
+    compileOnly "maven.modrinth:pf-emi:${emi_version}"
+    compileOnly "maven.modrinth:jade:${jade_version}"
+    compileOnly "maven.modrinth:the-one-probe:${top_version}"
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.3'
 }
 
 java {
@@ -63,6 +72,7 @@ sourceSets.main.java {
     srcDir new File(upstream, 'java')
     include 'net/dries007/tfc/fabric/**'
     include 'net/dries007/tfc/config/HealthDisplayStyle.java'
+    include 'net/dries007/tfc/common/blocks/DirectionPropertyBlock.java'
     include 'net/dries007/tfc/common/blocks/wood/BranchDirection.java'
     include 'net/dries007/tfc/util/data/KnappingPattern.java'
     include 'net/dries007/tfc/world/noise/FastNoiseLite.java'
@@ -74,6 +84,10 @@ def portResources = tasks.register('portResources', Exec) {
     inputs.dir(new File(upstream, 'resources'))
     inputs.dir('../src/generated/resources')
     outputs.dir(generated)
+    // The asset and recipe generators share these manifests during the resource pass.
+    def manifests = ['casting', 'firepit', 'firepit-block', 'metal', 'metal-block', 'ore', 'pottery',
+                     'stone', 'survival', 'tool', 'vegetation', 'vegetation-block', 'vegetation-no-item']
+    outputs.files(manifests.collect { layout.buildDirectory.file("${it}-ids.txt") })
     commandLine 'python3', '-B', 'scripts/resources.py', generated.get().asFile
 }
 
@@ -89,3 +103,5 @@ jar {
         into 'META-INF'
     }
 }
+
+apply from: 'tests.gradle'

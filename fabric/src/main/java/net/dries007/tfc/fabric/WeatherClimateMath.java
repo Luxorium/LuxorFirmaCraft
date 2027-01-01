@@ -57,7 +57,7 @@ final class WeatherClimateMath
     }
     private static float zenith(int z, float scale, float year, float day)
     {
-        double latitude = triangle(-Mth.HALF_PI, 1f / (4f * scale), z - .5f * scale);
+        double latitude = scale == 0 ? 0 : triangle(-Mth.HALF_PI, 1f / (4f * scale), z - .5f * scale);
         double declination = 23.44f * Mth.DEG_TO_RAD * Mth.sin(Mth.TWO_PI * (284f / 365f + year));
         double hourAngle = Mth.TWO_PI * (.5f - day);
         double sinL = Math.sin(latitude), cosL = org.joml.Math.cosFromSin(sinL, latitude);

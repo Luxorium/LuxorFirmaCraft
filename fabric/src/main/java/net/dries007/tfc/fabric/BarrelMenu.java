@@ -3,7 +3,6 @@ package net.dries007.tfc.fabric;
 
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
-import net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -22,8 +21,12 @@ import net.minecraft.world.item.ItemStack;
 final class BarrelMenu extends AbstractContainerMenu
 {
     private static final ExtendedMenuType<BarrelMenu, BlockPos> TYPE = new ExtendedMenuType<>(BarrelMenu::new, BlockPos.STREAM_CODEC);
-    private final BlockPos pos;
+    final BlockPos pos;
     private final BarrelData barrel;
+    private final ServerPlayer viewer;
+    private long resendAt = Long.MIN_VALUE;
+    private long visualRevision = -1;
+    private long lastVisualTick = Long.MIN_VALUE;
     final ContainerData meters;
 
     static void register() { Registry.register(BuiltInRegistries.MENU, LFC.id("barrel"), TYPE); }
@@ -40,19 +43,20 @@ final class BarrelMenu extends AbstractContainerMenu
     private BarrelMenu(int id, Inventory inventory, BlockPos pos, BarrelData barrel)
     {
         super(TYPE, id);
-        this.pos = pos; this.barrel = barrel;
+        this.pos = pos; this.barrel = barrel; this.viewer = inventory.player instanceof ServerPlayer serverPlayer ? serverPlayer : null;
         final SimpleContainer items = barrel == null ? new SimpleContainer(9) : barrel.inventory;
-        meters = barrel == null ? new SimpleContainerData(2) : new ContainerData() {
+        meters = barrel == null ? new SimpleContainerData(3) : new ContainerData() {
             @Override public int get(int index)
             {
                 return switch (index) {
-                    case 0 -> (int) Math.min(32767, barrel.tank.amount / (FluidConstants.BUCKET / 1000));
+                    case 0 -> (int) (barrel.tank.amount / BarrelData.PER_MB) & 0xffff;
+                    case 2 -> (int) (barrel.tank.amount / BarrelData.PER_MB) >>> 16;
                     case 1 -> barrel.sealed() ? 1 : 0;
                     default -> 0;
                 };
             }
             @Override public void set(int index, int value) {}
-            @Override public int getCount() { return 2; }
+            @Override public int getCount() { return 3; }
         };
         addDataSlots(meters);
         addSlot(slot(items, 0, 35, 20, Slot.Section.INPUT));
@@ -69,14 +73,31 @@ final class BarrelMenu extends AbstractContainerMenu
             @Override public boolean mayPickup(Player player) { return !sealed() && (barrel == null || barrel.canInteract()); }
         };
     }
+    // ContainerSetData transmits signed shorts.
+    int amount() { return (meters.get(0) & 0xffff) | (meters.get(2) << 16); }
     boolean sealed() { return meters.get(1) != 0; }
+    @Override public void broadcastChanges()
+    {
+        super.broadcastChanges();
+        if (viewer == null || viewer.containerMenu != this || barrel == null || !stillValid(viewer)) return;
+        final long tick = viewer.level().getGameTime();
+        if (resendAt == Long.MIN_VALUE) resendAt = tick + 2;
+        if (visualRevision != barrel.clientRevision() || tick >= resendAt || tick - lastVisualTick >= 20 || lastVisualTick == Long.MIN_VALUE)
+        {
+            viewer.connection.send(net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(barrel,
+                (entity, registries) -> barrel.menuView(registries)));
+            visualRevision = barrel.clientRevision();
+            lastVisualTick = tick;
+            if (tick >= resendAt) resendAt = Long.MAX_VALUE;
+        }
+    }
     @Override public boolean stillValid(Player player)
     {
-        return barrel == null || !barrel.isRemoved() && barrel.canInteract() && player.level().getBlockEntity(pos) == barrel && player.isWithinBlockInteractionRange(pos, 4);
+        return barrel == null || barrel.canInteract() && InputValidation.blockEntity(player, barrel);
     }
     @Override public boolean clickMenuButton(Player player, int button)
     {
-        if (button != 0 || barrel == null || !stillValid(player) || player.level().isClientSide()) return false;
+        if (button != 0 || barrel == null || !player.canInteractWithLevel() || !stillValid(player) || player.level().isClientSide()) return false;
         Barrel.toggle(player.level(), pos, barrel.getBlockState(), barrel);
         return true;
     }

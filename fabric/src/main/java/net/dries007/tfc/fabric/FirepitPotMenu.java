@@ -22,7 +22,7 @@ import net.dries007.tfc.fabric.util.data.Fuel;
 final class FirepitPotMenu extends AbstractContainerMenu
 {
     private static final ExtendedMenuType<FirepitPotMenu, BlockPos> TYPE = new ExtendedMenuType<>(FirepitPotMenu::new, BlockPos.STREAM_CODEC);
-    private final BlockPos pos;
+    final BlockPos pos;
     private final FirepitPotData pot;
     final SimpleContainerData meters;
     final DataSlot locked, fluid, boiling, finished;
@@ -53,7 +53,7 @@ final class FirepitPotMenu extends AbstractContainerMenu
             @Override public void set(int value) {}
         });
         boiling = addDataSlot(pot == null ? DataSlot.standalone() : new DataSlot() {
-            @Override public int get() { return pot.isBoiling() ? 1 : 0; }
+            @Override public int get() { return pot.boilingPhase(); }
             @Override public void set(int value) {}
         });
         finished = addDataSlot(pot == null ? DataSlot.standalone() : new DataSlot() {

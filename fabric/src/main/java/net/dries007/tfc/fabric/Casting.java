@@ -6,7 +6,10 @@
 
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.ServerConfig;
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.Map;
+import java.util.List;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.Registry;
@@ -21,26 +24,51 @@ import net.minecraft.server.level.ServerLevel;
 
 final class Casting
 {
-    static final int CAPACITY = 3000;
     static final int SLOTS = 4;
     static final int SLOT_LIMIT = 16;
     static final DataComponentType<Charge> METAL = DataComponentType.<Charge>builder().persistent(Charge.CODEC)
         .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.fromCodecWithRegistriesTrusted(Charge.CODEC)).build();
 
-    record Recipe(int amount, String output, float chance, ItemStack stack) {}
+    record Recipe(int amount, RecipeOutput provider, float chance)
+    {
+        ItemStack assemble(ItemStack mold, Level level)
+        {
+            return provider.applySingle(mold, level instanceof ServerLevel server ? server : null, List.of(mold));
+        }
+    }
+
+    static void heatResult(ItemStack output, Level level, float temperature)
+    {
+        if (output.isEmpty()) return;
+        final HeatComponent previous = output.get(HeatComponent.TYPE);
+        final long now = level instanceof ServerLevel server ? CalendarSystem.playerTicks(server) : level.getGameTime();
+        if (previous == null || previous.temperature(output, now) < temperature)
+            HeatComponent.setTemperature(output, level, temperature);
+    }
 
     /** Snapshot the alloy. Never mutate a data component shared by two item stacks. */
-    record Charge(int amount, Map<String, Double> content, float initial, long start)
+    record Charge(int amount, Map<String, Double> content, float initial, long start, float solids)
     {
         static final Codec<Charge> CODEC = RecordCodecBuilder.create(i -> i.group(
             MetalAlloy.CODEC.fieldOf("alloy").forGetter(Charge::alloy),
             Codec.FLOAT.fieldOf("temperature").forGetter(Charge::initial),
-            Codec.LONG.fieldOf("tick").forGetter(Charge::start)
+            Codec.LONG.fieldOf("tick").forGetter(Charge::start),
+            Codec.floatRange(0, Float.MAX_VALUE).optionalFieldOf("solid_capacity", 0f).forGetter(Charge::solids)
         ).apply(i, Charge::new));
+
+        Charge(int amount, Map<String, Double> content, float initial, long start)
+        {
+            this(amount, content, initial, start, 0f);
+        }
 
         Charge(MetalAlloy alloy, float temperature, long tick)
         {
-            this(alloy.amount(), alloy.content(), temperature, tick);
+            this(alloy, temperature, tick, 0f);
+        }
+
+        Charge(MetalAlloy alloy, float temperature, long tick, float solids)
+        {
+            this(alloy.amount(), alloy.content(), temperature, tick, solids);
         }
 
         MetalAlloy alloy()
@@ -55,7 +83,7 @@ final class Casting
 
         float capacity(Level level, boolean vessel)
         {
-            return 1.2f + Metals.specificHeat(metal(level)) * amount * (vessel ? 0.7f : 1f);
+            return 1.2f + solids + Metals.specificHeat(metal(level)) * (vessel ? amount * 0.7f : amount);
         }
 
         float temperature(Level level, long now, boolean vessel)
@@ -97,16 +125,14 @@ final class Casting
             return server.recipeAccess().getRecipeFor(CastingRecipe.TYPE, input, server)
                 .map(holder -> {
                     final CastingRecipe found = holder.value();
-                    final ItemStack result = found.result().create();
-                    return new Recipe(found.fluid().amount(), BuiltInRegistries.ITEM.getKey(result.getItem()).toString(), found.chance(), result);
+                    return new Recipe(found.fluid().amount(), found.result(), found.chance());
                 }).orElse(null);
         }
         final CastingRecipe.Input input = new CastingRecipe.Input(mold, metal);
         for (CastingRecipe found : MetallurgyRecipes.casting())
         {
             if (!found.matches(input, level)) continue;
-            final ItemStack result = found.result().create();
-            return new Recipe(found.fluid().amount(), BuiltInRegistries.ITEM.getKey(result.getItem()).toString(), found.chance(), result);
+            return new Recipe(found.fluid().amount(), found.result(), found.chance());
         }
         return null;
     }
@@ -125,13 +151,54 @@ final class Casting
         {
             final Metals.Melt melt = Metals.melt(input);
             if (melt == null || melt.temperature() > heat || input.getCount() > SLOT_LIMIT) return null;
-            final int units = melt.amount() * input.getCount();
-            if (units <= 0 || alloy.fill(melt.metal(), units, CAPACITY) != units) return null;
+            final long units = (long) melt.amount() * input.getCount();
+            if (units <= 0 || units > Integer.MAX_VALUE || alloy.fill(melt.metal(), (int) units, TFCConfig.SERVER.smallVesselCapacity.get()) != units) return null;
         }
         return alloy.amount() == 0 ? null : alloy;
     }
 
-    static ItemStack fire(ItemStack stack, int celsius, Level level)
+    /** Vessel.updateHeatCapacity weights larger batches and includes remaining solids during a partial melt. */
+    static float solidCapacity(ItemStack stack)
+    {
+        final var contents = stack.get(DataComponents.CONTAINER);
+        if (contents == null || !isVessel(stack)) return 0;
+        int count = 0;
+        float total = 0;
+        for (ItemStack input : contents.nonEmptyItemCopyStream().toList())
+        {
+            final HeatComponent heat = input.get(HeatComponent.TYPE);
+            final Metals.Heat definition = Metals.heat(input);
+            if (heat == null && definition == null) continue;
+            float capacity = heat == null ? definition.capacity() : heat.capacity(input);
+            if (capacity <= 0 || !Float.isFinite(capacity)) continue;
+            count += input.getCount();
+            total += capacity * input.getCount();
+        }
+        return count == 0 ? 0 : total * 0.7f + (total / count) * 0.3f;
+    }
+
+    /** The casting component owns the temperature of any molten contents, including between devices. */
+    static ItemStack heatInDevice(ServerLevel level, ItemStack stack, float target, float modifier)
+    {
+        if (isVessel(stack) && (!VesselItem.migrate(stack, level) || !VesselItem.validContents(stack))
+            || stack.getItem() instanceof MoldItem && !MoldItem.migrate(stack, level)) return stack;
+        final Charge charge = stack.get(METAL);
+        final HeatComponent old = stack.get(HeatComponent.TYPE);
+        final boolean vessel = isVessel(stack);
+        final float capacity = charge == null ? 1.2f + solidCapacity(stack) : charge.capacity(level, vessel);
+        final long now = CalendarSystem.playerTicks(level);
+        final float previous = charge != null ? charge.temperature(level, level.getGameTime(), vessel)
+            : old == null ? 0 : old.temperature(stack, now);
+        final float current = HeatCapability.addTemp(previous, capacity, target, modifier);
+        if (current <= previous) return stack;
+        final ItemStack heated = fire(stack, current, level);
+        final Charge after = heated.get(METAL);
+        final float updated = after != null ? after.capacity(level, vessel) : heated == stack ? capacity : 1.2f + solidCapacity(heated);
+        heated.set(HeatComponent.TYPE, new HeatComponent(updated, current, now));
+        return heated;
+    }
+
+    static ItemStack fire(ItemStack stack, float celsius, Level level)
     {
         if (!(level instanceof ServerLevel server) || !canFire(stack)) return stack;
         if (!isVessel(stack) && stack.has(DataComponents.CONTAINER)) return stack;
@@ -163,8 +230,8 @@ final class Casting
                 if (recipe.useDurability() && input.isDamageableItem() && input.getMaxDamage() > 0)
                     units = (int) (units * (1f - (float) input.getDamageValue() / input.getMaxDamage()));
                 final long total = (long) units * input.getCount();
-                if (total < 0 || total > Integer.MAX_VALUE || alloy.amount() + total > CAPACITY) continue;
-                if (alloy.fill(metal, (int) total, CAPACITY) != total) continue;
+                if (total < 0 || total > Integer.MAX_VALUE || alloy.amount() + total > TFCConfig.server(level).smallVesselCapacity.get()) continue;
+                if (alloy.fill(metal, (int) total, TFCConfig.server(level).smallVesselCapacity.get()) != total) continue;
             }
             if (!item.isEmpty())
             {
@@ -184,7 +251,7 @@ final class Casting
         final ItemStack output = stack.copy();
         if (stored.stream().allMatch(ItemStack::isEmpty)) output.remove(DataComponents.CONTAINER);
         else output.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(stored));
-        if (alloy.amount() > 0) output.set(METAL, new Charge(alloy, celsius, level.getGameTime()));
+        if (alloy.amount() > 0) output.set(METAL, new Charge(alloy, celsius, level.getGameTime(), solidCapacity(output)));
         return output;
     }
 
@@ -196,7 +263,7 @@ final class Casting
         final long tick = level instanceof ServerLevel server ? CalendarSystem.playerTicks(server) : now;
         final float current = previous == null ? base == null ? 0f : base.temperature(target, tick) : previous.temperature(level, now, vessel);
         // Mold.fill updates its heat capacity immediately; vessel.fill retains the prior capacity.
-        final float capacity = vessel ? previous == null ? 1.2f : previous.capacity(level, true) : new Charge(after, current, now).capacity(level, false);
+        final float capacity = vessel ? previous == null ? 1.2f + solidCapacity(target) : previous.capacity(level, true) : new Charge(after, current, now).capacity(level, false);
         final float added = Metals.specificHeat(metal) * amount;
         if (added <= 0 || !Float.isFinite(added) || capacity <= 0) return current;
         return Float.isInfinite(capacity) ? current : (current * capacity + incoming * added) / (capacity + added);
@@ -210,12 +277,12 @@ final class Casting
         // Mold migration can rewrite the stack, so perform even the capacity
         // check on a detached copy. Simulations and failed fills stay atomic.
         final ItemStack output = vessel.copy();
-        final int limit = isVessel(output) ? CAPACITY : capacity(level, output, metal);
+        final int limit = capacity(level, output, metal);
         if (limit == 0) return ItemStack.EMPTY;
         final Charge old = output.get(METAL);
         final MetalAlloy alloy = old == null ? new MetalAlloy() : old.alloy();
         if (alloy.fill(metal, amount, limit) != amount) return ItemStack.EMPTY;
-        output.set(METAL, new Charge(alloy, mixTemperature(output, old, alloy, metal, amount, celsius, level, level.getGameTime()), level.getGameTime()));
+        output.set(METAL, new Charge(alloy, mixTemperature(output, old, alloy, metal, amount, celsius, level, level.getGameTime()), level.getGameTime(), solidCapacity(output)));
         return output;
     }
 
@@ -224,7 +291,7 @@ final class Casting
         if (target.isEmpty()) return 0;
         if (target.getItem() instanceof MoldItem && !MoldItem.migrate(target, level)) return 0;
         final Charge existing = target.get(METAL);
-        if (isVessel(target)) return target.has(PotteryLegacyComponents.VESSEL) || !VesselItem.validContents(target) ? 0 : CAPACITY;
+        if (isVessel(target)) return target.has(PotteryLegacyComponents.VESSEL) || !VesselItem.validContents(target) ? 0 : TFCConfig.server(level).smallVesselCapacity.get();
         if (!(target.getItem() instanceof MoldItem)) return 0;
         if (existing != null && !metal.equals(existing.metal(level))) return 0;
         final String path = BuiltInRegistries.ITEM.getKey(target.getItem()).getPath();
@@ -234,14 +301,47 @@ final class Casting
         final var id = MetalAlloy.fluidId(metal);
         final var fluid = id == null ? null : BuiltInRegistries.FLUID.getOptional(id).orElse(null);
         if (fluid == null || !fluid.builtInRegistryHolder().is(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.FLUID, LFC.id(tag)))) return 0;
-        return moldCapacity(target);
+        return moldCapacity(TFCConfig.server(level), target);
     }
 
     static int moldCapacity(ItemStack mold)
     {
+        return moldCapacity(TFCConfig.SERVER, mold);
+    }
+
+    static int moldCapacity(ServerConfig config, ItemStack mold)
+    {
         if (!(mold.getItem() instanceof MoldItem)) return 0;
         final String path = BuiltInRegistries.ITEM.getKey(mold.getItem()).getPath();
-        return path.equals("ceramic/sword_blade_mold") || path.equals("ceramic/mace_head_mold") ? 200 : 100;
+        return switch (path)
+        {
+            case "ceramic/ingot_mold" -> config.moldIngotCapacity.get();
+            case "ceramic/fire_ingot_mold" -> config.moldFireIngotCapacity.get();
+            case "ceramic/pickaxe_head_mold" -> config.moldPickaxeHeadCapacity.get();
+            case "ceramic/propick_head_mold" -> config.moldPropickHeadCapacity.get();
+            case "ceramic/axe_head_mold" -> config.moldAxeHeadCapacity.get();
+            case "ceramic/shovel_head_mold" -> config.moldShovelHeadCapacity.get();
+            case "ceramic/hoe_head_mold" -> config.moldHoeHeadCapacity.get();
+            case "ceramic/chisel_head_mold" -> config.moldChiselHeadCapacity.get();
+            case "ceramic/hammer_head_mold" -> config.moldHammerHeadCapacity.get();
+            case "ceramic/saw_blade_mold" -> config.moldSawBladeCapacity.get();
+            case "ceramic/javelin_head_mold" -> config.moldJavelinHeadCapacity.get();
+            case "ceramic/sword_blade_mold" -> config.moldSwordBladeCapacity.get();
+            case "ceramic/mace_head_mold" -> config.moldMaceHeadCapacity.get();
+            case "ceramic/knife_blade_mold" -> config.moldKnifeBladeCapacity.get();
+            case "ceramic/scythe_blade_mold" -> config.moldScytheBladeCapacity.get();
+            case "ceramic/bell_mold" -> config.moldBellCapacity.get();
+            default -> 0;
+        };
+    }
+
+    /** When the casting menu observes the melt every tick, advance its snapshot as HeatComponent.sanitize did. */
+    static void coolForPour(Level level, ItemStack source, long now)
+    {
+        final Charge charge = source.get(METAL);
+        if (charge == null || now <= charge.start() || charge.initial() <= 0) return;
+        final float current = charge.temperature(level, now, isVessel(source));
+        source.set(METAL, new Charge(charge.amount(), charge.content(), current, now, charge.solids()));
     }
 
     static void pour(Level level, ItemStack source, ItemStack target, long now)
@@ -263,13 +363,13 @@ final class Casting
             source.remove(METAL);
             storePotteryHeat(source, level, heat);
         }
-        else source.set(METAL, new Charge(remaining, heat, now));
-        target.set(METAL, new Charge(to, mixTemperature(target, previous, to, metal, 1, heat, level, now), now));
+        else source.set(METAL, new Charge(remaining, heat, now, from.solids()));
+        target.set(METAL, new Charge(to, mixTemperature(target, previous, to, metal, 1, heat, level, now), now, solidCapacity(target)));
     }
 
     static void storePotteryHeat(ItemStack stack, Level level, float heat)
     {
         final long now = level instanceof ServerLevel server ? CalendarSystem.playerTicks(server) : level.getGameTime();
-        stack.set(HeatComponent.TYPE, new HeatComponent(1.2f, heat, heat > 0 ? now : 0));
+        stack.set(HeatComponent.TYPE, new HeatComponent(1.2f + solidCapacity(stack), heat, heat > 0 ? now : 0));
     }
 }

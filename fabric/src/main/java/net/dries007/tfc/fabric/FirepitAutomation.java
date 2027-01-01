@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
@@ -17,6 +18,7 @@ final class FirepitAutomation
 {
     static Storage<ItemVariant> forSide(FirepitData pit, Direction side)
     {
+        if (side != null && !TFCConfig.SERVER.firePitEnableAutomation.get()) return null;
         if (side == null || !(pit.getLevel() instanceof ServerLevel server) || side == Direction.DOWN) return null;
         List<SingleStackStorage> parts = new ArrayList<>();
         if (side == Direction.UP)

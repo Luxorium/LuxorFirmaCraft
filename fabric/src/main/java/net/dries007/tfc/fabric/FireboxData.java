@@ -101,7 +101,7 @@ final class FireboxData extends BlockEntity implements BellowsConsumer
         if(!box.running()) box.heatingTimestamp=now;
         if(box.heatingTimestamp!=0 && box.running() && now-box.heatingTimestamp>=box.duration()) box.heatPlaced(level,false,0);
         box.lastPlayerTick=now; box.meters.set(0,(int)box.temperature); box.meters.set(1,box.heatingCount);
-        box.meters.set(2,(int)Math.clamp((box.duration()-(now-box.heatingTimestamp))/20,0,Integer.MAX_VALUE));
+        box.meters.set(2,box.heatingTimestamp==0 ? -1 : (int)Math.clamp((box.duration()-(now-box.heatingTimestamp)+19)/20,0,Short.MAX_VALUE));
         if(lit!=state.getValue(LIT)) level.setBlockAndUpdate(pos,state.setValue(LIT,lit));
         box.setChanged();
     }

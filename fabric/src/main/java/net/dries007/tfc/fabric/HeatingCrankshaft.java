@@ -140,6 +140,7 @@ final class HeatingCrankshaft extends BaseEntityBlock
             float result = (float) Math.IEEEremainder(visualAngle + visualSpeed * elapsed, 2 * Math.PI);
             return result < 0 ? result + net.minecraft.util.Mth.TWO_PI : result;
         }
+        float inspectionSpeed() { return visualConnected ? Math.abs(visualSpeed) : 0; }
         boolean visualConnected() { return visualConnected; }
         @Override public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket() { return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this); }
         @Override public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) { return saveCustomOnly(registries); }

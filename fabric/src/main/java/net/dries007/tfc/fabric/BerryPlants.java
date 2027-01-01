@@ -5,6 +5,7 @@
  */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -44,8 +45,11 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 final class BerryPlants
 {
-    static final long GROWTH_TICKS = 4L * 28_800L;
-    static final long PICK_DELAY = 10L * 28_800L;
+    static long growthTicks(String name)
+    {
+        // Zero allows the next tick to advance without dividing by zero during catch-up.
+        return Math.max(1, name.equals("banana") ? TFCConfig.SERVER.bananaPlantGrowthTicks.get() : TFCConfig.SERVER.berryBushGrowthTicks.get());
+    }
     static final List<String> SPREADING = List.of("blackberry", "blueberry", "elderberry", "raspberry");
     static final List<String> TREES = List.of("cherry", "green_apple", "lemon", "olive", "orange", "peach", "plum", "red_apple");
     static final List<String> STATIONARY = List.of("snowberry", "bunchberry", "gooseberry", "cloudberry", "strawberry", "wintergreen_berry", "cranberry");
@@ -146,15 +150,16 @@ final class BerryPlants
         final boolean tree = TREES.contains(name) || name.equals("banana");
         Life next = expected == Life.DORMANT || !BerryClimate.suitable(level, name, tree, data.stem, data.stem.below())
             ? Life.DORMANT : current.toward(expected);
-        if (next == Life.FLOWERING && CalendarSystem.playerTicks(level) - data.picked <= PICK_DELAY) next = current;
+        if (next == Life.FLOWERING && CalendarSystem.playerTicks(level) - data.picked <= TFCConfig.SERVER.fruitPickBloomDelayTicks.get()) next = current;
         return state.setValue(LIFE, next);
     }
 
     static int elapsedGrowthCycles(String name, ServerLevel level, BlockPos pos, BerryData data)
     {
         final long now = CalendarSystem.playerTicks(level), elapsed = now - data.tick;
-        if (elapsed < GROWTH_TICKS) return 0;
-        final int maximum = (int) Math.min(8L, elapsed / GROWTH_TICKS);
+        final long duration = growthTicks(name);
+        if (elapsed < duration) return 0;
+        final int maximum = (int) Math.min(8L, elapsed / duration);
         final CalendarDate date = CalendarSystem.now(level);
         int cycles = 0;
         if (elapsed >= 8L * date.daysInMonth() * CalendarDate.DAY) cycles = 8;
@@ -168,7 +173,7 @@ final class BerryPlants
             {
                 final long calendar = date.ticks() + (long) (rate * (simulated - now));
                 if (season(name, new CalendarDate(calendar, date.daysInMonth()), pos) == Life.DORMANT) { reverse = true; break; }
-                cycles++; simulated += GROWTH_TICKS;
+                cycles++; simulated += duration;
             }
             if (reverse)
             {
@@ -177,7 +182,7 @@ final class BerryPlants
                 {
                     final long calendar = date.ticks() + (long) (rate * (simulated - now));
                     if (season(name, new CalendarDate(calendar, date.daysInMonth()), pos) == Life.DORMANT) break;
-                    cycles++; simulated -= GROWTH_TICKS;
+                    cycles++; simulated -= duration;
                 }
             }
         }
@@ -188,7 +193,7 @@ final class BerryPlants
 
     private static void carryGrowth(BerryData data, ServerLevel level, int cycles, int growths)
     {
-        data.tick = CalendarSystem.playerTicks(level) - (long) (cycles - 1) * GROWTH_TICKS;
+        data.tick = CalendarSystem.playerTicks(level) - (long) (cycles - 1) * Math.max(1, TFCConfig.SERVER.berryBushGrowthTicks.get());
         data.growths = growths;
         data.setChanged();
     }

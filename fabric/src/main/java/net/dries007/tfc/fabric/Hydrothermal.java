@@ -127,6 +127,11 @@ public final class Hydrothermal
         { Hydrothermal.updateColumn(level, pos); }
     }
 
+    public static boolean isColumn(BlockState state)
+    {
+        return state.getBlock() instanceof Column;
+    }
+
     private static final class Column extends BubbleColumnBlock
     {
         private final Kind kind;

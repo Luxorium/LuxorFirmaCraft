@@ -27,6 +27,7 @@ public abstract class ChiselMode
         @Override public BlockState modify(BlockState original,BlockState result,UseOnContext context) { return result; }
     });
     public static final ChiselMode SLAB=register(LFC.id("slab"),new ChiselMode(100) {
+        @Override public void createHotbarIcon(HotbarIconCallback callback) { callback.accept(LFC.id("textures/gui/icons/overlay.png"), 40, 58); }
         @Override public BlockState modify(BlockState original,BlockState result,UseOnContext context)
         {
             if(!(result.getBlock() instanceof SlabBlock)) return null;
@@ -36,6 +37,7 @@ public abstract class ChiselMode
         }
     });
     public static final ChiselMode STAIR=register(LFC.id("stair"),new ChiselMode(200) {
+        @Override public void createHotbarIcon(HotbarIconCallback callback) { callback.accept(LFC.id("textures/gui/icons/overlay.png"), 20, 58); }
         @Override public BlockState modify(BlockState original,BlockState result,UseOnContext context)
         {
             if(!(result.getBlock() instanceof StairBlock)) return result;
@@ -58,6 +60,8 @@ public abstract class ChiselMode
         int index=ordered.indexOf(this);
         return ordered.get(index<0 ? 0 : (index+1)%ordered.size());
     }
+    @FunctionalInterface public interface HotbarIconCallback { void accept(Identifier texture, int u, int v); }
+    public void createHotbarIcon(HotbarIconCallback callback) { callback.accept(LFC.id("textures/gui/icons/overlay.png"), 0, 58); }
     /** Return null when the input fluid or target cannot be placed. */
     public abstract BlockState modify(BlockState original,BlockState result,UseOnContext context);
 }

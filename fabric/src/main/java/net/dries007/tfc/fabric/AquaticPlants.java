@@ -5,6 +5,7 @@
  */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -115,7 +116,7 @@ final class AquaticPlants
         }
         @Override protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
         {
-            if (random.nextDouble() < 0.04 && state.getValue(AGE) < 3)
+            if (random.nextDouble() < TFCConfig.SERVER.plantGrowthChance.get() && state.getValue(AGE) < 3)
                 level.setBlock(pos, state.setValue(AGE, state.getValue(AGE) + 1), UPDATE_CLIENTS);
             PlantRegrowth.spreadFloating(state, level, pos, random);
         }
@@ -240,7 +241,7 @@ final class AquaticPlants
         }
         @Override protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
         {
-            if (random.nextDouble() < 0.04 && state.getValue(AGE) < 3)
+            if (random.nextDouble() < TFCConfig.SERVER.plantGrowthChance.get() && state.getValue(AGE) < 3)
                 level.setBlock(pos, state.setValue(AGE, state.getValue(AGE) + 1), UPDATE_CLIENTS);
             if (!PlantRegrowth.canSpread(level, pos, random) || state.getValue(PART) != Part.LOWER) return;
             final BlockPos target = PlantRegrowth.spreadSubmerged(state, level, pos, random, FLUID);

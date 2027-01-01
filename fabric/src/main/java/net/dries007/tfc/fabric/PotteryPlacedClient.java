@@ -12,6 +12,7 @@ import net.minecraft.world.phys.Vec3;
 
 final class PotteryPlacedClient implements BlockEntityRenderer<PotteryPlacedItem.Data, PotteryClient.State>
 {
+    @Override public int getViewDistance() { return 24; }
     private final ItemModelResolver models;
     PotteryPlacedClient(BlockEntityRendererProvider.Context context) { models = context.itemModelResolver(); }
     @Override public PotteryClient.State createRenderState() { return new PotteryClient.State(); }

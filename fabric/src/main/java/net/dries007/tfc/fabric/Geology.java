@@ -6,6 +6,7 @@
 
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
@@ -45,6 +46,12 @@ import net.dries007.tfc.fabric.world.chunkdata.LerpFloatLayer;
 public final class Geology implements Feature
 {
     public static final ResourceKey<WorldPreset> PRESET = ResourceKey.create(Registries.WORLD_PRESET, LFC.id("overworld"));
+    public static ResourceKey<WorldPreset> defaultPreset()
+    {
+        final var id = net.minecraft.resources.Identifier.tryParse(TFCConfig.COMMON.defaultWorldPreset.get());
+        return id == null || id.getPath().isBlank() ? PRESET : ResourceKey.create(Registries.WORLD_PRESET, id);
+    }
+
     private static final MapCodec<Geology> CODEC = Codec.STRING.listOf().fieldOf("veins").xmap(Geology::new, geology -> geology.names);
 
     public record Climate(float temperature, float rainfall, float rainfallVariance, float divergence) {}

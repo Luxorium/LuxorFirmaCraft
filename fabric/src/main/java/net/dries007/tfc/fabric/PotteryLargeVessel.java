@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
@@ -89,7 +90,7 @@ final class PotteryLargeVessel extends BaseEntityBlock implements net.dries007.t
         for (String color : COLORS) blocks.add(registerVessel("ceramic/large_vessel/" + color));
         type = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, LFC.id("large_vessel"), FabricBlockEntityTypeBuilder.create(Data::new, blocks.toArray(Block[]::new)).build());
         Registry.register(BuiltInRegistries.MENU, LFC.id("large_vessel"), MENU);
-        ItemStorage.SIDED.registerForBlockEntity((data, direction) -> data.ready()
+        ItemStorage.SIDED.registerForBlockEntity((data, direction) -> data.ready() && (direction == null || TFCConfig.SERVER.largeVesselEnableAutomation.get())
             ? ContainerStorage.of(data, direction) : net.fabricmc.fabric.api.transfer.v1.storage.Storage.empty(), type);
     }
     private static Block registerVessel(String id)
@@ -170,7 +171,7 @@ final class PotteryLargeVessel extends BaseEntityBlock implements net.dries007.t
     {
         if (!(level instanceof ServerLevel server) || !(level.getBlockEntity(pos) instanceof Data data)) return;
         boolean signal = level.hasNeighborSignal(pos);
-        if (signal != state.getValue(POWERED)) data.setSealed(server, signal, signal);
+        if (TFCConfig.SERVER.largeVesselEnableRedstoneSeal.get() && signal != state.getValue(POWERED)) data.setSealed(server, signal, signal);
     }
 
     static final class Data extends BlockEntity implements RandomizableContainer, WorldlyContainer
@@ -408,11 +409,11 @@ final class PotteryLargeVessel extends BaseEntityBlock implements net.dries007.t
         @Override public boolean canPlaceItem(int slot, ItemStack stack)
         { return ready() && !sealed() && !stack.isEmpty() && ItemSizeManager.get(stack).getSize(stack).isSmallerThan(Size.LARGE); }
         @Override public boolean canTakeItem(Container target, int slot, ItemStack stack) { return ready() && !sealed(); }
-        @Override public int[] getSlotsForFace(Direction side) { return new int[] {0,1,2,3,4,5,6,7,8}; }
+        @Override public int[] getSlotsForFace(Direction side) { return !TFCConfig.SERVER.largeVesselEnableAutomation.get() ? new int[0] : new int[] {0,1,2,3,4,5,6,7,8}; }
         @Override public boolean canPlaceItemThroughFace(int slot, ItemStack stack, Direction side)
-        { return side != Direction.DOWN && canPlaceItem(slot, stack); }
+        { return TFCConfig.SERVER.largeVesselEnableAutomation.get() && side != Direction.DOWN && canPlaceItem(slot, stack); }
         @Override public boolean canTakeItemThroughFace(int slot, ItemStack stack, Direction side)
-        { return side == Direction.DOWN && ready() && !sealed(); }
+        { return TFCConfig.SERVER.largeVesselEnableAutomation.get() && side == Direction.DOWN && ready() && !sealed(); }
     }
     static final class Menu extends AbstractContainerMenu
     {

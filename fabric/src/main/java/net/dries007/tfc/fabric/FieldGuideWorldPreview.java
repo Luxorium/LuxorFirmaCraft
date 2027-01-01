@@ -35,7 +35,7 @@ import net.minecraft.world.phys.HitResult;
 /** Client-only placement guide. Never modifies the level or sends a placement packet. */
 final class FieldGuideWorldPreview
 {
-    private record Cell(int x, int y, int z, String specification) {}
+    private record Cell(int x, int y, int z, String specification, String matcher) {}
     private record RenderCell(BlockPos pos, List<BlockStateModelPart> model, int color, boolean airObstruction) {}
     private record FluidPart(List<net.minecraft.client.resources.model.geometry.BakedQuad> quads,
         net.minecraft.client.resources.model.sprite.Material.Baked particle) implements BlockStateModelPart
@@ -100,6 +100,7 @@ final class FieldGuideWorldPreview
         if (client.level == null || !frame.has("pattern") || !frame.has("mapping")) return;
         final JsonArray layers = frame.getAsJsonArray("pattern");
         final JsonObject mapping = frame.getAsJsonObject("mapping");
+        final JsonObject matchers = frame.has("matchers") && frame.get("matchers").isJsonObject() ? frame.getAsJsonObject("matchers") : new JsonObject();
         int ax = 0, ay = 0, az = 0;
         boolean found = false;
         for (int layer = 0; layer < layers.size() && !found; layer++)
@@ -124,7 +125,7 @@ final class FieldGuideWorldPreview
                     if (!mapping.has(key) || !mapping.get(key).isJsonPrimitive()) continue;
                     final String value = mapping.get(key).getAsString();
                     if (value.isBlank()) continue;
-                    cells.add(new Cell(col - ax, ay - layer, row - az, value));
+                    cells.add(new Cell(col - ax, ay - layer, row - az, value, FieldGuideBook.text(matchers, key)));
                 }
             }
         }
@@ -167,7 +168,7 @@ final class FieldGuideWorldPreview
             final BlockState expected = resolve(cell.specification());
             if (expected == null) continue;
             final BlockState target = expected.rotate(rotation);
-            if (matches(cell.specification(), target, actual)) continue;
+            if (matches(cell.specification(), cell.matcher(), target, actual)) continue;
             final List<BlockStateModelPart> parts = MODELS.computeIfAbsent(new ModelKey(target, pos.immutable()), key -> {
                 if (!key.state().getFluidState().isEmpty()) return List.of(fluidPart(key.state()));
                 final var model = models.get(key.state());
@@ -213,8 +214,19 @@ final class FieldGuideWorldPreview
         return anchorAir ? hit.getBlockPos().relative(hit.getDirection()) : hit.getBlockPos();
     }
 
-    private static boolean matches(String spec, BlockState expected, BlockState actual)
+    static boolean matches(String spec, String matcher, BlockState expected, BlockState actual)
     {
+        if (matcher.startsWith("#"))
+        {
+            final Identifier tag = Identifier.tryParse(matcher.substring(1));
+            return tag != null && actual.is(TagKey.create(Registries.BLOCK, tag));
+        }
+        if (matcher.equals("block")) return actual.is(expected.getBlock());
+        if (matcher.equals("windmill")) return actual.getBlock() instanceof MechanicalWindmill;
+        if (matcher.equals("charcoal_min_7")) return actual.is(expected.getBlock()) && actual.hasProperty(ForgePile.LAYERS)
+            && actual.getValue(ForgePile.LAYERS) >= 7;
+        if (matcher.equals("source_water")) return actual.getFluidState().isSource()
+            && actual.getFluidState().getType() == net.minecraft.world.level.material.Fluids.WATER;
         final int bracket = spec.indexOf('[');
         final String id = bracket < 0 ? spec : spec.substring(0, bracket);
         if (id.startsWith("#"))

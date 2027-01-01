@@ -20,15 +20,52 @@ final class SewingClient extends AbstractContainerScreen<SewingMenu>
     private boolean showRecipes;
     boolean showingRecipes() { return showRecipes; }
     static void register() { MenuScreens.ScreenConstructor<SewingMenu,SewingClient> screen=SewingClient::new; Registry.register(BuiltInClientRegistries.MENU_SCREEN,LFC.id("sewing_table"),screen); }
-    private SewingClient(SewingMenu menu,Inventory inventory,Component title) { super(menu,inventory,title,176,196); inventoryLabelY=124; titleLabelY=5; }
+    private SewingClient(SewingMenu menu,Inventory inventory,Component title) { super(menu,inventory,title,176,196); inventoryLabelY=102; titleLabelY=5; }
     @Override protected void init() {
         super.init();
-        addRenderableWidget(Button.builder(Component.literal("B"),b->press(SewingMenu.DARK)).bounds(leftPos+125,topPos+13,20,20).tooltip(Component.translatable("tfc.tooltip.sewing.dark_cloth")).build());
-        addRenderableWidget(Button.builder(Component.literal("W"),b->press(SewingMenu.LIGHT)).bounds(leftPos+150,topPos+13,20,20).tooltip(Component.translatable("tfc.tooltip.sewing.light_cloth")).build());
-        addRenderableWidget(Button.builder(Component.literal("−"),b->press(SewingMenu.REMOVE)).bounds(leftPos+125,topPos+38,20,20).tooltip(Component.translatable("tfc.tooltip.sewing.remove_stitch")).build());
-        addRenderableWidget(Button.builder(Component.literal("✣"),b->press(SewingMenu.NEEDLE)).bounds(leftPos+150,topPos+38,20,20).tooltip(Component.translatable("tfc.tooltip.sewing.stitch")).build());
-        addRenderableWidget(Button.builder(Component.literal("≡"),b->{showRecipes=!showRecipes; if(showRecipes) press(SewingMenu.SHOW_RECIPES);}).bounds(leftPos+135,topPos+63,20,18).tooltip(Component.translatable("tfc.tooltip.sewing.select_recipe")).build());
+        addRenderableWidget(new SewingButton(125, 13, SewingMenu.DARK, "dark_cloth"));
+        addRenderableWidget(new SewingButton(150, 13, SewingMenu.LIGHT, "light_cloth"));
+        addRenderableWidget(new SewingButton(125, 38, SewingMenu.REMOVE, "remove_stitch"));
+        addRenderableWidget(new SewingButton(150, 38, SewingMenu.NEEDLE, "stitch"));
+        addRenderableWidget(new SewingButton(135, 63, SewingMenu.SHOW_RECIPES, "select_recipe"));
     }
+
+    private final class SewingButton extends Button
+    {
+        private final int action;
+
+        SewingButton(int x, int y, int action, String key)
+        {
+            super(leftPos + x, topPos + y, 20, action == SewingMenu.SHOW_RECIPES ? 18 : 20,
+                Component.translatable("tfc.tooltip.sewing." + key), button -> {
+                    if (action == SewingMenu.SHOW_RECIPES) showRecipes = !showRecipes;
+                    if (action != SewingMenu.SHOW_RECIPES || showRecipes) press(action);
+                }, DEFAULT_NARRATION);
+            this.action = action;
+        }
+
+        @Override protected void extractContents(GuiGraphicsExtractor graphics)
+        {
+            boolean recipes = action == SewingMenu.SHOW_RECIPES;
+            boolean selected = recipes ? showRecipes : menu.data.get(0) == action;
+            int v = (recipes ? 96 : action * 40) + (isHovered() || isFocused() || selected ? getHeight() : 0);
+            graphics.blit(GuiPipeline.TEXTURED, TEXTURE, getX(), getY(), recipes ? 192 : 236, v, getWidth(), getHeight(), 256, 256);
+            int remaining = switch (action)
+            {
+                case SewingMenu.DARK -> menu.availableDark();
+                case SewingMenu.LIGHT -> menu.availableLight();
+                case SewingMenu.NEEDLE -> menu.availableYarn();
+                default -> -1;
+            };
+            if (remaining >= 0)
+            {
+                String text = Integer.toString(Math.min(remaining, 99));
+                graphics.text(font, text, getRight() - font.width(text) - 1, getBottom() - 8, remaining == 0 ? 0xff404040 : 0xffffffff, remaining != 0);
+            }
+            if (isHovered() || isFocused()) graphics.setTooltipForNextFrame(getMessage(), graphics.mouseX(), graphics.mouseY());
+        }
+    }
+
     private void press(int button) { if(minecraft.gameMode!=null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId,button); }
     @Override public void extractBackground(GuiGraphicsExtractor graphics) {
         super.extractBackground(graphics);
@@ -42,9 +79,6 @@ final class SewingClient extends AbstractContainerScreen<SewingMenu>
             int stitch=menu.stitch(i), ghost=menu.ghostStitch(i), x=leftPos+14+(i%9)*12, y=topPos+20+(i/9)*12;
             if(stitch!=0 || ghost!=0) graphics.blit(GuiPipeline.TEXTURED,TEXTURE,x,y,192,stitch!=0?0:64,5,5,256,256);
         }
-        graphics.text(font,Integer.toString(Math.min(99,Math.max(0,menu.availableDark()))),leftPos+132,topPos+25,0xffffffff,false);
-        graphics.text(font,Integer.toString(Math.min(99,Math.max(0,menu.availableLight()))),leftPos+157,topPos+25,0xffffffff,false);
-        graphics.text(font,Integer.toString(Math.min(99,Math.max(0,menu.availableYarn()))),leftPos+157,topPos+50,0xffffffff,false);
         if(!menu.getSlot(5).getItem().isEmpty()) graphics.item(menu.getSlot(5).getItem(),leftPos+110,topPos+83);
         if(showRecipes) {
             graphics.fill(leftPos+8,topPos+14,leftPos+119,topPos+77,0xe0101010);

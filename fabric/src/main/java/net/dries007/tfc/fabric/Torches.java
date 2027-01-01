@@ -37,7 +37,7 @@ import net.minecraft.world.phys.BlockHitResult;
 
 public final class Torches
 {
-    private static final long BURN_TICKS = 86400;
+    static final long BURN_TICKS = 86400;
     private static final TagKey<Item> CAN_BE_LIT = TagKey.create(Registries.ITEM, LFC.id("can_be_lit_on_torch"));
     private static final TagKey<Block> DROPPED_IGNITES = TagKey.create(Registries.BLOCK, LFC.id("lit_by_dropped_torch"));
     private static Block standing, wall, deadStanding, deadWall;
@@ -90,7 +90,8 @@ public final class Torches
         if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof BerryTickCounter counter) counter.reset(server);
     }
 
-    static boolean burntOut(long now, long lastTick) { return now - lastTick > BURN_TICKS; }
+    static int burnTicks() { return net.dries007.tfc.fabric.config.TFCConfig.SERVER.torchTicks.get(); }
+    static boolean burntOut(long now, long lastTick) { int ticks = burnTicks(); return ticks >= 0 && now - lastTick > ticks; }
 
     private static void burnOut(ServerLevel level, BlockPos pos, BlockState state)
     {
@@ -131,7 +132,7 @@ public final class Torches
         return InteractionResult.SUCCESS;
     }
 
-    private static final class Standing extends TorchBlock implements EntityBlock
+    static final class Standing extends TorchBlock implements EntityBlock
     {
         Standing(Properties p) { super(ParticleTypes.FLAME, p); }
         @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new BerryTickCounter(pos, state); }
@@ -141,7 +142,7 @@ public final class Torches
         { return interact(stack, state, level, pos, player, hand); }
     }
 
-    private static final class Wall extends WallTorchBlock implements EntityBlock
+    static final class Wall extends WallTorchBlock implements EntityBlock
     {
         Wall(Properties p) { super(ParticleTypes.FLAME, p); }
         @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new BerryTickCounter(pos, state); }
@@ -200,8 +201,7 @@ public final class Torches
             final int amount = stack.getCount() > 5 ? 1 + level.getRandom().nextInt(5) : stack.getCount();
             for (int i = 0; i < amount; i++)
             {
-                if (level.getRandom().nextFloat() < 0.25f) Block.popResource(level, pos, new ItemStack(Items.STICK));
-                else if (level.getRandom().nextFloat() < 0.25f) Block.popResource(level, pos, new ItemStack(LFC.item("powder/wood_ash")));
+                LootFlags.dropBlock(level, pos, standing.defaultBlockState(), LootFlags.BURNT_OUT);
             }
             level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 1f, 1f);
             stack.shrink(amount);

@@ -89,10 +89,9 @@ def reports(items, history, evidence):
     lines = [f'# LuxorFirmaCraft · {score} checklist coverage', '',
              f'Alpha {version} {phase} · **{done} implemented** · **{partial} partial** · **{opened} open**',
              '', '[All 617 tasks](checklist.csv) · [Change history](milestones.csv) · [Source audit](port-plan.csv)', '',
-             'Each finding earns one point for an implemented change, half for a working subset and zero otherwise. '
-             'Reviews measure code coverage of the checklist. The findings overlap and vary in size. '
-             'The score cannot predict hours remaining, runtime stability or identical worlds. '
-             'Scores through Alpha 6 are retrospective source reviews.', '',
+             'Each implemented finding earns one point and a partial finding earns half. '
+             'Coverage measures implementation. Findings overlap and differ in scope. '
+             'Verify stability and world parity separately. Scores through Alpha 6 are retrospective.', '',
              '## Road to 1.0.0', '']
     for phase, baseline, total, goal in [(7, 'partial', 156, 'finish every partial item from Alpha 6'),
                                         (8, 'open', 410, 'implement the remaining Alpha 6 findings')]:

@@ -14,13 +14,15 @@ final class BlastFurnaceClient extends AbstractContainerScreen<BlastFurnaceMenu>
 {
     private static final Identifier TEXTURE=LFC.id("textures/gui/blast_furnace.png");
     static void register() { MenuScreens.ScreenConstructor<BlastFurnaceMenu,BlastFurnaceClient> c=BlastFurnaceClient::new; Registry.register(BuiltInClientRegistries.MENU_SCREEN,LFC.id("blast_furnace"),c); }
-    private BlastFurnaceClient(BlastFurnaceMenu menu,Inventory inv,Component title) { super(menu,inv,title,176,186); inventoryLabelY=112; }
+    private BlastFurnaceClient(BlastFurnaceMenu menu,Inventory inv,Component title) { super(menu,inv,title,176,186); inventoryLabelY=92; }
     @Override public void extractBackground(GuiGraphicsExtractor g)
     {
         super.extractBackground(g); g.blit(GuiPipeline.TEXTURED,TEXTURE,leftPos,topPos,0,0,imageWidth,imageHeight,256,256);
         int cap=menu.meters.get(0),heat=Math.clamp(menu.meters.get(1)*51/1600,0,51);
         if(heat>0) g.blit(GuiPipeline.TEXTURED,TEXTURE,leftPos+8,topPos+76-heat,176,0,15,5,256,256);
-        meter(g,42,216,cap,menu.meters.get(2)); meter(g,124,206,cap,menu.meters.get(3));
+        boolean lit = minecraft.level != null && minecraft.level.getBlockState(menu.pos).hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT)
+            && minecraft.level.getBlockState(menu.pos).getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT);
+        meter(g,42,lit ? 216 : 226,cap,menu.meters.get(2)); meter(g,124,206,cap,menu.meters.get(3));
         var client=net.minecraft.client.Minecraft.getInstance();
         if(client.level!=null && client.level.getBlockEntity(menu.pos) instanceof BlastFurnaceData data && !data.outputVariant().isBlank())
         {
@@ -44,5 +46,18 @@ final class BlastFurnaceClient extends AbstractContainerScreen<BlastFurnaceMenu>
         g.blit(GuiPipeline.TEXTURED,TEXTURE,leftPos+x,topPos+22+64-empty,236,0,10,1+empty-fill,256,256);
         if(fill>0) g.blit(GuiPipeline.TEXTURED,TEXTURE,leftPos+x,topPos+22+65-fill,u,1,10,fill,256,256);
     }
-    @Override protected void extractLabels(GuiGraphicsExtractor g) { super.extractLabels(g); g.text(font,menu.meters.get(4)+" mB",68,91,0xff534839,false); }
+    @Override public void extractContents(GuiGraphicsExtractor g)
+    {
+        super.extractContents(g);
+        int x=g.mouseX(), y=g.mouseY(), cap=menu.meters.get(0), heat=menu.meters.get(1);
+        if (x>=leftPos+42 && x<leftPos+52 && y>=topPos+22 && y<topPos+88)
+            g.setTooltipForNextFrame(font,Component.translatable("tfc.tooltip.blast_furnace_ore",menu.meters.get(2),cap),x,y);
+        else if (x>=leftPos+124 && x<leftPos+134 && y>=topPos+22 && y<topPos+88)
+            g.setTooltipForNextFrame(font,Component.translatable("tfc.tooltip.blast_furnace_fuel",menu.meters.get(3),cap),x,y);
+        else if (x>=leftPos+8 && x<leftPos+23 && y>=topPos+25 && y<topPos+76 && heat>0)
+            g.setTooltipForNextFrame(font,DeviceGui.heat(heat),x,y);
+        else if (x>=leftPos+70 && x<leftPos+106 && y>=topPos+54 && y<topPos+85 && minecraft.level!=null
+            && minecraft.level.getBlockEntity(menu.pos) instanceof BlastFurnaceData data && !data.outputVariant().isBlank())
+            g.setTooltipForNextFrame(font,DeviceGui.fluidTooltip(data.outputVariant(),menu.meters.get(4),0),x,y);
+    }
 }

@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -11,6 +12,7 @@ import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
 import net.fabricmc.fabric.api.transfer.v1.storage.base.SingleSlotStorage;
 import net.fabricmc.fabric.api.transfer.v1.transaction.TransactionContext;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentPatch;
@@ -18,7 +20,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -43,7 +44,8 @@ import net.minecraft.world.level.storage.ValueOutput;
 
 final class BarrelData extends BlockEntity implements MenuProvider
 {
-    static final long PER_MB = FluidConstants.BUCKET / 1000, CAPACITY = 10 * FluidConstants.BUCKET;
+    static final long PER_MB = FluidConstants.BUCKET / 1000;
+    static long capacity() { return TFCConfig.SERVER.barrelCapacity.get() * PER_MB; }
     private static final TagKey<Fluid> ALLOWED = TagKey.create(Registries.FLUID, LFC.id("usable_in_barrel"));
     final SimpleContainer inventory = new SimpleContainer(9) {
         @Override public void setChanged() { super.setChanged(); BarrelData.this.setChanged(); }
@@ -55,8 +57,50 @@ final class BarrelData extends BlockEntity implements MenuProvider
     private long lastUpdateTick = Integer.MIN_VALUE, sealedTick, recipeTick = -1;
     private int recipeSoundCooldown;
     private Identifier activeRecipe;
+    private FluidVariant clientFluid = FluidVariant.blank();
+    private Identifier clientRecipe;
+    private long clientSealDate;
+    private int clientMonthLength;
+    private long clientRevision;
+    @Override public void setChanged() { super.setChanged(); clientRevision++; }
+    long clientRevision() { return clientRevision; }
+    FluidVariant clientFluid() { return clientFluid; }
+    Identifier clientRecipe() { return clientRecipe; }
+    CalendarDate clientSealDate() { return clientMonthLength > 0 ? new CalendarDate(clientSealDate, clientMonthLength) : null; }
+
+    CompoundTag menuView(HolderGetter.Provider registries)
+    {
+        final CompoundTag tag = new CompoundTag();
+        tag.putBoolean("barrel_menu_view", true);
+        if (!tank.variant.isBlank()) FluidVariant.CODEC.encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), tank.variant)
+            .result().ifPresent(value -> tag.put("fluid", value));
+        if (sealed() && level instanceof ServerLevel server)
+        {
+            final BarrelRecipes.Recipe recipe = BarrelRecipes.findById(activeRecipe);
+            if (recipe != null && recipe.id() != null) tag.putString("recipe", recipe.id().toString());
+            final CalendarDate now = CalendarSystem.now(server);
+            final float rate = server.getServer().clockManager().getInstance(server.registryAccess().getOrThrow(net.minecraft.world.clock.WorldClocks.OVERWORLD)).rate();
+            try
+            {
+                final long delta = Math.subtractExact(sealedTick, CalendarSystem.playerTicks(server));
+                final long ticks = Math.addExact(now.ticks(), CalendarMath.scale(delta, Float.isFinite(rate) && rate > 0 ? rate : 1f, false));
+                tag.putLong("seal_date", ticks);
+                tag.putInt("month_length", now.daysInMonth());
+            }
+            catch (ArithmeticException ignored) {}
+        }
+        return tag;
+    }
+    private void loadMenuView(ValueInput in)
+    {
+        clientFluid = in.read("fluid", PotteryLegacyComponents.RAW_TAG).flatMap(tag ->
+            FluidVariant.CODEC.parse(in.lookup().createSerializationContext(NbtOps.INSTANCE), tag).result()).orElse(FluidVariant.blank());
+        clientRecipe = Identifier.tryParse(in.getStringOr("recipe", ""));
+        clientMonthLength = Math.clamp(in.getIntOr("month_length", 0), 0, 1000);
+        clientSealDate = in.getLongOr("seal_date", 0);
+    }
     final SingleFluidStorage tank = new SingleFluidStorage() {
-        @Override protected long getCapacity(FluidVariant resource) { return Math.max(CAPACITY, amount); }
+        @Override protected long getCapacity(FluidVariant resource) { return Math.max(capacity(), amount); }
         @Override protected boolean canInsert(FluidVariant resource) { return canInteract() && !sealed() && resource.getFluid().builtInRegistryHolder().is(ALLOWED) && canEncode(resource); }
         @Override protected boolean canExtract(FluidVariant resource) { return canInteract() && !sealed() && canEncode(resource); }
         @Override protected void onFinalCommit() { writeFluid(); setChanged(); }
@@ -95,6 +139,7 @@ final class BarrelData extends BlockEntity implements MenuProvider
 
     Storage<FluidVariant> fluidStorage(Direction side)
     {
+        if (side != null && !TFCConfig.SERVER.barrelEnableAutomation.get()) return null;
         final Direction facing = getBlockState().getValue(Barrel.FACING);
         final boolean insert = side == null || (facing == Direction.UP ? side == Direction.UP : side == facing.getOpposite());
         final boolean extract = side == null || (facing == Direction.UP ? side != Direction.UP : side == facing);
@@ -104,7 +149,7 @@ final class BarrelData extends BlockEntity implements MenuProvider
             @Override public boolean isResourceBlank() { return tank.isResourceBlank(); }
             @Override public FluidVariant getResource() { return tank.getResource(); }
             @Override public long getAmount() { return tank.getAmount(); }
-            @Override public long getCapacity() { return Math.max(CAPACITY, tank.getAmount()); }
+            @Override public long getCapacity() { return Math.max(capacity(), tank.getAmount()); }
         };
     }
 
@@ -248,6 +293,16 @@ final class BarrelData extends BlockEntity implements MenuProvider
         }
     }
 
+    record Inspection(BarrelRecipes.Recipe recipe, long sealed, long remaining) {}
+    Inspection inspection(ServerLevel server)
+    {
+        if (!sealed() || !canInteract() || recipeTick < 0) return null;
+        BarrelRecipes.Recipe recipe = BarrelRecipes.findById(activeRecipe);
+        if (recipe == null) recipe = findSealed(server);
+        if (recipe == null || recipe.duration() <= 0) return null;
+        return new Inspection(recipe, sealedTick, recipe.duration() - (CalendarSystem.playerTicks(server) - recipeTick));
+    }
+
     int timerSignal()
     {
         if (!sealed() || !canInteract() || !(level instanceof ServerLevel server) || recipeTick < 0) return 0;
@@ -318,7 +373,7 @@ final class BarrelData extends BlockEntity implements MenuProvider
         if (!canEncode(outputVariant)) return false;
         if (outputFluid != null)
         {
-            final long available = CAPACITY - (outputVariant.equals(tank.variant) ? tank.amount : 0);
+            final long available = capacity() - (outputVariant.equals(tank.variant) ? tank.amount : 0);
             multiplier = Math.min(multiplier, Math.max(0, available) / recipe.outputFluidAmount());
         }
         if (multiplier <= 0) return false;
@@ -354,7 +409,7 @@ final class BarrelData extends BlockEntity implements MenuProvider
         if (tank.isResourceBlank() || tank.amount <= 0) return;
         final var random = server.getRandom();
         final var box = state.getShape(server, pos).bounds();
-        final double fill = Math.min(1, (double) tank.amount / CAPACITY);
+        final double fill = Math.min(1, (double) tank.amount / Math.max(1L, capacity()));
         server.playSound(null, pos, net.minecraft.sounds.SoundEvents.PLAYER_SPLASH, net.minecraft.sounds.SoundSource.BLOCKS, 1, 0.9f + random.nextFloat() * 0.2f);
         for (int i = 0; i < Math.ceil(25 * fill); i++)
             server.sendParticles(new Particles.FluidOption(Particles.BARREL_SPILL, tank.variant.getFluid()), pos.getX() + net.minecraft.util.Mth.lerp(random.nextDouble(), box.minX, box.maxX),
@@ -370,6 +425,7 @@ final class BarrelData extends BlockEntity implements MenuProvider
     @Override protected void loadAdditional(ValueInput in)
     {
         super.loadAdditional(in);
+        if (in.getBooleanOr("barrel_menu_view", false)) { loadMenuView(in); return; }
         inventory.clearContent();
         excess.clear(); unresolved.clear(); unresolvedExcess.clear();
         pendingItem = null;

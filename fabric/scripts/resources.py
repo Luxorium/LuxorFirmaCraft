@@ -61,10 +61,10 @@ def import_assets(target, blocks, items):
             spec = model(ref + '_gui')
         elif name == 'ceramic_blowpipe':
             spec = {'type': 'minecraft:select', 'property': 'minecraft:display_context',
-                    'cases': [{'when': ['gui', 'ground', 'fixed', 'on_shelf'], 'model': model('tfc:item/blowpipe/ceramic_empty_gui')}],
+                    'cases': [{'when': ['none', 'gui', 'ground', 'fixed', 'on_shelf'], 'model': model('tfc:item/blowpipe/ceramic_empty_gui')}],
                     'fallback': model('tfc:item/blowpipe/ceramic_empty_held')}
         elif name == 'handstone':
-            spec = {'type': 'minecraft:condition', 'property': 'minecraft:damaged',
+            spec = {'type': 'minecraft:condition', 'property': 'tfc:handstone_damaged',
                     'on_true': model(ref + '_damaged'), 'on_false': model(ref + '_healthy')}
         else:
             spec = model(ref)
@@ -128,13 +128,13 @@ def import_assets(target, blocks, items):
                 block = 'block/guide/' + original.removeprefix('item/')
                 copy(ASSETS / 'textures' / (original + '.png'), target / 'textures' / (block + '.png'))
                 data['textures'][part] = 'tfc:' + block
-        if name.startswith(('block/groundcover/driftwood_', 'block/plant/artists_conk_')):
+        if name.startswith(('block/groundcover/driftwood_', 'block/plant/artists_conk_', 'block/plant/starfish')):
             # Some faces in the exported meshes lack a material. Keep the source UVs
-            # and resolve those faces against the existing wood or fungus sprites.
+            # and resolve those faces against the matching source sprite.
             for element in data['elements']:
                 for side, face in element['faces'].items():
                     if face.get('texture') == '#missing':
-                        face['texture'] = '#driftwood' if 'driftwood' in data['textures'] else ('#1' if side == 'up' else '#0')
+                        face['texture'] = '#driftwood' if 'driftwood' in data['textures'] else ('#1' if side == 'up' and '1' in data['textures'] else '#0')
         if name == 'item/bloomery':
             data['textures']['particle'] = '#all'
         if name.startswith('block/wood/support/') and name.endswith('_inventory'):

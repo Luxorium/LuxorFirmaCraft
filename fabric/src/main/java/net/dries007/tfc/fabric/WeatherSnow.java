@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.*;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -92,11 +93,11 @@ public final class WeatherSnow
         CalendarDate date = CalendarSystem.now(level);
         float rain = averageRain(level, sample, c.lastRandomTick(), now, date.daysInMonth());
         byte next = c.nextSnowPosition();
-        if (level.getRandom().nextInt(80) == 0)
+        if (level.getRandom().nextInt(TFCConfig.SERVER.ticksPerSnowAccumulation.get()) == 0)
         {
             if (SurvivalClimate.temperature(level, at) < -2 && SurvivalWeather.precipitating(SurvivalWeather.rain(level.getSeed(), date.ticks()), rain))
             { accumulate(level, at); next++; }
-            else if (SurvivalClimate.temperature(level, sample) > 2 && level.getRandom().nextInt(3) == 0) melt(level, chunk.getPos(), 1);
+            else if (SurvivalClimate.temperature(level, sample) > 2 && level.getRandom().nextInt(TFCConfig.SERVER.snowMeltMultiplier.get()) == 0) melt(level, chunk.getPos(), 1);
         }
         save(chunk, now, next);
     }
@@ -115,13 +116,16 @@ public final class WeatherSnow
             CalendarDate date = CalendarSystem.now(level);
             BlockPos target = sequential(level, chunk, c), sample = random(level, pos);
             float rain = averageRain(level, sample, c.lastRandomTick(), now, date.daysInMonth());
+            final int interval = TFCConfig.SERVER.ticksPerSnowAccumulation.get();
+            final int accumulation = 1 + 4000 / interval;
+            final int melting = 1 + (int) (4000L / ((long) interval * TFCConfig.SERVER.snowMeltMultiplier.get()));
             int change = 0;
             for (long t = date.ticks() - Math.min(192000, elapsed); t < date.ticks(); )
             {
                 t += 4000;
                 float temperature = Math.max(SurvivalClimate.temperatureAt(level, target, t, date.daysInMonth()), SurvivalClimate.temperatureAt(level, sample, t, date.daysInMonth()));
-                if (temperature > 2) change -= 17;
-                else if (temperature < -2 && SurvivalWeather.precipitating(SurvivalWeather.rain(level.getSeed(), t), rain)) change += (int)(51 * Mth.clampedMap(temperature, -2, -12, .5f, 1));
+                if (temperature > 2) change -= melting;
+                else if (temperature < -2 && SurvivalWeather.precipitating(SurvivalWeather.rain(level.getSeed(), t), rain)) change += (int)(accumulation * Mth.clampedMap(temperature, -2, -12, .5f, 1));
             }
             byte next = c.nextSnowPosition();
             if (change > 0)

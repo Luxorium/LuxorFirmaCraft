@@ -74,5 +74,11 @@ final class ScribingMenu extends ItemCombinerMenu
         else if(!name.equals(input.getHoverName().getString())) output.set(DataComponents.CUSTOM_NAME,Component.literal(name)); else output=ItemStack.EMPTY;
         resultSlots.setItem(0,output); broadcastChanges();
     }
+    boolean canRename(net.minecraft.server.level.ServerPlayer player)
+    {
+        return player.canInteractWithLevel() && access.evaluate((level, pos) -> level == player.level()
+            && level.hasChunkAt(pos) && player.isWithinBlockInteractionRange(pos, 4) && level.mayInteract(player, pos), false)
+            && stillValid(player);
+    }
     void setName(String name) { this.name=StringUtil.filterText(name.length()>50 ? name.substring(0,50) : name); createResult(); }
 }

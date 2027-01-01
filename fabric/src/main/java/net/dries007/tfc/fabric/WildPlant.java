@@ -6,6 +6,7 @@
 
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -13,7 +14,6 @@ import net.minecraft.tags.TagKey;
 import java.util.Map;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Prediction;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
@@ -112,7 +112,7 @@ class WildPlant extends Block
         @Override protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
         {
             final int age = state.getValue(BlockStateProperties.AGE_3);
-            if (random.nextDouble() < 0.04 && age < 3) level.setBlock(pos, state.setValue(BlockStateProperties.AGE_3, age + 1), UPDATE_ALL);
+            if (random.nextDouble() < TFCConfig.SERVER.plantGrowthChance.get() && age < 3) level.setBlock(pos, state.setValue(BlockStateProperties.AGE_3, age + 1), UPDATE_ALL);
             PlantRegrowth.spreadFloating(state, level, pos, random);
         }
     }
@@ -149,7 +149,7 @@ class WildPlant extends Block
         protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
         {
             final int age = state.getValue(BlockStateProperties.AGE_3);
-            if (random.nextDouble() < 0.04 && age < 3)
+            if (random.nextDouble() < TFCConfig.SERVER.plantGrowthChance.get() && age < 3)
             {
                 state = state.setValue(BlockStateProperties.AGE_3, age + 1);
                 level.setBlock(pos, state, UPDATE_ALL);
@@ -281,7 +281,7 @@ class WildPlant extends Block
         @Override protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
         {
             final int age = state.getValue(BlockStateProperties.AGE_3);
-            if (random.nextDouble() < 0.04 && age < 3) level.setBlock(pos, state.setValue(BlockStateProperties.AGE_3, age + 1), UPDATE_ALL);
+            if (random.nextDouble() < TFCConfig.SERVER.plantGrowthChance.get() && age < 3) level.setBlock(pos, state.setValue(BlockStateProperties.AGE_3, age + 1), UPDATE_ALL);
         }
     }
 
@@ -392,9 +392,9 @@ class WildPlant extends Block
         @Override public BlockState getStateForPlacement(BlockPlaceContext context)
         {
             final Level level = context.getLevel();
-            final boolean mature = level instanceof ServerLevel server ? WildCropSeason.isMature(CalendarSystem.now(server), context.getClickedPos())
+            final boolean mature = level instanceof ServerLevel server ? WildCropSeason.isMature(CalendarSystem.now(server), false, context.getClickedPos())
                 : context.getPlayer() != null && CalendarSystem.clientDate(context.getPlayer())
-                    .map(date -> WildCropSeason.isMature(date, context.getClickedPos())).orElse(false);
+                    .map(date -> WildCropSeason.isMature(date, true, context.getClickedPos())).orElse(false);
             return defaultBlockState().setValue(MATURE, mature);
         }
 
@@ -407,7 +407,7 @@ class WildPlant extends Block
         @Override
         protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
         {
-            final boolean mature = WildCropSeason.isMature(CalendarSystem.now(level), pos);
+            final boolean mature = WildCropSeason.isMature(CalendarSystem.now(level), false, pos);
             if (state.getValue(MATURE) != mature) level.setBlockAndUpdate(pos, state.setValue(MATURE, mature));
             if (state.hasProperty(TallCrop.PART))
             {

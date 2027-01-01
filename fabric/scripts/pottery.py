@@ -108,6 +108,10 @@ def generate(output):
         write(assets / f'items/placed/ceramic/{name}.json', {
             'model': {'type': 'minecraft:model', 'model': 'tfc:block/' + path}
         })
+    model('firepit_grill')
+    write(assets / 'items/placed/wrought_iron_grill.json', {
+        'model': {'type': 'minecraft:model', 'model': 'tfc:block/firepit_grill'}
+    })
     write(assets / 'blockstates/pit_kiln.json', states)
 
     items = set()

@@ -16,8 +16,7 @@ def generate(output):
     blocks = {'torch', 'wall_torch', 'dead_torch', 'dead_wall_torch'}
     items = {'torch', 'dead_torch'}
     dead = loot_node(json.loads((MAIN / 'data/tfc/loot_table/blocks/dead_torch.json').read_text()))
-    alive = {'type': 'minecraft:block', 'pools': [{'rolls': 1, 'entries': [{'type': 'minecraft:item', 'name': 'tfc:torch'}],
-              'condition': {'type': 'minecraft:survives_explosion'}}]}
+    alive = loot_node(json.loads((MAIN / 'data/tfc/loot_table/blocks/torch.json').read_text()))
     for name in sorted(blocks):
         table = dict(dead if name.startswith('dead_') else alive)
         table['random_sequence'] = 'tfc:blocks/' + name

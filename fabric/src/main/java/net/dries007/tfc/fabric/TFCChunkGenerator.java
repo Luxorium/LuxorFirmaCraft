@@ -85,6 +85,16 @@ public final class TFCChunkGenerator extends ChunkGenerator
         this.noises = noises;
     }
 
+    Optional<GeologySettings> worldSettings()
+    {
+        return tfcSettings;
+    }
+
+    TFCChunkGenerator withSettings(GeologySettings settings)
+    {
+        return new TFCChunkGenerator((BiomeSource) source.copy(), noiseSettings, Optional.of(settings), noises);
+    }
+
     private static final class Worker
     {
         final TerrainSamplers samplers;
@@ -367,6 +377,15 @@ public final class TFCChunkGenerator extends ChunkGenerator
     @Override
     public void addDebugScreenInfo(BiConsumer<String, String> info, RandomState random, BlockPos pos, SamplerContext context)
     {
-        info.accept("LuxorFirmaCraft", "Regional terrain");
+        final WorldState state = world(random);
+        final int x = pos.getX(), z = pos.getZ();
+        final int surface = getFirstFreeHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG,
+            LevelHeightAccessor.create(getMinY(), getGenDepth()), random);
+        final var biome = state.source.getBiomeExtension(net.minecraft.core.QuartPos.fromBlock(x), net.minecraft.core.QuartPos.fromBlock(z));
+        info.accept("TFC generator", "Regional terrain, seed " + random.seed());
+        info.accept("TFC regional biome", biome.key().identifier().toString());
+        if (pos.getY() >= getMinY() && pos.getY() < getMinY() + getGenDepth())
+            state.region.layers.debug(state.region, x, pos.getY(), z, surface, info);
+        else info.accept("TFC rock", "Outside generation height");
     }
 }

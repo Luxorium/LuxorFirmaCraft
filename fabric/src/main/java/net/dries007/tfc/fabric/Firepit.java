@@ -194,30 +194,27 @@ class Firepit extends BaseEntityBlock
         super.stepOn(level, pos, state, entity);
     }
 
+    Block attachment(ItemStack stack)
+    {
+        if (this instanceof FirepitPot || this instanceof FirepitGrill) return null;
+        if (stack.is(LFC.item("ceramic/pot"))) return LFC.block(this instanceof FirepitStove ? "stove_pot" : "pot");
+        return !(this instanceof FirepitStove) && stack.is(LFC.item("wrought_iron_grill")) ? LFC.block("grill") : null;
+    }
+
     @Override
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit)
     {
-        if (stack.is(LFC.item("ceramic/pot")))
+        final Block target = attachment(stack);
+        if (target != null)
         {
-            if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof FirepitData pit
-                && pit.convert(server, LFC.block(this instanceof FirepitStove ? "stove_pot" : "pot")))
+            if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof FirepitData pit && pit.convert(server, target))
             {
                 if (!player.isCreative()) stack.shrink(1);
                 if (player instanceof ServerPlayer serverPlayer) StoneAdvancements.firepitCreated(serverPlayer, level.getBlockState(pos));
             }
             return InteractionResult.SUCCESS;
         }
-        if (stack.is(LFC.item("wrought_iron_grill")))
-        {
-            if (this instanceof FirepitStove) return InteractionResult.FAIL;
-            if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof FirepitData pit
-                && pit.convert(server, LFC.block("grill")))
-            {
-                if (!player.isCreative()) stack.shrink(1);
-                if (player instanceof ServerPlayer serverPlayer) StoneAdvancements.firepitCreated(serverPlayer, level.getBlockState(pos));
-            }
-            return InteractionResult.SUCCESS;
-        }
+        if (this instanceof FirepitStove && stack.is(LFC.item("wrought_iron_grill"))) return InteractionResult.FAIL;
         if (stack.is(LFC.item("firestarter")) || stack.is(LFC.item("flint_and_pyrite"))) return InteractionResult.PASS;
         if (stack.is(FUEL) && Fuel.get(stack) != null && level.getBlockEntity(pos) instanceof FirepitData pit)
         {

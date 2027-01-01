@@ -60,7 +60,7 @@ final class SurvivalSettingsScreen extends Screen
             final Button button = Button.builder(label(option), clicked -> {
                 option.change().run();
                 clicked.setMessage(label(option));
-                SurvivalHudConfig.save();
+                SurvivalHudConfig.save(option.key());
             }).bounds(x, y, columnWidth, 20).tooltip(Tooltip.create(Component.translatable("tfc.config.client." + option.key()))).build();
             addRenderableWidget(button);
         }

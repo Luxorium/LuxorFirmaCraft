@@ -41,7 +41,7 @@ public record SurvivalConfig(int nutritionWindow, boolean peacefulRecovery, bool
         passiveExhaustionMultiplier=1.0
         thirstModifier=5.0
         enableThirstOverheating=true
-        thirstGainedFromDrinkingInTheRain=0.20833333
+        thirstGainedFromDrinkingInTheRain=0.20833333333333334
         naturalRegenerationModifier=1.0
         nutritionMinimumHealthModifier=0.2
         nutritionDefaultHealthModifier=0.85
@@ -59,6 +59,8 @@ public record SurvivalConfig(int nutritionWindow, boolean peacefulRecovery, bool
         # Apply carrying penalties for huge, very heavy items (upstream default: true).
         enableOverburdening=true
         """;
+
+    public static void reset() { current = DEFAULT; }
 
     public static SurvivalConfig get()
     {
@@ -82,12 +84,23 @@ public record SurvivalConfig(int nutritionWindow, boolean peacefulRecovery, bool
         catch (IOException e)
         {
             LOGGER.warn("Could not read {}; using survival defaults", path, e);
-            current = DEFAULT;
+            current = fromConfig();
             return;
         }
-        current = parse(properties);
+        current = fromConfig();
     }
 
+    static SurvivalConfig fromConfig()
+    {
+        var c=TFCConfig.SERVER;
+        var common=TFCConfig.COMMON;
+        return new SurvivalConfig(c.nutritionRotationHungerWindow.get(),c.enablePeacefulDifficultyPassiveRegeneration.get(),c.keepNutritionAfterDeath.get(),
+            c.enableVanillaDrinkingMilkClearsPotionEffects.get(),c.enableForcedTFCGameRules.get(),c.passiveExhaustionModifier.get().floatValue(),
+            c.thirstModifier.get().floatValue(),c.enableThirstOverheating.get(),c.thirstGainedFromDrinkingInTheRain.get().floatValue(),
+            c.naturalRegenerationModifier.get().floatValue(),c.nutritionMinimumHealthModifier.get().floatValue(),c.nutritionDefaultHealthModifier.get().floatValue(),
+            c.nutritionMaximumHealthModifier.get().floatValue(),c.maxIntoxicationTicks.get(),common.defaultMonthLength.get(),common.defaultCalendarStartDay.get(),
+            common.defaultCalendarDayLength.get(),c.enableTimeStopWhenServerEmpty.get(),c.foodDecayStackTicks.get(),c.oceanWindScale.get(),c.enableOverburdening.get());
+    }
     static SurvivalConfig parse(Properties properties)
     {
         return new SurvivalConfig(number(properties, "nutritionRotationHungerWindow", 80),

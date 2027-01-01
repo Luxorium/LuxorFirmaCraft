@@ -6,6 +6,11 @@
 
 package net.dries007.tfc.fabric;
 
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -53,6 +58,13 @@ final class OreProspecting extends Item
 
     private final float falseNegativeChance;
 
+    record Result(Component text) implements CustomPacketPayload
+    {
+        static final Type<Result> TYPE = new Type<>(LFC.id("prospected"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Result> CODEC = ComponentSerialization.STREAM_CODEC.map(Result::new, Result::text);
+        @Override public Type<Result> type() { return TYPE; }
+    }
+
     OreProspecting(Properties properties, int level)
     {
         super(properties);
@@ -72,7 +84,9 @@ final class OreProspecting extends Item
             final ItemStack stack = context.getItemInHand();
             player.getCooldowns().addCooldown(stack, 10);
             stack.hurtAndBreak(1, player, context.getHand());
-            player.sendOverlayMessage(prospect(level, pos, state));
+            Component result = prospect(level, pos, state);
+            if (ServerPlayNetworking.canSend(player, Result.TYPE)) ServerPlayNetworking.send(player, new Result(result));
+            else player.sendOverlayMessage(result);
         }
         return InteractionResult.SUCCESS;
     }

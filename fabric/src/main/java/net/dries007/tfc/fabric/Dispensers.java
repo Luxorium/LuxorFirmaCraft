@@ -1,13 +1,9 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.List;
-import java.util.Properties;
 import com.mojang.serialization.MapCodec;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.item.v1.DefaultItemComponentEvents;
 import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants;
@@ -18,7 +14,6 @@ import net.fabricmc.fabric.api.transfer.v1.item.base.SingleStackStorage;
 import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
 import net.fabricmc.fabric.api.transfer.v1.storage.StorageUtil;
 import net.fabricmc.fabric.api.transfer.v1.transaction.Transaction;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
@@ -56,8 +51,6 @@ import net.minecraft.world.phys.Vec3;
  */
 final class Dispensers
 {
-    private static boolean lighting = true;
-
     static void register()
     {
         type("transfer_fluid", TransferFluid.CODEC);
@@ -65,7 +58,6 @@ final class Dispensers
         type("place_chest_minecart", PlaceChestCart.CODEC);
         type("start_fire", StartFire.CODEC);
         type("place_handstone", PlaceHandstone.CODEC);
-        ServerLifecycleEvents.SERVER_STARTING.register(server -> lighting = readLighting());
 
         DefaultItemComponentEvents.MODIFY.register(context -> {
             // Fluid and fish buckets empty like vanilla ones and leave an iron bucket behind.
@@ -92,20 +84,6 @@ final class Dispensers
     }
     private static Direction facing(BlockSource source) { return source.state().getValue(DispenserBlock.FACING); }
     private static BlockPos target(BlockSource source) { return source.pos().relative(facing(source)); }
-
-    private static boolean readLighting()
-    {
-        final var path = FabricLoader.getInstance().getConfigDir().resolve("tfc-dispensers.properties");
-        final Properties values = new Properties();
-        try
-        {
-            Files.createDirectories(path.getParent());
-            if (Files.notExists(path)) Files.writeString(path, "# If true, dispensers can light TFC devices. Restart the server after editing.\ndispenserEnableLighting=true\n", StandardCharsets.UTF_8);
-            try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) { values.load(reader); }
-        }
-        catch (IOException | IllegalArgumentException e) { LFC.LOGGER.warn("Could not read {}; using defaults", path, e); }
-        return !values.getProperty("dispenserEnableLighting", "true").trim().equalsIgnoreCase("false");
-    }
 
     /** Fills an empty container from the block in front, or empties a full one into it. */
     record TransferFluid() implements DispenseBehavior
@@ -245,7 +223,7 @@ final class Dispensers
         @Override public MapCodec<StartFire> codec() { return CODEC; }
         @Override public DispenseResult execute(BlockSource source, ItemStack stack)
         {
-            if (!lighting || !FiremakingTargets.start(source.level(), target(source), facing(source).getOpposite(), null, true, 1f)) return DispenseResult.failure();
+            if (!TFCConfig.SERVER.dispenserEnableLighting.get() || !FiremakingTargets.start(source.level(), target(source), facing(source).getOpposite(), null, true, 1f)) return DispenseResult.failure();
             stack.hurtAndBreak(1, source.level(), null, item -> {});
             return DispenseResult.success(stack);
         }

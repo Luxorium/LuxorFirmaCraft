@@ -10,8 +10,6 @@ def finish(output, items):
     for name in ('fishing', 'advanced_fishing', 'greatest_hunter'):
         path = SOURCE / (name + '.json')
         data = json.loads(path.read_text(encoding='utf-8'))
-        if name == 'greatest_hunter' and 'spawn_egg/rabbit' not in items:
-            continue
         parent = data.get('parent', '')
         if not parent.startswith('tfc:') or not (output / 'data/tfc/advancement' / (parent[4:] + '.json')).is_file():
             continue

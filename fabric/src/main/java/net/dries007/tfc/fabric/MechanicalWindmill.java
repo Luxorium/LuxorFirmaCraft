@@ -14,7 +14,6 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
@@ -145,6 +144,8 @@ final class MechanicalWindmill extends BaseEntityBlock
             Direction.Axis axis = state.getValue(AXIS);
             source = new SourceNode(pos, Node.ofAxis(axis), Direction.fromAxisAndDirection(axis, Direction.AxisDirection.POSITIVE), 0) {};
         }
+        boolean inspectionObstructed() { return obstructed; }
+        float inspectionSpeed() { return visualConnected ? Math.abs(visualSpeed) : 0; }
         int count() { int count = 0; for (ItemStack stack : blades) if (!stack.isEmpty()) count++; return count; }
         ItemStack blade(int index) { return blades.get(index); }
         float visualAngle(float partial)

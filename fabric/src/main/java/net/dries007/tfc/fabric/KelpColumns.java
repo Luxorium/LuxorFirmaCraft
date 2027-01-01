@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.Optional;
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
@@ -162,7 +163,7 @@ final class KelpColumns
         }
         @Override protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
         {
-            if (state.getValue(BlockStateProperties.AGE_25) >= 25 || random.nextDouble() >= .03) return;
+            if (state.getValue(BlockStateProperties.AGE_25) >= 25 || random.nextDouble() >= TFCConfig.SERVER.plantLongGrowthChance.get()) return;
             final BlockPos above = pos.above();
             final BlockState target = level.getBlockState(above);
             if (emptyFluid(target) && target.getFluidState().getType() == RiverWater.SALT)

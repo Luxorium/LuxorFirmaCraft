@@ -5,6 +5,7 @@
  */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.Optional;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.level.LevelAccessor;
@@ -42,7 +43,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-class BerryBranch extends PipeBlock implements EntityBlock
+class BerryBranch extends PipeBlock
 {
     private static final IntegerProperty STAGE = IntegerProperty.create("stage", 0, 3);
     private static final IntegerProperty SAPLINGS = IntegerProperty.create("saplings", 1, 4);
@@ -72,16 +73,20 @@ class BerryBranch extends PipeBlock implements EntityBlock
         final boolean onBranch = level.getBlockState(pos.below()).getBlock() instanceof BerryBranch;
         return state.hasProperty(SAPLINGS) ? state.getValue(SAPLINGS) < (onBranch ? 3 : 4) : onBranch && state.isAir();
     }
-    static final class Growing extends BerryBranch implements GrowingMarker
+    static final class Growing extends BerryBranch implements GrowingMarker, EntityBlock
     {
         Growing(Properties p, String name) { super(p, name, true); }
+
+        @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state)
+        {
+            return new BerryData(BerryPlants.branchType, pos, state);
+        }
 
         BlockState naturalState(int saplings)
         {
             return defaultBlockState().setValue(NATURAL, true).setValue(SAPLINGS, saplings);
         }
     }
-    @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return growing ? new BerryData(BerryPlants.branchType, pos, state) : null; }
     @Override protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos)
     {
         if (BerryPlants.soil(level.getBlockState(pos.below())) || level.getBlockState(pos.below()).getBlock() instanceof BerryBranch) return true;
@@ -120,8 +125,9 @@ class BerryBranch extends PipeBlock implements EntityBlock
     {
         if (!growing || !(level.getBlockEntity(pos) instanceof BerryData data)) return;
         long now = CalendarSystem.playerTicks(level), elapsed = now - data.tick;
-        if (elapsed < 5L * 28_800L) return;
-        int cycles = (int) Math.min(Integer.MAX_VALUE, elapsed / (5L * 28_800L)) - 1;
+        final long duration = Math.max(1, TFCConfig.SERVER.fruitBranchGrowthTicks.get());
+        if (elapsed < duration) return;
+        int cycles = (int) Math.min(Integer.MAX_VALUE, elapsed / duration) - 1;
         data.tick = now; data.setChanged();
         BlockPos above = pos.above();
         if (!canGrowInto(level, above) || above.getY() >= level.getMaxY()) return;
@@ -199,7 +205,7 @@ class BerryBranch extends PipeBlock implements EntityBlock
         if (level.getBlockEntity(pos) instanceof BerryData data)
         {
             data.stem = stem;
-            data.tick = CalendarSystem.playerTicks(level) - (long) cycles * CalendarDate.DAY * 5;
+            data.tick = CalendarSystem.playerTicks(level) - (long) cycles * Math.max(1, TFCConfig.SERVER.fruitBranchGrowthTicks.get());
             data.setChanged();
             addLeaves(level, pos, stem);
             level.getBlockState(pos).randomTick(level, pos, level.getRandom());
@@ -277,7 +283,7 @@ class BerryBranch extends PipeBlock implements EntityBlock
         @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext ctx) { return box(2,0,2,14,16,14); }
         @Override protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
         {
-            if (BerryPlants.season(name, level, pos) == BerryPlants.Life.DORMANT || !(level.getBlockEntity(pos) instanceof BerryData data) || CalendarSystem.playerTicks(level) - data.tick <= saplingDays(name) * CalendarDate.DAY) return;
+            if (BerryPlants.season(name, level, pos) == BerryPlants.Life.DORMANT || !(level.getBlockEntity(pos) instanceof BerryData data) || CalendarSystem.playerTicks(level) - data.tick <= saplingTicks(name)) return;
             if (!BerryClimate.suitable(level, name, true, data.stem, data.stem.below()))
             {
                 Block dead = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getOptional(LFC.id("plant/dead_bush")).orElse(net.minecraft.world.level.block.Blocks.DEAD_BUSH);
@@ -285,7 +291,7 @@ class BerryBranch extends PipeBlock implements EntityBlock
             }
             BlockPos stem = data.stem;
             long now = CalendarSystem.playerTicks(level), elapsed = now - data.tick;
-            long required = saplingDays(name) * CalendarDate.DAY;
+            long required = saplingTicks(name);
             boolean onBranch = level.getBlockState(pos.below()).getBlock() instanceof BerryBranch;
             int count = onBranch ? 3 : state.getValue(SAPLINGS);
             if (count == 1 && random.nextBoolean()) count++;
@@ -297,12 +303,12 @@ class BerryBranch extends PipeBlock implements EntityBlock
         }
     }
 
-    static long saplingDays(String name)
+    static long saplingTicks(String name)
     {
-        return switch (name) { case "cherry", "lemon", "plum" -> 8; case "olive" -> 12; case "orange" -> 7; case "peach" -> 11; default -> 10; };
+        return TFCConfig.SERVER.fruitSaplingTicks(name);
     }
 
-    static final class Leaves extends Block implements EntityBlock, LiquidBlockContainer, BucketPickup
+    static final class Leaves extends Block implements EntityBlock, LiquidBlockContainer, BucketPickup, FoliageBlock
     {
         private static final BooleanProperty PERSISTENT = BooleanProperty.create("persistent");
         private static final EnumProperty<BerryWater.Content> FLUID = BerryWater.ALL;

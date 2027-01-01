@@ -6,6 +6,7 @@
 
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -16,7 +17,6 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.ItemStackWithSlot;
 import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.level.storage.loot.LootParams;
@@ -163,6 +163,19 @@ final class PotteryQuern extends BaseEntityBlock
         return (stone || held.is(HANDSTONES)) && STONE_SHAPE.bounds().inflate(0.01).move(pos).contains(hit) ? Part.STONE : Part.BASE;
     }
 
+    static VoxelShape selectionShape(Level level, BlockPos pos, Player player, BlockHitResult hit)
+    {
+        if (!(level.getBlockEntity(pos) instanceof QuernEntity quern)) return null;
+        final ItemStack main = player.getMainHandItem();
+        return switch (part(quern, pos, main.isEmpty() ? player.getOffhandItem() : main, hit))
+        {
+            case HANDLE -> HANDLE;
+            case GRAIN -> GRAIN;
+            case STONE -> STONE_SHAPE;
+            case BASE -> null;
+        };
+    }
+
     @Override
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit)
     {
@@ -221,6 +234,7 @@ final class PotteryQuern extends BaseEntityBlock
 
         ItemStack renderItem(int slot) { return unresolved == null ? slots.get(slot) : ItemStack.EMPTY; }
         boolean renderNetwork() { return visualNetwork; }
+        float inspectionSpeed() { return visualNetwork ? Math.abs(visualSpeed) : 0; }
         float renderAngle(float partialTick)
         {
             final long now = level == null ? visualTick : level.getGameTime();
@@ -291,6 +305,7 @@ final class PotteryQuern extends BaseEntityBlock
         /** Hoppers fill the grain and the stone from the sides, and take the result from below. */
         net.fabricmc.fabric.api.transfer.v1.storage.Storage<net.fabricmc.fabric.api.transfer.v1.item.ItemVariant> storage(Direction side)
         {
+            if (side != null && !TFCConfig.SERVER.quernEnableAutomation.get()) return null;
             if (unresolved != null || side == Direction.UP || !(level instanceof ServerLevel)) return null;
             final boolean in = side != Direction.DOWN, out = side == null || side == Direction.DOWN;
             final var parts = new java.util.ArrayList<net.fabricmc.fabric.api.transfer.v1.item.base.SingleStackStorage>();

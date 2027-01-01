@@ -39,6 +39,11 @@ final class KilnConfig
     static Settings get() { return current; }
     static void accept(Settings settings) { current=settings; }
     static void reset() { current=DEFAULT; }
+    static Settings fromConfig()
+    {
+        var c = net.dries007.tfc.fabric.config.TFCConfig.SERVER;
+        return new Settings(c.pitKilnTicks.get(), c.pitKilnTemperature.get());
+    }
     static Settings parse(Properties values) { return new Settings(value(values,"pitKilnTicks",7200,20),value(values,"pitKilnTemperature",1400,0)); }
     private static int value(Properties p,String key,int fallback,int min)
     {
@@ -63,7 +68,7 @@ final class KilnConfig
             try(var reader=Files.newBufferedReader(path,StandardCharsets.UTF_8)) { values.load(reader); }
         }
         catch(IOException e) { LoggerFactory.getLogger("tfc-pit-kiln").warn("Could not read {}; using defaults",path,e); }
-        current=parse(values);
+        current=fromConfig();
     }
     private KilnConfig() {}
 }

@@ -19,5 +19,9 @@ abstract class RulesPortalMixin
 {
     @WrapOperation(method = "onPlace", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/portal/PortalShape;findEmptyPortalShape(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction$Axis;)Ljava/util/Optional;"))
     private java.util.Optional<net.minecraft.world.level.portal.PortalShape> lfc$noNetherPortals(LevelAccessor level, BlockPos pos, Direction.Axis axis,
-        Operation<java.util.Optional<net.minecraft.world.level.portal.PortalShape>> original) { return java.util.Optional.empty(); }
+        Operation<java.util.Optional<net.minecraft.world.level.portal.PortalShape>> original)
+    {
+        final var settings = level.isClientSide() ? net.dries007.tfc.fabric.config.TFCConfig.CLIENT_SERVER : net.dries007.tfc.fabric.config.TFCConfig.SERVER;
+        return settings.enableNetherPortals.get() ? original.call(level, pos, axis) : java.util.Optional.empty();
+    }
 }

@@ -37,6 +37,7 @@ import net.dries007.tfc.fabric.common.component.food.FoodDefinition;
 import net.dries007.tfc.fabric.common.component.heat.HeatDefinition;
 import net.dries007.tfc.fabric.common.component.size.ItemSizeManager;
 import net.dries007.tfc.fabric.common.recipes.RecipeHelpers;
+import net.dries007.tfc.fabric.common.recipes.ingredients.KeyedIngredient;
 import net.dries007.tfc.fabric.util.climate.ClimateRange;
 import net.dries007.tfc.fabric.util.collections.IndirectHashCollection;
 
@@ -74,7 +75,7 @@ public final class DataManagers
 
     private static final DataManager<FoodDefinition> FOOD = new DataManager<>(LFC.id("food"), FoodDefinition.CODEC, FoodDefinition.STREAM_CODEC);
     private static final DataManager<HeatDefinition> HEAT = new DataManager<>(LFC.id("item_heat"), HeatDefinition.CODEC, HeatDefinition.STREAM_CODEC);
-    private static final IndirectHashCollection<Item, HeatDefinition> HEAT_CACHE = IndirectHashCollection.create(r -> RecipeHelpers.itemKeys(r.ingredient()), HEAT::getValues);
+    private static final IndirectHashCollection<Item, HeatDefinition> HEAT_CACHE = IndirectHashCollection.create(r -> KeyedIngredient.of(r.ingredient()).keys(), HEAT::getValues);
 
     public static HeatDefinition heat(ItemStack stack)
     {

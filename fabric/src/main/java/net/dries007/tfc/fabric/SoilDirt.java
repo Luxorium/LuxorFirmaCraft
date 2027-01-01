@@ -5,6 +5,7 @@
  */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage;
@@ -50,9 +51,9 @@ class SoilDirt extends StoneSlide
     static InteractionResult transform(ItemStack stack, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit, String variant, boolean dirt)
     {
         if (hit.getDirection() == Direction.DOWN) return InteractionResult.TRY_WITH_EMPTY_HAND;
-        final boolean till = hoe(stack);
+        final boolean till = TFCConfig.server(level).enableFarmlandCreation.get() && hoe(stack);
         final boolean flatten = stack.is(ItemTags.SHOVELS) || stack.is(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, net.minecraft.resources.Identifier.fromNamespaceAndPath("c", "tools/shovel")));
-        if (!till && !flatten) return InteractionResult.TRY_WITH_EMPTY_HAND;
+        if (!till && (!flatten || !TFCConfig.server(level).enableGrassPathCreation.get())) return InteractionResult.TRY_WITH_EMPTY_HAND;
         // Bare dirt can be tilled under water, which is how flooded farmland is made.
         final BlockState above = level.getBlockState(pos.above());
         if (!above.isAir() && !(till && dirt && KelpColumns.emptyFluid(above))) return InteractionResult.TRY_WITH_EMPTY_HAND;
@@ -77,6 +78,7 @@ class SoilDirt extends StoneSlide
     /** Turns the block to mud with 100 mB of fresh or salt water from the held container, or returns null. */
     static InteractionResult mud(Level level, BlockPos pos, Player player, InteractionHand hand, String variant)
     {
+        if (!TFCConfig.server(level).enableDirtToMudCreation.get()) return null;
         final var storage = ContainerItemContext.forPlayerInteraction(player, hand).find(FluidStorage.ITEM);
         if (storage == null) return null;
         try (Transaction tx = Transaction.openOuter())
@@ -118,7 +120,7 @@ class SoilDirt extends StoneSlide
         {
             final InteractionResult mud = mud(level, pos, player, hand, variant);
             if (mud != null) return mud;
-            if (!hoe(stack)) return InteractionResult.TRY_WITH_EMPTY_HAND;
+            if (!hoe(stack) || !TFCConfig.server(level).enableRootedDirtToDirtCreation.get()) return InteractionResult.TRY_WITH_EMPTY_HAND;
             if (!level.isClientSide())
             {
                 if (!level.setBlockAndUpdate(pos, LFC.block("dirt/" + variant).defaultBlockState())) return InteractionResult.FAIL;

@@ -4,7 +4,7 @@ import json
 import shutil
 
 ASSETS = Path(__file__).resolve().parents[2] / 'src/main/resources/assets/tfc'
-FLAT = ['gui', 'ground', 'fixed', 'on_shelf']
+FLAT = ['none', 'gui', 'ground', 'fixed', 'on_shelf']
 FLUID = [{'type': 'minecraft:constant', 'value': -1}, {'type': 'tfc:bucket_fluid'}]
 HEATS = (0, .3, .4, .5, .75, .9)
 # Tridents are drawn upside down in the same way.
@@ -69,7 +69,7 @@ def finish(output):
             write(target / 'models/item' / (name + '_filled.json'), {'parent': 'minecraft:item/generated',
                 'textures': {'layer0': textures['base'], 'layer1': textures['fluid']}})
             item(name, {'type': 'minecraft:condition', 'property': 'tfc:bucket_filled',
-                'on_true': model('tfc:item/' + name + '_filled') | {'tints': FLUID}, 'on_false': model('tfc:item/' + name)})
+                'on_true': {'type': 'tfc:fluid_container', 'model': 'tfc:item/' + name + '_filled'}, 'on_false': model('tfc:item/' + name)})
         elif sealed and name != 'powderkeg':
             spec = model(data['parent'])
             for component in ('tfc:barrel',) if '/barrel/' in name else ('minecraft:container', 'tfc:contents'):
@@ -94,12 +94,10 @@ def finish(output):
                 'entries': [{'threshold': HEATS[i], 'model': copy_model(models + value)} for i, value in enumerate(names)], 'fallback': copy_model(models + names[0])}
         item(name, flat_or_held(by_heat('gui_cold', 'gui_hot'), by_heat(*'012345')))
     for name in ('ceramic/jug_filled', 'silica_glass_bottle_filled', 'hematitic_glass_bottle_filled', 'olivine_glass_bottle_filled', 'volcanic_glass_bottle_filled'):
-        item(name, model('tfc:item/' + name) | {'tints': FLUID})
-    # The original shows decorated trees at Christmas, which the client turns on by date.
-    festive = Path(output) / 'resourcepacks/christmas'
+        item(name, {'type': 'tfc:fluid_container', 'model': 'tfc:item/' + name})
+    # PlantSeasonClient switches between these models when the calendar changes.
     for path in sorted((ASSETS / 'models/block/plant/krummholz_dynamic').glob('*.json')):
         parent = json.loads(path.read_text())['xmas_tree']['parent']
+        assert parent == 'tfc:block/plant/xmas_tree/' + path.stem
         copy_model(parent)
-        write(festive / 'assets/tfc/models/block/plant/krummholz_dynamic' / path.name, {'parent': parent})
-    write(festive / 'pack.mcmeta', {'pack': {'description': 'TerraFirmaCraft Christmas trees', 'min_format': 104, 'max_format': 104}})
     print(len(written), 'item definitions with changing looks')

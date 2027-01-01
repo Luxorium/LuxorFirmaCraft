@@ -1,6 +1,9 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.animals.AnimalConfig;
+import net.dries007.tfc.fabric.config.animals.OviparousAnimalConfig;
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -13,7 +16,6 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.tags.TagKey;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
@@ -59,10 +61,18 @@ final class Poultry extends LivestockAnimal
     }
     Poultry(EntityType<? extends Poultry> type, Level level) { super(type, level); getNavigation().setCanFloat(true); }
     @Override String species() { return BuiltInRegistries.ENTITY_TYPE.getKey(getType()).getPath(); }
-    @Override int adulthoodDays() { return switch (species()) { case "duck" -> 32; case "quail" -> 22; default -> 24; }; }
-    @Override int elderlyUses() { return switch (species()) { case "duck" -> 72; case "quail" -> 48; default -> 100; }; }
-    @Override boolean eatsRotten() { return !species().equals("duck"); }
-    int productTicks() { return switch (species()) { case "duck" -> 32 * 1200; case "quail" -> 28 * 1200; default -> 30 * 1200; }; }
+    private OviparousAnimalConfig poultry()
+    {
+        final var config = TFCConfig.server(level());
+        return switch (species())
+        {
+            case "duck" -> config.duckConfig;
+            case "quail" -> config.quailConfig;
+            default -> config.chickenConfig;
+        };
+    }
+    @Override AnimalConfig animalConfig() { return poultry().inner().inner(); }
+    int productTicks() { return poultry().inner().produceTicks().get(); }
     @Override protected net.minecraft.world.entity.EntityDimensions getDefaultDimensions(net.minecraft.world.entity.Pose pose)
     { return isBaby() ? getType().getDimensions().scale(.5f).withEyeHeight(.2975f) : super.getDefaultDimensions(pose); }
     /** Frightened birds jump higher. */
@@ -93,7 +103,7 @@ final class Poultry extends LivestockAnimal
     }
     boolean readyForEgg(ServerLevel level)
     {
-        return !male() && !isBaby() && !old() && familiarity() > .15f && (produced <= 0 || CalendarSystem.playerTicks(level) - produced >= productTicks());
+        return !male() && !isBaby() && !old() && familiarity() > poultry().inner().produceFamiliarity().get().floatValue() && (produced <= 0 || CalendarSystem.playerTicks(level) - produced >= productTicks());
     }
     /** Called by the nest box while this bird sits on it. */
     void nesting(ServerLevel level, BlockPos pos, NestBox.Data nest)
@@ -120,7 +130,7 @@ final class Poultry extends LivestockAnimal
                 TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
                 if (baby.save(output))
                 {
-                    egg.set(NestEgg.TYPE, new NestEgg(true, CalendarSystem.now(level).totalDays() + 8, Optional.of(output.buildResult())));
+                    egg.set(NestEgg.TYPE, new NestEgg(true, CalendarSystem.now(level).totalDays() + poultry().hatchDays().get(), Optional.of(output.buildResult())));
                     if (egg.has(SurvivalFood.TYPE)) egg.set(SurvivalFood.TYPE, new SurvivalFood(-3));
                 }
             }

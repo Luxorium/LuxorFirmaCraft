@@ -23,6 +23,6 @@ public abstract class DedicatedServerPropertiesMixin
     private static ResourceKey<WorldPreset> changeDefaultWorldType()
     {
         // An explicit level-type in server.properties still takes precedence.
-        return Geology.PRESET;
+        return Geology.defaultPreset();
     }
 }

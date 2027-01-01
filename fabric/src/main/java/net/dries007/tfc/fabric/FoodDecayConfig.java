@@ -4,8 +4,9 @@ package net.dries007.tfc.fabric;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Properties;
 import net.fabricmc.fabric.api.attachment.v1.*;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -22,29 +23,31 @@ final class FoodDecayConfig
     private static final List<Float> DEFAULT = List.of(1f, .5f, 1f, .5f, .5f, .1f, 1.25f, .8f, 2.5f, .5f, 0f);
     private static final AttachmentType<List<Float>> SYNC = AttachmentRegistry.create(LFC.id("food_decay_settings"),
         builder -> builder.syncWith(ByteBufCodecs.FLOAT.apply(ByteBufCodecs.list()), AttachmentSyncPredicate.targetOnly()));
+    private static final AttachmentType<Map<Identifier, Float>> EXTRA_SYNC = AttachmentRegistry.create(LFC.id("food_trait_modifiers"),
+        builder -> builder.syncWith(ByteBufCodecs.map(HashMap::new, Identifier.STREAM_CODEC, ByteBufCodecs.FLOAT), AttachmentSyncPredicate.targetOnly()));
     private static volatile List<Float> current = DEFAULT;
+    static void reset() { current=DEFAULT; }
     static void register() { ServerLifecycleEvents.SERVER_STARTING.register(server -> load()); }
-    static List<Float> current() { return current; }
+    static List<Float> current() { return FoodTraits.snapshot(current, FoodTraits.extraValues()); }
     static List<Float> forPlayer(Player player)
     {
-        if (!player.level().isClientSide()) return current;
-        List<Float> synced = ((AttachmentTarget)player).getAttached(SYNC);
-        return synced == null || synced.size() != DEFAULT.size() ? DEFAULT : synced;
+        if (!player.level().isClientSide()) return current();
+        AttachmentTarget target = (AttachmentTarget) player;
+        List<Float> synced = target.getAttached(SYNC);
+        Map<Identifier, Float> extras = target.getAttached(EXTRA_SYNC);
+        return FoodTraits.snapshot(synced == null || synced.size() != DEFAULT.size() ? DEFAULT : synced,
+            extras == null ? Map.of() : extras);
     }
     static void sync(ServerPlayer player)
     {
         AttachmentTarget target = (AttachmentTarget)player;
         if (!current.equals(target.getAttached(SYNC))) target.setAttached(SYNC, current);
+        Map<Identifier, Float> extras = FoodTraits.extraValues();
+        if (!extras.equals(target.getAttached(EXTRA_SYNC))) target.setAttached(EXTRA_SYNC, extras);
     }
     static float trait(Identifier id, List<Float> settings)
     {
-        if (!id.getNamespace().equals(LFC.MOD_ID)) return Float.NaN;
-        return switch (id.getPath()) {
-            case "salted" -> settings.get(1); case "brined" -> settings.get(2); case "pickled" -> settings.get(3);
-            case "preserved" -> settings.get(4); case "vinegar" -> settings.get(5); case "charcoal_grilled" -> settings.get(6);
-            case "wood_grilled" -> settings.get(7); case "burnt_to_a_crisp" -> settings.get(8); case "wild" -> settings.get(9);
-            case "canned" -> settings.get(10); default -> Float.NaN;
-        };
+        return FoodTraits.modifier(id, settings);
     }
     private static void load()
     {
@@ -61,18 +64,11 @@ final class FoodDecayConfig
             try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) { properties.load(reader); }
         }
         catch (IOException e) { LFC.LOGGER.warn("Unable to load food decay settings {}; using defaults", path, e); }
-        List<Float> values = new ArrayList<>(DEFAULT.size());
-        for (int i = 0; i < KEYS.length; i++)
-        {
-            String raw = properties.getProperty(KEYS[i]); float value = DEFAULT.get(i);
-            if (raw != null) try {
-                double parsed = Double.parseDouble(raw.trim());
-                if (!Double.isFinite(parsed) || parsed < 0 || (i == 0 && parsed > 1000)) throw new NumberFormatException();
-                value = (float) parsed;
-            } catch (NumberFormatException e) { LFC.LOGGER.warn("Invalid {}: {}; using {}", KEYS[i], raw, value); }
-            values.add(value);
-        }
-        current = List.copyOf(values);
+        var c=net.dries007.tfc.fabric.config.TFCConfig.SERVER;
+        current=List.of(c.foodDecayModifier.get().floatValue(),c.traitSaltedModifier.get().floatValue(),c.traitBrinedModifier.get().floatValue(),
+            c.traitPickledModifier.get().floatValue(),c.traitPreservedModifier.get().floatValue(),c.traitVinegarModifier.get().floatValue(),
+            c.traitCharcoalGrilledModifier.get().floatValue(),c.traitWoodGrilledModifier.get().floatValue(),c.traitBurntToACrispModifier.get().floatValue(),
+            c.traitWildModifier.get().floatValue(),c.traitCannedModifier.get().floatValue());
     }
     private FoodDecayConfig() {}
 }

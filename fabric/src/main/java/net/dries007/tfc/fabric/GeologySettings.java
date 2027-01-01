@@ -7,6 +7,7 @@
 package net.dries007.tfc.fabric;
 
 import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,7 @@ import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.codec.RegistryFileCodec;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
@@ -49,16 +51,18 @@ record GeologySettings(boolean flatBedrock, int spawnDistance, int spawnCenterX,
         Optional<Identifier> spike, Optional<Identifier> loose, Optional<Identifier> mossyLoose, Optional<Boolean> karst, Optional<Boolean> mafic)
     {
         static final ResourceKey<Registry<Rock>> KEY = ResourceKey.createRegistryKey(LFC.id("worldgen/rock_settings"));
+        private static final Codec<Identifier> BLOCK = Identifier.CODEC.validate(id ->
+            BuiltInRegistries.BLOCK.containsKey(id) ? DataResult.success(id) : DataResult.error(() -> "Unknown rock block: " + id));
         static final Codec<Rock> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            Identifier.CODEC.fieldOf("raw").forGetter(Rock::raw),
-            Identifier.CODEC.fieldOf("hardened").forGetter(Rock::hardened),
-            Identifier.CODEC.fieldOf("gravel").forGetter(Rock::gravel),
-            Identifier.CODEC.fieldOf("cobble").forGetter(Rock::cobble),
-            Identifier.CODEC.fieldOf("sand").forGetter(Rock::sand),
-            Identifier.CODEC.fieldOf("sandstone").forGetter(Rock::sandstone),
-            Identifier.CODEC.optionalFieldOf("spike").forGetter(Rock::spike),
-            Identifier.CODEC.optionalFieldOf("loose").forGetter(Rock::loose),
-            Identifier.CODEC.optionalFieldOf("mossy_loose").forGetter(Rock::mossyLoose),
+            BLOCK.fieldOf("raw").forGetter(Rock::raw),
+            BLOCK.fieldOf("hardened").forGetter(Rock::hardened),
+            BLOCK.fieldOf("gravel").forGetter(Rock::gravel),
+            BLOCK.fieldOf("cobble").forGetter(Rock::cobble),
+            BLOCK.fieldOf("sand").forGetter(Rock::sand),
+            BLOCK.fieldOf("sandstone").forGetter(Rock::sandstone),
+            BLOCK.optionalFieldOf("spike").forGetter(Rock::spike),
+            BLOCK.optionalFieldOf("loose").forGetter(Rock::loose),
+            BLOCK.optionalFieldOf("mossy_loose").forGetter(Rock::mossyLoose),
             Codec.BOOL.optionalFieldOf("karst").forGetter(Rock::karst),
             Codec.BOOL.optionalFieldOf("mafic").forGetter(Rock::mafic)
         ).apply(instance, Rock::new));
@@ -70,12 +74,15 @@ record GeologySettings(boolean flatBedrock, int spawnDistance, int spawnCenterX,
         private static final Codec<Pair<String, String>> PAIR = Codec.mapPair(
             Codec.STRING.fieldOf("key"), Codec.STRING.fieldOf("value")).codec();
         private static final Codec<Map<String, String>> ORDERED = Codec.either(
-            Codec.unboundedMap(Codec.STRING, Codec.STRING), PAIR.listOf()).xmap(e -> e.map(
-                LinkedHashMap::new, pairs -> {
+            Codec.unboundedMap(Codec.STRING, Codec.STRING), PAIR.listOf()).flatXmap(e -> e.map(
+                map -> DataResult.success(new LinkedHashMap<>(map)), pairs -> {
                     final Map<String, String> map = new LinkedHashMap<>();
-                    pairs.forEach(pair -> map.put(pair.getFirst(), pair.getSecond()));
-                    return map;
-                }), map -> Either.right(map.entrySet().stream().map(e -> Pair.of(e.getKey(), e.getValue())).toList()));
+                    for (Pair<String, String> pair : pairs)
+                        if (map.putIfAbsent(pair.getFirst(), pair.getSecond()) != null)
+                            return DataResult.error(() -> "Duplicate rock in layer: " + pair.getFirst());
+                    return DataResult.success(map);
+                }), map -> DataResult.success(Either.right(map.entrySet().stream()
+                    .map(e -> Pair.of(e.getKey(), e.getValue())).toList())));
         static final Codec<Layer> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.STRING.fieldOf("id").forGetter(Layer::id), ORDERED.fieldOf("layers").forGetter(Layer::layers)
         ).apply(instance, Layer::new));
@@ -100,21 +107,35 @@ record GeologySettings(boolean flatBedrock, int spawnDistance, int spawnCenterX,
             for (String rock : data.bottom)
                 if (!data.rocks.containsKey(rock)) return DataResult.error(() -> "No rock with id: " + rock);
             final Set<String> seen = new HashSet<>();
+            final Map<String, Integer> sizes = new HashMap<>();
+            final Map<String, Boolean> safe = new HashMap<>();
             seen.add("bottom");
+            sizes.put("bottom", data.bottom.size());
+            safe.put("bottom", !data.bottom.isEmpty());
             for (Layer layer : data.layers)
             {
                 if (seen.contains(layer.id)) return DataResult.error(() -> "Duplicate layer: " + layer.id);
+                boolean usable = !layer.layers.isEmpty();
                 for (var entry : layer.layers.entrySet())
                 {
                     if (!data.rocks.containsKey(entry.getKey())) return DataResult.error(() -> "No rock with id: " + entry.getKey());
                     if (!seen.contains(entry.getValue())) return DataResult.error(() -> "No earlier layer with id: " + entry.getValue());
+                    usable &= safe.get(entry.getValue());
                 }
                 seen.add(layer.id);
+                sizes.put(layer.id, layer.layers.size());
+                safe.put(layer.id, usable);
             }
             for (List<String> group : List.of(data.oceanFloor, data.land, data.volcanic, data.uplift))
             {
+                int choices = 0;
                 for (String id : group)
+                {
                     if (!seen.contains(id)) return DataResult.error(() -> "No layer with id: " + id);
+                    if (sizes.get(id) > 0 && !safe.get(id)) return DataResult.error(() -> "Layer has an empty downstream choice: " + id);
+                    choices += sizes.get(id);
+                }
+                if (choices == 0) return DataResult.error(() -> "Rock layer group has no choices");
             }
             return DataResult.success(data);
         }

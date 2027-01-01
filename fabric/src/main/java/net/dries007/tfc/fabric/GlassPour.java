@@ -12,7 +12,7 @@ import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityT
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
@@ -162,7 +162,7 @@ final class GlassPour
     {
         final boolean basin;
         BlockState contents = Blocks.AIR.defaultBlockState();
-        CompoundTag unresolvedState;
+        Tag unresolvedState;
         int animation, capacity;
         boolean initialized, initial = true;
         long created = -1;
@@ -256,8 +256,10 @@ final class GlassPour
         {
             super.loadAdditional(in);
             String key = basin ? "glassState" : "internalState";
-            var raw = in.read(key, CompoundTag.CODEC);
-            var decoded = in.read(key, BlockState.CODEC);
+            // 26.4 permits bare block identifiers for propertyless states. Preserve
+            // unknown string and compound forms without probing the wrong codec.
+            var raw = in.read(key, PotteryLegacyComponents.RAW_TAG);
+            var decoded = raw.flatMap(tag -> BlockState.CODEC.parse(in.lookup().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), tag).result());
             contents = decoded.orElse(Blocks.AIR.defaultBlockState());
             unresolvedState = decoded.isEmpty() ? raw.orElse(null) : null;
             animation = in.getIntOr("animationTicks", 0); capacity = in.getIntOr("capacity", 0);
@@ -268,7 +270,7 @@ final class GlassPour
         {
             super.saveAdditional(out);
             String key = basin ? "glassState" : "internalState";
-            if (unresolvedState != null) out.store(key, CompoundTag.CODEC, unresolvedState);
+            if (unresolvedState != null) out.store(key, PotteryLegacyComponents.RAW_TAG, unresolvedState);
             else out.store(key, BlockState.CODEC, contents);
             out.putInt("animationTicks", animation); out.putInt("capacity", capacity); out.putBoolean("initialized", initialized);
             out.putBoolean("isInitialTransition", initial); out.putLong("created", created);

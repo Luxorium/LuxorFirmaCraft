@@ -1,39 +1,44 @@
 # LuxorFirmaCraft · Fabric 26.4.1
 
-The Fabric port is based on TerraFirmaCraft 1.21.x at 897b733a4. It needs JDK 25, Python 3.10 or newer, Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.1. Run `./gradlew jar` from the Fabric directory. Build output is under `build/libs`. The original root build targets NeoForge.
+Based on TerraFirmaCraft 1.21.x at 897b733a4. Requires JDK 25, Python 3.10+, Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.1. Build with `./gradlew jar` in `fabric/`. The JAR goes in `build/libs/`.
 
 ## Source and data
 
-The source of truth is the original `../src` tree. Keep the `tfc` namespace. Never install both mods together. `build.gradle` includes selected files unchanged. The deterministic scripts under `scripts/` adapt additional upstream classes in the Gradle build directory. Edit those scripts or the loader adapters under `src/main/java`. Do not hand-edit generated files.
+Keep the `tfc` namespace. Never install both mods together. The build reuses selected code and data from `../src`. Edit the loader adapters in `src/main/java/` or the generators in `scripts/`. Generated files belong in the build directory.
 
-- The native Field Guide reads original book data without Patchouli. Some pages describe features pending implementation.
-- All 15 data managers load, reload and sync. `python3 scripts/validate_assets.py MINECRAFT_JAR` checks every model and texture reference after a build.
-- All of TFC's feature, placement, carver, density and structure placement types are registered, so add-ons can use them. TFC's own entries run through the port's code and are not in the datapack, so an add-on that edits those entries still needs changes.
+- The native Field Guide reads original book data without Patchouli. Recipe figures, world previews and links use the loaded game data.
+- All 15 data managers support reloads. The server synchronizes 13 with clients. `python3 scripts/validate_assets.py MINECRAFT_JAR` checks every model and texture reference after a build.
+- Add-ons can use TFC's world generation types. Add-ons that edit TFC’s own entries need changes because the port implements those entries in code.
 - Use fresh worlds for play. The 1.21.1 importer is experimental and can lose unsupported data. Never open an original save with this build.
 
-## Alpha 7.5 changes
+## Alpha 8 changes
 
-- Wolves howl again. The sound is original, because 26.4 no longer ships the one TFC used.
-- Stoves show their logs, each at its own burn stage.
-- Add-ons can use TFC's world generation types. Built-in terrain is unchanged.
-- Dispensers work as in TFC. They use TFC buckets, put chests on animals, place chest minecarts, light fires and fit handstones to querns.
+- Completed the final 170 findings on January 1, 2027. All 617 entries in the [checklist](https://github.com/Luxorium/LuxorFirmaCraft/blob/fabric-26.4.x/fabric/checklist.csv) now have implementation evidence.
+- Configure world generation when creating a world. The calendar, climate and nutrition screens, HUD, controls and debug details now follow the server settings.
+- Use the anvil plan picker, see placement previews and follow the Field Guide’s recipe diagrams. Casting channels show flowing metal and molds show the fill level as the metal cools.
+- Connected the remaining survival, animal, combat, crop, weather, water and rendering hooks. Configurable capacities and component-sensitive recipes now work across devices.
+- Added support for [EMI – Port Forward](https://modrinth.com/mod/pf-emi) on Fabric 26.4.1, expanded Jade and The One Probe details and updated JEI transfers.
+- Improved data synchronization after reloads, dimension changes, death and reconnecting. The experimental 1.21.1 importer reads old calendars and food data. Only test migration on a disposable copy.
 
-[7.4](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.4) matched devices, survival, the world and animals to TFC. [7.3](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.3) made TFC water work with any shader pack. [7.2](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.2) fixed a crash near wolves and penguins. [7.1](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.1) added optional [JEI](https://modrinth.com/mod/jei), which needs Mezz Config. The + button needs JEI on the server too.
+## Earlier releases
 
-Known differences:
+[7.5](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.5) added wolf howls, stove logs, dispenser behavior and world generation types for add-ons. [Earlier alphas](PROGRESS.md) covered devices, survival, wildlife, shaders and JEI. JEI needs Mezz Config and its transfer button also needs JEI on the server.
+
+## Known differences
 
 - The soundtrack stays out until its composer permits it. TFC's disc recipes are absent, and vanilla disc and jukebox recipes are untouched.
 - Vanilla recipes added after 1.21.1 are off when they belong to a family TFC disables, such as copper tools.
 - `enableForcedTFCGameRules` is off by default. Glow arrows are also tagged as arrows. Two advancements use corrected icons, because upstream's icons fail to load.
-- Some screens, block outlines, the world settings screen, EMI and Jade support are planned for Alpha 8.
+- The Fabric build uses the 26.4.1 EMI – Port Forward API. Other EMI forks and versions remain unverified.
 
 ## Release stages
 
-- **Alpha** ports and connects the remaining upstream systems.
-- **Beta** begins after gameplay coverage is complete. Focus on stability, multiplayer, performance, compatibility and fixes.
-- **Release candidate** is planned after Beta. Check the exact proposed build with fresh and saved worlds, a dedicated server, and the supported rendering setup. Fix any blocking regressions and repeat those checks on the new candidate.
-- **1.0.0** is reserved for a complete, stable Fabric 26.4.x port with documented compatibility, licensing and release artifacts. Only alphas publish automatically.
+Alpha 8 is experimental. Beta focuses on stability, multiplayer, performance and compatibility. Before 1.0.0, verify the release candidate on fresh and saved worlds, dedicated servers and supported graphics configurations. Only alphas publish automatically.
+
+## Verification
+
+From `fabric/`, run `./gradlew check jar` with JDK 25. The build adapts the portable upstream JUnit suites and runs server GameTests in an isolated directory under `build/run`. Test classes stay out of the mod JAR. Run `python3 progress.py` after recording review evidence in `milestones.csv`.
 
 ## Review
 
-[Port plan](port-plan.csv) records 617 overlapping findings from 10 reviews, with source paths, dependencies and target APIs. P0 is the highest priority. A compiled bridge marks shared code that builds, with runtime behavior still unverified. Run `python3 scripts/inventory.py ..` for the baseline inventory.
+[Port plan](port-plan.csv) records 617 overlapping findings from ten reviews. P0 has highest priority. [Checklist](checklist.csv) records the implementation evidence. Run `python3 scripts/inventory.py ..` for the baseline inventory.

@@ -18,7 +18,7 @@ def finish(output):
     assets = Path(output) / 'assets/tfc'
     for metal in METALS:
         for kind, suffix, prop in (('fishing_rod', 'cast', 'minecraft:fishing_rod/cast'),
-                                   ('shield', 'blocking', 'minecraft:using_item')):
+                                   ('shield', 'blocking', 'tfc:blocking')):
             base = f'item/metal/{kind}/{metal}'
             special = base + '_' + suffix
             model = read(ASSETS / f'models/{special}.json')

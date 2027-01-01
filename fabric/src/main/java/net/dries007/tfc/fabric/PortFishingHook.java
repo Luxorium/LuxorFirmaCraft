@@ -61,8 +61,12 @@ public final class PortFishingHook extends FishingHook
     void hook(Entity target) { ((FishingHookAccess)(Object)this).lfc$setHookedEntity(target); }
     @Override public void tick()
     {
-        super.tick(); Entity hooked=getHookedIn();
-        if (hooked!=null && !hooked.isRemoved()) setPos(hooked.getX(),hooked.getY(.8),hooked.getZ());
+        // A fish can take the bait after landing. Vanilla only enters this state in flight.
+        if (getHookedIn() != null)
+            ((FishingHookAccess) (Object) this).tfc$state(FishingHook.FishHookState.HOOKED_IN_ENTITY);
+        super.tick();
+        final Entity hooked = getHookedIn();
+        if (hooked != null && !hooked.isRemoved()) setPos(hooked.getX(), hooked.getY(.8), hooked.getZ());
         if (exhaustion>0) exhaustion--;
     }
     /** Called by the vanilla-hook compatibility mixin before its vanilla-only rod check. */

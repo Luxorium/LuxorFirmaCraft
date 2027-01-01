@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.List;
 import java.util.Locale;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -38,7 +39,7 @@ final class ItemNotesClient
         final String climateId, season;
         final long growth;
         if (crop != null) { climateId = path; season = null; growth = -1; }
-        else if (item.getBlock() instanceof Sapling sapling) { climateId = null; season = null; growth = sapling.growthTicks(); }
+        else if (item.getBlock() instanceof Sapling sapling) { climateId = null; season = null; growth = TFCConfig.CLIENT_SERVER.saplingTicks(sapling.wood); }
         else if (path.startsWith("plant/") && path.endsWith("_bush") && BerryPlants.isBush(path.substring(6, path.length() - 5)))
         {
             climateId = path; growth = -1;
@@ -48,7 +49,7 @@ final class ItemNotesClient
         {
             final String name = path.substring(6, path.length() - 8);
             climateId = "plant/" + name + "_tree"; season = BerryPlants.months(name);
-            growth = name.equals("banana") ? BananaPlants.SAPLING_TICKS : BerryBranch.saplingDays(name) * CalendarDate.DAY;
+            growth = TFCConfig.CLIENT_SERVER.fruitSaplingTicks(name);
         }
         else return;
         if (!shift)

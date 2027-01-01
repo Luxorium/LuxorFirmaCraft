@@ -102,16 +102,7 @@ class FirepitData extends BlockEntity implements BellowsConsumer
     {
         for (CompoundTag entry : unresolvedInventory)
             if (entry.getIntOr("Slot", -1) < 0 || entry.getIntOr("Slot", -1) >= INPUT) return false;
-        BlockState old = getBlockState(), next = target.defaultBlockState()
-            .setValue(LIT, old.getValue(LIT)).setValue(Firepit.LOGS, old.getValue(Firepit.LOGS))
-            .setValue(Firepit.LOG_STAGE, old.getValue(Firepit.LOG_STAGE))
-            .setValue(Firepit.SMOKE_LEVEL, old.getValue(Firepit.SMOKE_LEVEL))
-            .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_AXIS,
-                old.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_AXIS));
-        if (old.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING)
-            && next.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING))
-            next = next.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING,
-                old.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING));
+        final BlockState next = target.withPropertiesOf(getBlockState());
         ItemStack[] saved = inventory.getItems().stream().map(ItemStack::copy).toArray(ItemStack[]::new);
         converting = true;
         if (!server.setBlock(worldPosition, next, Block.UPDATE_ALL)) { converting = false; return false; }
@@ -330,6 +321,12 @@ class FirepitData extends BlockEntity implements BellowsConsumer
     {
         final ItemStack input = inventory.getItem(INPUT);
         if (input.isEmpty()) return;
+        if (Casting.canFire(input))
+        {
+            final ItemStack heated = Casting.heatInDevice(level, input, temperature, 3);
+            if (heated != input) inventory.setItem(INPUT, heated);
+            return;
+        }
         final HeatComponent old = input.get(HeatComponent.TYPE);
         final Metals.Heat heat = Metals.heat(input);
         final float capacity = old != null ? old.capacity(input) : heat == null || heat.capacity() <= 0 ? 1f : heat.capacity();
@@ -339,12 +336,6 @@ class FirepitData extends BlockEntity implements BellowsConsumer
         final float storedCapacity = old == null ? heat == null || heat.capacity() <= 0 ? 1f : 0f : old.heatCapacity();
         input.set(HeatComponent.TYPE, new HeatComponent(storedCapacity, current, now));
 
-        if (Casting.canFire(input))
-        {
-            final ItemStack heated = Casting.fire(input, (int) current, level);
-            if (heated != input) inventory.setItem(INPUT, heated);
-            return;
-        }
         final FirepitHeatingRecipe.Input recipeInput = new FirepitHeatingRecipe.Input(input);
         if (recipeManager != level.recipeAccess() || cachedRecipe == null || !cachedRecipe.matches(recipeInput, level))
         {

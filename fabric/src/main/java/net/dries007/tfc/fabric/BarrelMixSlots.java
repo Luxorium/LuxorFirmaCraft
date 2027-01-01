@@ -15,7 +15,7 @@ final class BarrelMixSlots
     static boolean mix(BarrelData barrel, int slot)
     {
         final ItemStack input = barrel.inventory.getItem(slot);
-        if (barrel.tank.isResourceBlank() || input.isEmpty() || (slot == 0 && !barrel.inventory.getItem(1).isEmpty())) return false;
+        if (barrel.tank.amount > BarrelData.capacity() || barrel.tank.isResourceBlank() || input.isEmpty() || (slot == 0 && !barrel.inventory.getItem(1).isEmpty())) return false;
         final class Slot extends SingleStackStorage
         {
             private final int index;
@@ -57,8 +57,8 @@ final class BarrelMixSlots
                 if (!exact && storage.extract(added, Long.MAX_VALUE, tx) < target) continue;
                 barrel.tank.updateSnapshots(tx);
                 barrel.tank.variant = output;
-                barrel.tank.amount = multiplier > BarrelData.CAPACITY / recipe.outputFluidAmount()
-                    ? BarrelData.CAPACITY : multiplier * recipe.outputFluidAmount();
+                barrel.tank.amount = multiplier > BarrelData.capacity() / recipe.outputFluidAmount()
+                    ? BarrelData.capacity() : multiplier * recipe.outputFluidAmount();
                 if (in.extract(original, 1, tx) != 1) continue;
                 if (slot == 0 && !single.stack.isEmpty() && out.insert(ItemVariant.of(single.stack), 1, tx) != 1) continue;
                 final ItemStack remainder = slot == 2 ? single.stack.copy() : ItemStack.EMPTY;

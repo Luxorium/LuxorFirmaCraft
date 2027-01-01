@@ -29,6 +29,7 @@ final class BlastConfig
         try { int value=Integer.parseInt(raw.trim()); if(value>=1) return value; } catch(NumberFormatException ignored) {}
         LoggerFactory.getLogger("tfc-blast-furnace").warn("Invalid {}: {}; using {}",name,raw,fallback); return fallback;
     }
+    static void reset() { current=DEFAULT; }
     static void register()
     {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
@@ -41,7 +42,8 @@ final class BlastConfig
                 try(var reader=Files.newBufferedReader(path,StandardCharsets.UTF_8)) { values.load(reader); }
             }
             catch(IOException e) { LoggerFactory.getLogger("tfc-blast-furnace").warn("Could not read {}; using defaults",path,e); }
-            current=parse(values);
+            var c=net.dries007.tfc.fabric.config.TFCConfig.SERVER;
+            current=new Values(c.blastFurnaceCapacity.get(),c.blastFurnaceFluidCapacity.get(),c.blastFurnaceFuelConsumptionMultiplier.get(),c.blastFurnaceMaxChimneyHeight.get(),c.blastFurnaceEnableAutomation.get());
         });
     }
     private BlastConfig() {}

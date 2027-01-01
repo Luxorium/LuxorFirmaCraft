@@ -323,9 +323,7 @@ final class FieldGuidePages
         if (recipe.has("duration"))
         {
             final long duration = recipe.get("duration").getAsLong();
-            if (duration > 0)
-                body.append(duration >= 24000 ? Component.translatable("tfc.tooltip.time_delta_days", Math.round(duration / 24000d))
-                    : Component.translatable("tfc.field_guide.hours", Math.round(duration / 1000d))).append("\n");
+            if (duration > 0) body.append(FieldGuideBook.duration(duration)).append("\n");
         }
         if (recipe.has("tier")) body.append(Component.translatable("tfc.tooltip.anvil_tier_required",
             Component.translatable("tfc.tooltip.tier_" + recipe.get("tier").getAsInt()))).append("\n");

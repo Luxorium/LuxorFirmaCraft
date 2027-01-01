@@ -40,7 +40,9 @@ import net.dries007.tfc.fabric.common.component.food.FoodData;
 final class Candles
 {
     private static volatile int burnTicks=288000;
+    static int burnTicks() { return burnTicks; }
     private Candles() {}
+    static void reset() { burnTicks=288000; }
     static void register()
     {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> loadConfig());
@@ -65,10 +67,9 @@ final class Candles
             Files.createDirectories(file.getParent());
             if(!Files.exists(file)) Files.writeString(file,"# Candle burnout in calendar player ticks; -1 disables burnout.\ncandleTicks=288000\n");
             try(var reader=Files.newBufferedReader(file)) { properties.load(reader); }
-            int value=Integer.parseInt(properties.getProperty("candleTicks","288000"));
-            burnTicks=value<0 ? -1 : value;
+            burnTicks=net.dries007.tfc.fabric.config.TFCConfig.SERVER.candleTicks.get();
         }
-        catch(Exception e) { burnTicks=288000; LFC.LOGGER.warn("Could not read candle settings from {}",file,e); }
+        catch(Exception e) { burnTicks=net.dries007.tfc.fabric.config.TFCConfig.SERVER.candleTicks.get(); LFC.LOGGER.warn("Could not read candle settings from {}",file,e); }
     }
     private static void reset(ServerLevel level,BlockPos pos)
     {
@@ -100,7 +101,7 @@ final class Candles
     }
     private static boolean ignition(ItemStack stack)
     { return stack.is(Items.FLINT_AND_STEEL) || stack.is(Items.FIRE_CHARGE) || stack.is(LFC.item("firestarter")) || stack.is(LFC.item("flint_and_pyrite")); }
-    private static final class Candle extends CandleBlock implements EntityBlock
+    static final class Candle extends CandleBlock implements EntityBlock
     {
         Candle(Properties p) { super(p.mapColor(MapColor.SAND).randomTicks().noOcclusion().strength(0.1f).sound(BlockSoundSets.CANDLE)
             .lightLevel(s->s.getValue(LIT) ? 3*s.getValue(CANDLES)+2 : 0)); }
@@ -111,7 +112,7 @@ final class Candles
         @Override protected InteractionResult useItemOn(ItemStack stack,BlockState s,Level l,BlockPos p,Player player,InteractionHand h,BlockHitResult hit)
         { return ignition(player.getMainHandItem()) ? InteractionResult.PASS : super.useItemOn(stack,s,l,p,player,h,hit); }
     }
-    private static final class CandleCake extends CandleCakeBlock implements EntityBlock
+    static final class CandleCake extends CandleCakeBlock implements EntityBlock
     {
         private final Candle candle;
         CandleCake(Candle candle,Properties p)

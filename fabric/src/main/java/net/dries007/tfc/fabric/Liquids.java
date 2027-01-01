@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage;
@@ -69,6 +70,7 @@ final class Liquids
             final Block block = LFC.blockOnly("fluid/" + name, p -> new LiquidWorldBlock(still, p, name));
             LFC.item("bucket/" + name, p -> new BucketItem(still, p.stacksTo(1).craftRemainder(Items.BUCKET)));
             ENTRIES.add(new Entry(definition, still, flowing, block));
+            FluidMixing.pair(still, flowing);
         }
         // NeoForge exposes milk at this ID. Register it only when no other provider has.
         Identifier milkId = Identifier.withDefaultNamespace("milk");
@@ -113,7 +115,7 @@ final class Liquids
         @Override protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity, InsideBlockEffectApplier effects, boolean inside)
         {
             super.entityInside(state, level, pos, entity, effects, inside);
-            if (name.equals("spring_water") && !level.isClientSide() && level.getRandom().nextInt(10) == 0 && entity instanceof LivingEntity living && living.getHealth() < living.getMaxHealth()) living.heal(0.08f);
+            if (name.equals("spring_water") && !level.isClientSide() && level.getRandom().nextInt(10) == 0 && entity instanceof LivingEntity living && living.getHealth() < living.getMaxHealth()) living.heal(TFCConfig.SERVER.hotWaterHealAmount.get().floatValue());
         }
     }
 }

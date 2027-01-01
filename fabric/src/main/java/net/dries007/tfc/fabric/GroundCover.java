@@ -30,7 +30,6 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -113,7 +112,7 @@ final class GroundCover
         }
     }
     static boolean isFallenLeaves(net.minecraft.world.level.block.state.BlockState state) { return state.getBlock() instanceof Fallen; }
-    private static final class Fallen extends Cover
+    private static final class Fallen extends Cover implements FoliageBlock
     {
         private static final IntegerProperty LAYERS = BlockStateProperties.LAYERS;
         private final String wood;

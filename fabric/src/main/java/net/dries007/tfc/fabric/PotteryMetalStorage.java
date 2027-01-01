@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants;
@@ -71,7 +72,7 @@ final class PotteryMetalStorage implements SingleSlotStorage<FluidVariant>
         final MetalAlloy alloy = old == null ? new MetalAlloy() : old.alloy();
         final int add = alloy.fill(metal, (int) Math.min(Integer.MAX_VALUE, maxAmount / PER_MB), capacity);
         if (add == 0) return 0;
-        stack.set(Casting.METAL, new Casting.Charge(alloy, temperature(stack, old, level), level.getGameTime()));
+        stack.set(Casting.METAL, new Casting.Charge(alloy, temperature(stack, old, level), level.getGameTime(), Casting.solidCapacity(stack)));
         return exchange(stack, tx) ? add * PER_MB : 0;
     }
     @Override public long extract(FluidVariant resource, long maxAmount, TransactionContext tx)
@@ -91,7 +92,7 @@ final class PotteryMetalStorage implements SingleSlotStorage<FluidVariant>
             stack.remove(Casting.METAL);
             Casting.storePotteryHeat(stack, level, heat);
         }
-        else stack.set(Casting.METAL, new Casting.Charge(alloy, heat, level.getGameTime()));
+        else stack.set(Casting.METAL, new Casting.Charge(alloy, heat, level.getGameTime(), old.solids()));
         return exchange(stack, tx) ? removed * PER_MB : 0;
     }
     @Override public boolean isResourceBlank() { return getResource().isBlank(); }
@@ -118,7 +119,7 @@ final class PotteryMetalStorage implements SingleSlotStorage<FluidVariant>
         final ServerLevel level = level(); final ItemStack stack = stack();
         if (level == null || stack.isEmpty() || !migrate(stack, level)) return 0;
         final Casting.Charge charge = stack.get(Casting.METAL);
-        if (Casting.isVessel(stack)) return Math.max(Casting.CAPACITY, charge == null ? 0 : charge.amount()) * PER_MB;
+        if (Casting.isVessel(stack)) return Math.max(TFCConfig.SERVER.smallVesselCapacity.get(), charge == null ? 0 : charge.amount()) * PER_MB;
         return Math.max(charge == null ? 0 : charge.amount(), Casting.moldCapacity(stack)) * PER_MB;
     }
 }

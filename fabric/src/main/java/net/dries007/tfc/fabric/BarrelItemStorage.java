@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
@@ -14,6 +15,7 @@ final class BarrelItemStorage
 {
     static Storage<ItemVariant> forSide(BarrelData barrel, Direction side)
     {
+        if (side != null && !TFCConfig.SERVER.barrelEnableAutomation.get()) return null;
         final Direction facing = barrel.getBlockState().getValue(Barrel.FACING);
         final boolean inputItem = side == null || side == facing;
         final boolean outputItem = side == null || side == facing.getOpposite();

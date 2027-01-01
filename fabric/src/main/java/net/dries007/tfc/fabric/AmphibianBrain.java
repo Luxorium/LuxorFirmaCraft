@@ -2,7 +2,6 @@
 package net.dries007.tfc.fabric;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,7 +27,6 @@ import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.ai.sensing.SensorType;
-import net.minecraft.world.entity.ai.targeting.TargetingConditions;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.level.block.Blocks;
@@ -40,11 +38,10 @@ final class AmphibianBrain
     private static final TagKey<EntityType<?>> SMALL_FISH = TagKey.create(Registries.ENTITY_TYPE, LFC.id("small_fish"));
     private static final TagKey<EntityType<?>> FRIENDS = TagKey.create(Registries.ENTITY_TYPE, LFC.id("turtle_friends"));
     private static final TagKey<EntityType<?>> OCEAN_PREDATORS = TagKey.create(Registries.ENTITY_TYPE, LFC.id("ocean_predators"));
-    private static final TargetingConditions TEMPTING = TargetingConditions.forNonCombat().range(10).ignoreLineOfSight();
     private static final Brain.Provider<AmphibiousAnimals> PROVIDER = Brain.provider(
         List.of(MemoryModuleType.HUNTED_RECENTLY, MemoryModuleType.PLAY_DEAD_TICKS, MemoryModuleType.HOME, MemoryModuleType.HURT_BY_ENTITY, MemoryModuleType.TEMPTING_PLAYER,
             MemoryModuleType.TEMPTATION_COOLDOWN_TICKS, MemoryModuleType.BREED_TARGET, MemoryModuleType.IS_PANICKING, MemoryModuleType.ATTACK_TARGET, MemoryModuleType.ATTACK_COOLING_DOWN),
-        List.of(SensorType.NEAREST_LIVING_ENTITIES, SensorType.NEAREST_ADULT, SensorType.HURT_BY), AmphibianBrain::activities);
+        List.of(SensorType.NEAREST_LIVING_ENTITIES, SensorType.NEAREST_ADULT, SensorType.HURT_BY, TFCBrain.TEMPT), AmphibianBrain::activities);
 
     static Brain<AmphibiousAnimals> make(AmphibiousAnimals animal, Brain.Packed packed) { return PROVIDER.makeBrain(animal, packed); }
 
@@ -81,7 +78,6 @@ final class AmphibianBrain
     static void tick(AmphibiousAnimals animal, ServerLevel level)
     {
         final Brain<AmphibiousAnimals> brain = animal.getBrain();
-        if ((animal.tickCount + animal.getId()) % 20 == 0) tempt(animal, level);
         brain.tick(level, animal);
         final Activity current = brain.getActiveNonCoreActivity().orElse(null);
         if (animal.seal())
@@ -99,17 +95,6 @@ final class AmphibianBrain
             }
         });
         if (current != Activity.PLAY_DEAD) brain.setActiveActivityToFirstValid(List.of(Activity.PLAY_DEAD, Activity.FIGHT, Activity.IDLE));
-    }
-
-    /** The vanilla sensor only understands animals that can be bred, which these cannot. */
-    private static void tempt(AmphibiousAnimals animal, ServerLevel level)
-    {
-        final var player = level.players().stream()
-            .filter(p -> !p.isSpectator() && TEMPTING.test(level, animal, p) && animal.closerThan(p, 10) && !animal.hasPassenger(p))
-            .filter(p -> animal.isFood(p.getMainHandItem()) || animal.isFood(p.getOffhandItem()))
-            .min(Comparator.comparingDouble(animal::distanceToSqr));
-        if (player.isPresent()) animal.getBrain().setMemory(MemoryModuleType.TEMPTING_PLAYER, player.get());
-        else animal.getBrain().eraseMemory(MemoryModuleType.TEMPTING_PLAYER);
     }
 
     private static float speed(LivingEntity entity) { return entity.isInWater() ? .5f : .15f; }

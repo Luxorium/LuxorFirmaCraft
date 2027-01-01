@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.time.Month;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -30,7 +31,7 @@ final class PlantRegrowth
 
     static boolean canSpread(ServerLevel level, BlockPos pos, RandomSource random)
     {
-        if (random.nextFloat() >= 0.001f) return false;
+        if (random.nextFloat() >= TFCConfig.SERVER.plantSpreadChance.get()) return false;
         final Month month = month(level, pos);
         return month != Month.DECEMBER && month != Month.JANUARY && month != Month.FEBRUARY;
     }
@@ -82,10 +83,10 @@ final class PlantRegrowth
 
     static void placeRisingRock(ServerLevel level, BlockPos pos, RandomSource random)
     {
-        if (random.nextFloat() > 0.001f) return;
+        if (random.nextFloat() > TFCConfig.SERVER.grassSpawningRocksChance.get()) return;
         final Month month = month(level, pos);
         if (month != Month.MARCH && month != Month.APRIL && month != Month.MAY) return;
-        final float average = SurvivalClimate.averageTemperature(pos.getY(), Geology.climateAt(level, pos.getX(), pos.getZ()).temperature());
+        final float average = ClimateModels.get(level).averageTemperature(level, pos);
         if (average > 8f || !level.hasChunksAt(pos.offset(-2,-2,-2), pos.offset(2,2,2))) return;
         for (var player : level.players()) if (player.distanceToSqr(pos.getX(), pos.getY(), pos.getZ()) < 400d) return;
         final ChunkPos chunk = ChunkPos.containing(pos);

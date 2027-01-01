@@ -54,7 +54,12 @@ final class TFCBucketConfig
             try (var reader = Files.newBufferedReader(path)) { p.load(reader); }
         }
         catch (java.io.IOException e) { org.slf4j.LoggerFactory.getLogger("tfc-buckets").warn("Cannot read {}", path, e); }
-        current = new Settings(capacity(p, "woodenBucketCapacity"), bool(p, "woodenBucketCanPlaceSources"), capacity(p, "metalBucketCapacity"), bool(p, "metalBucketCanPlaceSources"));
+        current = fromConfig();
+    }
+    static Settings fromConfig()
+    {
+        var config = net.dries007.tfc.fabric.config.TFCConfig.SERVER;
+        return new Settings(config.woodenBucketCapacity.get(), config.woodenBucketCanPlaceSources.get(), config.metalBucketCapacity.get(), config.metalBucketCanPlaceSources.get());
     }
     private static int capacity(Properties p, String key) { try { int n = Integer.parseInt(p.getProperty(key, "1000").trim()); return n >= 0 && n < Integer.MAX_VALUE - 1 ? n : 1000; } catch (NumberFormatException e) { return 1000; } }
     private static boolean bool(Properties p, String key) { return Boolean.parseBoolean(p.getProperty(key, "false")); }

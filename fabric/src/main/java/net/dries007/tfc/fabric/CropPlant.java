@@ -178,6 +178,12 @@ final class CropPlant extends BaseEntityBlock
         }
         level.setBlockAndUpdate(pos, dead);
     }
+    boolean canStake(BlockState state, Level level, BlockPos pos, ItemStack held)
+    {
+        return def.stick() && !state.getValue(CropState.STICK) && (held.is(Items.STICK) || held.is(STICKS))
+            && level.isInsideBuildHeight(pos.above()) && level.isEmptyBlock(pos.above());
+    }
+
     @Override protected InteractionResult useItemOn(ItemStack held, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit)
     {
         if (def.tall() && state.getValue(CropState.PART) == WildCropSeason.Part.TOP) { pos = pos.below(); state = level.getBlockState(pos); }
@@ -187,7 +193,7 @@ final class CropPlant extends BaseEntityBlock
             final InteractionResult fertilized = farmland.useItemOn(held, soil, level, pos.below(), player, hand, hit);
             if (fertilized.consumesAction()) return fertilized;
         }
-        if (def.stick() && !state.getValue(CropState.STICK) && (held.is(Items.STICK) || held.is(STICKS)) && level.isEmptyBlock(pos.above()))
+        if (canStake(state, level, pos, held))
         {
             if (level instanceof ServerLevel)
             {

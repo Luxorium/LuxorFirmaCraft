@@ -37,8 +37,13 @@ public final class WeatherClientClimate
             }
         };
     }
-    private static final AttachmentType<Model> MODEL = AttachmentRegistry.create(LFC.id("weather_client_model"),
-        builder -> builder.syncWith(Model.CODEC, AttachmentSyncPredicate.targetOnly()));
+    private record StampedModel(net.minecraft.resources.Identifier dimension, Model value)
+    {
+        static final StreamCodec<io.netty.buffer.ByteBuf, StampedModel> CODEC = StreamCodec.composite(
+            net.minecraft.resources.Identifier.STREAM_CODEC, StampedModel::dimension, Model.CODEC, StampedModel::value, StampedModel::new);
+    }
+    private static final AttachmentType<StampedModel> MODEL = AttachmentRegistry.create(LFC.id("weather_client_model"),
+        builder -> builder.syncWith(StampedModel.CODEC, AttachmentSyncPredicate.targetOnly()));
     private static final AttachmentType<CompoundTag> CLIMATE = AttachmentRegistry.create(LFC.id("weather_client_climate"),
         builder -> builder.syncWith(ByteBufCodecs.COMPOUND_TAG, (target, player) -> {
             if (!(target instanceof LevelChunk chunk)) return false;
@@ -51,24 +56,51 @@ public final class WeatherClientClimate
     {
         static final StreamCodec<io.netty.buffer.ByteBuf, Wind> CODEC = StreamCodec.composite(ByteBufCodecs.VAR_INT, Wind::x, ByteBufCodecs.VAR_INT, Wind::z, Wind::new);
     }
-    private static final AttachmentType<Wind> WIND = AttachmentRegistry.create(LFC.id("weather_client_wind"),
-        builder -> builder.syncWith(Wind.CODEC, AttachmentSyncPredicate.targetOnly()));
+    private record StampedWind(net.minecraft.resources.Identifier dimension, Wind value)
+    {
+        static final StreamCodec<io.netty.buffer.ByteBuf, StampedWind> CODEC = StreamCodec.composite(
+            net.minecraft.resources.Identifier.STREAM_CODEC, StampedWind::dimension, Wind.CODEC, StampedWind::value, StampedWind::new);
+    }
+    private static final AttachmentType<StampedWind> WIND = AttachmentRegistry.create(LFC.id("weather_client_wind"),
+        builder -> builder.syncWith(StampedWind.CODEC, AttachmentSyncPredicate.targetOnly()));
 
     static net.minecraft.world.phys.Vec2 wind(Player player)
     {
-        final Wind wind = ((AttachmentTarget) player).getAttached(WIND);
-        return wind == null ? net.minecraft.world.phys.Vec2.ZERO : new net.minecraft.world.phys.Vec2(wind.x() / 256f, wind.z() / 256f);
+        final StampedWind stamp = ((AttachmentTarget) player).getAttached(WIND);
+        if (stamp == null || !stamp.dimension().equals(player.level().dimension().identifier())) return net.minecraft.world.phys.Vec2.ZERO;
+        final Wind wind = stamp.value();
+        return new net.minecraft.world.phys.Vec2(wind.x() / 256f, wind.z() / 256f);
     }
 
     private static final class ReadCache
     {
-        ChunkAccess chunk;
+        java.lang.ref.WeakReference<ChunkAccess> chunk = new java.lang.ref.WeakReference<>(null);
         CompoundTag source;
         LegacyClimate value;
     }
     private static final ThreadLocal<ReadCache> READ_CACHE = ThreadLocal.withInitial(ReadCache::new);
+    private static final java.util.Set<ChunkAccess> WATCHED = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
-    static Model model(Player player) { return ((AttachmentTarget) player).getAttached(MODEL); }
+    static Model model(Player player)
+    {
+        final StampedModel stamp = ((AttachmentTarget) player).getAttached(MODEL);
+        return stamp != null && stamp.dimension().equals(player.level().dimension().identifier()) ? stamp.value() : null;
+    }
+    static void clearClientCache() { READ_CACHE.remove(); }
+
+    static void invalidateClientChunk(ChunkAccess chunk)
+    {
+        if (READ_CACHE.get().chunk.get() == chunk) READ_CACHE.remove();
+    }
+
+    static void watchClientChunk(ChunkAccess chunk)
+    {
+        invalidateClientChunk(chunk);
+        synchronized (WATCHED)
+        {
+            if (WATCHED.add(chunk)) chunk.onAttachedSet(CLIMATE).register((previous, next) -> invalidateClientChunk(chunk));
+        }
+    }
 
     /** The already-synchronized chunk climate; never requests or loads chunks. */
     static LegacyClimate localClimate(ChunkAccess chunk)
@@ -76,9 +108,9 @@ public final class WeatherClientClimate
         if (chunk == null) return null;
         final CompoundTag source = chunk.getAttached(CLIMATE);
         final ReadCache cache = READ_CACHE.get();
-        if (cache.chunk != chunk || cache.source != source)
+        if (cache.chunk.get() != chunk || cache.source != source)
         {
-            cache.chunk = chunk;
+            cache.chunk = new java.lang.ref.WeakReference<>(chunk);
             cache.source = source;
             cache.value = source == null ? null : LegacyClimate.decode(source).orElse(null);
         }
@@ -87,19 +119,20 @@ public final class WeatherClientClimate
 
     public static void register()
     {
-        ServerChunkEvents.CHUNK_LOAD.register((level, chunk, newlyGenerated) -> {
-            if (!SurvivalWeather.managed(level)) return;
-            GeneratedChunkData.climate(chunk).ifPresent(data -> {
-                CompoundTag tag = new CompoundTag();
-                tag.putByte("status", (byte) 3);
-                tag.putByte("forestType", (byte) data.forestType().ordinal());
-                tag.put("rainfall", data.rainfall().write());
-                tag.put("rainVariance", data.rainfallVariance().write());
-                tag.put("baseGroundwater", data.baseGroundwater().write());
-                tag.put("temperature", data.temperature().write());
-                chunk.setAttached(CLIMATE, tag);
-            });
-        });
+        ServerChunkEvents.CHUNK_LOAD.register((level, chunk, newlyGenerated) -> refreshChunk(level, chunk));
+    }
+
+    /** Fabric sends this attachment after each chunk packet and to current watchers on changes. */
+    static void refreshChunk(net.minecraft.server.level.ServerLevel level, LevelChunk chunk)
+    {
+        if (!SurvivalWeather.managed(level))
+        {
+            chunk.removeAttached(CLIMATE);
+            return;
+        }
+        final var data = GeneratedChunkData.watcherClimate(chunk);
+        if (data.isPresent()) chunk.setAttached(CLIMATE, data.get());
+        else chunk.removeAttached(CLIMATE);
     }
 
     static void syncPlayer(ServerPlayer player)
@@ -108,8 +141,7 @@ public final class WeatherClientClimate
         Model next;
         if (SurvivalWeather.managed(level))
         {
-            var region = Geology.region(level);
-            float scale = region.settings == null ? CalendarDate.TEMPERATURE_SCALE : region.settings.temperatureScale();
+            float scale = ClimateModels.get(level).hemisphereScale();
             long seed = WeatherSchedule.climateSeed(level.getSeed());
             var date = CalendarSystem.now(level);
             long segmentId = Math.floorDiv(date.ticks(), 66_000L), day = date.ticks() / CalendarDate.DAY;
@@ -121,11 +153,13 @@ public final class WeatherClientClimate
         }
         else next = new Model(false, false, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, CalendarDate.TEMPERATURE_SCALE, 0, 0);
         AttachmentTarget target = (AttachmentTarget) player;
-        if (!next.equals(target.getAttached(MODEL))) target.setAttached(MODEL, next);
+        final StampedModel stamp = new StampedModel(level.dimension().identifier(), next);
+        if (!stamp.equals(target.getAttached(MODEL))) target.setAttached(MODEL, stamp);
         final var now = CalendarSystem.now(level);
         final var blowing = SurvivalWeather.wind(level, player.blockPosition(), now.ticks(), now.daysInMonth());
         final Wind wind = new Wind(Math.round(blowing.x * 256), Math.round(blowing.y * 256));
-        if (!wind.equals(target.getAttached(WIND))) target.setAttached(WIND, wind);
+        final StampedWind stampWind = new StampedWind(level.dimension().identifier(), wind);
+        if (!stampWind.equals(target.getAttached(WIND))) target.setAttached(WIND, stampWind);
     }
 
     /** Weather at one position. Positive intensity means that rain or snow falls there. */

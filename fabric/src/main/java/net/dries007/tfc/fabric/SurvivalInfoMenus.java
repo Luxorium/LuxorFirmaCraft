@@ -74,9 +74,10 @@ final class SurvivalInfoMenus
         player.openMenu(new SimpleMenuProvider((id, inventory, owner) -> new SurvivalInfoMenu(id, inventory, page), Component.translatable(page.title)));
     }
 
-    private static void stackFood(ServerPlayer player, Stack packet)
+    static void stackFood(ServerPlayer player, Stack packet)
     {
-        if (!(player.containerMenu instanceof SurvivalInfoMenu menu) || menu.containerId != packet.containerId()
+        if (!player.canInteractWithLevel()) return;
+        if (!(player.containerMenu instanceof SurvivalInfoMenu menu) || !menu.stillValid(player) || menu.containerId != packet.containerId()
             || packet.slotIndex() < 0 || packet.slotIndex() >= menu.slots.size()) return;
         final Slot targetSlot = menu.getSlot(packet.slotIndex());
         if (!targetSlot.mayPickup(player)) return;

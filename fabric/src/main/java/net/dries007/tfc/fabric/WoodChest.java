@@ -5,6 +5,7 @@
  */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -53,7 +54,6 @@ import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.MapColor;
 import net.dries007.tfc.fabric.common.component.size.ItemSizeManager;
-import net.dries007.tfc.fabric.common.component.size.Size;
 
 final class WoodChest extends ChestBlock
 {
@@ -170,7 +170,7 @@ final class WoodChest extends ChestBlock
         @Override public void preRemoveSideEffects(BlockPos pos, BlockState state)
         { if (unresolved == null) super.preRemoveSideEffects(pos, state); }
 
-        @Override public boolean canPlaceItem(int slot, ItemStack stack) { return valid(stack); }
+        @Override public boolean canPlaceItem(int slot, ItemStack stack) { return valid(stack, level != null && level.isClientSide()); }
         @Override protected AbstractContainerMenu createMenu(int id, Inventory inventory)
         {
             if (level instanceof net.minecraft.server.level.ServerLevel server) PestAnimal.opened(server, worldPosition, this, inventory.player);
@@ -186,14 +186,15 @@ final class WoodChest extends ChestBlock
         }
     }
 
-    private static boolean valid(ItemStack stack)
+    private static boolean valid(ItemStack stack, boolean client)
     {
-        return ItemSizeManager.get(stack).getSize(stack).isEqualOrSmallerThan(Size.LARGE);
+        return ItemSizeManager.get(stack).getSize(stack).isEqualOrSmallerThan((client ? TFCConfig.CLIENT_SERVER : TFCConfig.SERVER).chestMaximumItemSize.get());
     }
 
     static final class RestrictedMenu extends ChestMenu
     {
-        RestrictedMenu(MenuType<?> type, int id, Inventory inventory, Container chest, int rows) { super(type, id, inventory, chest, rows); }
+        private final boolean client;
+        RestrictedMenu(MenuType<?> type, int id, Inventory inventory, Container chest, int rows) { super(type, id, inventory, chest, rows); client = inventory.player.level().isClientSide(); }
         @Override public ItemStack quickMoveStack(Player player, int index)
         {
             Slot slot = slots.get(index);
@@ -206,7 +207,7 @@ final class WoodChest extends ChestBlock
             {
                 slot = new Slot(slot.container, slot.getContainerSlot(), slot.x, slot.y, Slot.Section.CONTAINER)
                 {
-                    @Override public boolean mayPlace(ItemStack stack) { return super.mayPlace(stack) && valid(stack); }
+                    @Override public boolean mayPlace(ItemStack stack) { return super.mayPlace(stack) && valid(stack, client); }
                 };
             }
             return super.addSlot(slot);

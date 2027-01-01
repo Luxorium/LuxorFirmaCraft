@@ -6,6 +6,7 @@
 
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.registry.FlammableBlockRegistry;
 import java.util.IdentityHashMap;
@@ -234,7 +235,7 @@ final class Wood
 
     static boolean isLeaves(BlockState state) { return state.getBlock() instanceof Leaves; }
 
-    private static final class Leaves extends Block implements WoodWater
+    private static final class Leaves extends Block implements WoodWater, FoliageBlock
     {
         private static final IntegerProperty DISTANCE = IntegerProperty.create("distance", 1, 10);
         private static final BooleanProperty PERSISTENT = BlockStateProperties.PERSISTENT;
@@ -295,7 +296,8 @@ final class Wood
             }
             if (distance == 10 && !state.getValue(PERSISTENT))
             {
-                decay(state, level, pos, random);
+                if (!TFCConfig.SERVER.enableLeavesDecaySlowly.get()) decay(state, level, pos, random);
+                else if (state.getValue(DISTANCE) != 10) level.setBlockAndUpdate(pos, state.setValue(DISTANCE, 10));
             }
             else if (distance == 10)
             {

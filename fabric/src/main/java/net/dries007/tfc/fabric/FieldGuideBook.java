@@ -158,6 +158,13 @@ final class FieldGuideBook
     {
         if (key.equals("jugCapacity"))
             return Component.translatable("tfc.tooltip.fluid_units", JugConfig.get().jugCapacity());
+        if (key.equals("woodenBucketCapacity"))
+            return Component.translatable("tfc.tooltip.fluid_units", TFCBucketConfig.get().woodenCapacity());
+        if (key.equals("metalBucketCapacity"))
+            return Component.translatable("tfc.tooltip.fluid_units", TFCBucketConfig.get().metalCapacity());
+        if (key.equals("candleTicks")) return duration(net.dries007.tfc.fabric.config.TFCConfig.CLIENT_SERVER.candleTicks.get());
+        if (key.equals("composterTicks")) return duration(net.dries007.tfc.fabric.config.TFCConfig.CLIENT_SERVER.composterTicks.get());
+        if (key.equals("jackOLanternTicks")) return duration(net.dries007.tfc.fabric.config.TFCConfig.CLIENT_SERVER.jackOLanternTicks.get());
         if (key.equals("pitKilnTicks")) return duration(PotteryKiln.burnTimeTicks());
         if (key.equals("pitKilnTemperature")) return heatTemperature(PotteryKiln.maxTemperature(), true);
         if (key.equals("pitKilnHeat")) return heat(PotteryKiln.maxTemperature());
@@ -215,7 +222,7 @@ final class FieldGuideBook
         return fallback == null ? Component.literal("[UNKNOWN CONFIG: " + key + "]") : fallback;
     }
 
-    private static Component duration(long ticks)
+    static Component duration(long ticks)
     {
         if (ticks <= 0) return Component.translatable("tfc.field_guide.indefinitely");
         final var client = net.minecraft.client.Minecraft.getInstance();
@@ -225,9 +232,9 @@ final class FieldGuideBook
             final var clock = client.level.clockManager().getInstance(client.level.registryAccess().getOrThrow(net.minecraft.world.clock.WorldClocks.OVERWORLD));
             if (Float.isFinite(clock.rate()) && clock.rate() > 0) rate = clock.rate();
         }
-        final double calendarTicks = ticks * (double) rate;
-        return calendarTicks >= CalendarDate.DAY ? Component.translatable("tfc.tooltip.time_delta_days", Math.round(calendarTicks / CalendarDate.DAY))
-            : Component.translatable("tfc.field_guide.hours", Math.round(calendarTicks / CalendarDate.HOUR));
+        final int month = client.player == null ? CalendarDate.DEFAULT_MONTH_LENGTH
+            : CalendarSystem.clientDate(client.player).map(CalendarDate::daysInMonth).orElse(CalendarDate.DEFAULT_MONTH_LENGTH);
+        return SurvivalClient.timeDelta(Math.round(ticks * (double) rate), month);
     }
 
     static Component heatTemperature(float temperature, boolean numericForColor)
@@ -342,6 +349,24 @@ final class FieldGuideBook
     {
         final Identifier id = Identifier.tryParse(name);
         if (id == null) return new JsonObject();
+        final var level = net.minecraft.client.Minecraft.getInstance().level;
+        if (level != null)
+        {
+            for (var holder : level.recipeAccess().getSynchronizedRecipes().recipes())
+            {
+                if (!holder.id().identifier().equals(id)) continue;
+                final var value = holder.value();
+                if (value instanceof FirepitHeatingRecipe heating) return heatingRecipe(heating);
+                if (!(value instanceof AnvilRecipe || value instanceof WeldingRecipe || value instanceof BarrelMachineRecipe
+                    || value instanceof GlassworkingRecipe || value instanceof LoomMachineRecipe || value instanceof PotteryQuernRecipe
+                    || value instanceof ScrapingRecipe || value instanceof KnappingRecipe
+                    || value instanceof AdvancedShapelessRecipe || value instanceof net.minecraft.world.item.crafting.ShapedRecipe
+                    || value instanceof net.minecraft.world.item.crafting.ShapelessRecipe)) break;
+                final JsonObject live = encodeRecipe(value, level.registryAccess());
+                if (live != null) return live;
+                break;
+            }
+        }
         if (id.getNamespace().equals("minecraft"))
         {
             final var source = net.minecraft.client.Minecraft.getInstance().getVanillaPackResources().fullResources()
@@ -360,6 +385,45 @@ final class FieldGuideBook
         if (!id.getNamespace().equals("tfc")) return new JsonObject();
         final Identifier file = LFC.id("field_guide/recipe/" + id.getPath() + ".json");
         return resources.getResource(file).isPresent() ? read(file) : new JsonObject();
+    }
+
+    static JsonObject heatingRecipe(FirepitHeatingRecipe recipe)
+    {
+        final JsonObject json = new JsonObject();
+        json.addProperty("type", "tfc:heating");
+        json.addProperty("temperature", recipe.temperature());
+        final var ingredients = new com.google.gson.JsonArray();
+        for (String ingredient : recipe.ingredients())
+            ingredients.add(ingredient.startsWith("@json:") ? JsonParser.parseString(ingredient.substring(6)) : new com.google.gson.JsonPrimitive(ingredient));
+        json.add("ingredient", ingredients);
+        final var output = recipe.output();
+        if (!output.item().isBlank())
+        {
+            final JsonObject item = new JsonObject();
+            item.addProperty("id", output.item()); item.addProperty("count", output.count());
+            json.add("result_item", item);
+        }
+        if (!output.fluid().isBlank())
+        {
+            final JsonObject fluid = new JsonObject();
+            fluid.addProperty("id", output.fluid()); fluid.addProperty("amount", output.amount());
+            json.add("result_fluid", fluid);
+        }
+        return json;
+    }
+
+    static JsonObject encodeRecipe(net.minecraft.world.item.crafting.Recipe<?> recipe, net.minecraft.core.RegistryAccess registries)
+    {
+        try
+        {
+            final var encoded = net.minecraft.world.item.crafting.Recipe.DIRECT_CODEC
+                .encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), recipe).result().orElse(null);
+            return encoded != null && encoded.isJsonObject() ? encoded.getAsJsonObject() : null;
+        }
+        catch (RuntimeException error)
+        {
+            return null;
+        }
     }
 
     static String label(String id)

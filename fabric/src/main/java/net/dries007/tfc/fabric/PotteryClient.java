@@ -25,7 +25,6 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import java.util.function.IntFunction;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 final class PotteryClient implements BlockEntityRenderer<PotteryKiln.KilnData, PotteryClient.State>
@@ -43,6 +42,8 @@ final class PotteryClient implements BlockEntityRenderer<PotteryKiln.KilnData, P
         PotteryQuernClient.register();
     }
 
+    @Override public int getViewDistance() { return 24; }
+
     private PotteryClient(BlockEntityRendererProvider.Context context)
     {
         models = context.itemModelResolver();
@@ -53,6 +54,8 @@ final class PotteryClient implements BlockEntityRenderer<PotteryKiln.KilnData, P
         final ItemStackRenderState[] items = new ItemStackRenderState[4];
         boolean large;
         final float[] rotations = new float[4];
+        final boolean[] custom = new boolean[4], flat = new boolean[4], shield = new boolean[4], anvil = new boolean[4];
+        float positionOffset;
 
         State()
         {
@@ -77,21 +80,29 @@ final class PotteryClient implements BlockEntityRenderer<PotteryKiln.KilnData, P
     static void extractItems(ItemModelResolver models, BlockEntity entity, State state, IntFunction<ItemStack> items, boolean large)
     {
         state.large = large;
+        final var pos = entity.getBlockPos();
+        state.positionOffset = (pos.getX() % 2 == 0 ? -0.001f : 0f) + (pos.getZ() % 2 == 0 ? -0.002f : 0f);
         for (int i = 0; i < 4; i++)
         {
             final ItemStack stack = items.apply(i);
             state.items[i].clear();
+            state.custom[i] = state.flat[i] = state.shield[i] = state.anvil[i] = false;
             if (stack.isEmpty()) continue;
             final var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
             final String name = id.getPath();
             ItemStack display = stack;
             if (id.getNamespace().equals(LFC.MOD_ID) && (name.startsWith("ceramic/") && !name.contains("large_vessel") && !name.endsWith("flower_pot") && (name.endsWith("jug") || name.endsWith("pot") || name.endsWith("vessel"))
-                || name.startsWith("jar/") || name.equals("empty_jar") || name.equals("empty_jar_with_lid")))
+                || name.startsWith("jar/") || name.equals("empty_jar") || name.equals("empty_jar_with_lid") || name.equals("wrought_iron_grill")))
             {
                 display = stack.copy();
                 display.set(DataComponents.ITEM_MODEL, LFC.id("placed/" + name));
+                state.custom[i] = true;
             }
-            models.updateForTopItem(state.items[i], display, ItemDisplayContext.FIXED, entity.getLevel(), null, i);
+            state.flat[i] = stack.getItem() instanceof net.minecraft.world.item.ShieldItem
+                || stack.getItem() instanceof net.minecraft.world.item.TridentItem || stack.getItem() instanceof KnappingTools.Javelin;
+            state.shield[i] = id.getNamespace().equals(LFC.MOD_ID) && name.startsWith("metal/shield/");
+            state.anvil[i] = id.getNamespace().equals(LFC.MOD_ID) && name.startsWith("metal/anvil/");
+            models.updateForTopItem(state.items[i], display, ItemDisplayContext.NONE, entity.getLevel(), null, i);
         }
     }
 
@@ -107,18 +118,31 @@ final class PotteryClient implements BlockEntityRenderer<PotteryKiln.KilnData, P
         {
             final ItemStackRenderState item = state.items[i];
             if (item.isEmpty()) continue;
-            final float x = state.large ? 0.5f : 0.75f - (i % 2) * 0.5f;
-            final float z = state.large ? 0.5f : 0.75f - (i / 2) * 0.5f;
-            final AABB box = item.getModelBoundingBox();
-            final boolean flat = !item.usesBlockLight();
-            final double width = Math.max(box.getXsize(), flat ? box.getYsize() : box.getZsize());
-            final float scale = (float) Math.min(1, (state.large ? 0.95 : 0.45) / Math.max(width, 0.01));
+            final int slotX = i % 2 == 0 ? 1 : 0, slotZ = i < 2 ? 1 : 0;
             pose.pushPose();
-            pose.translate(x, 0.002f, z);
-            pose.scale(scale, scale, scale);
-            pose.rotateDegrees(Axis.YP, state.rotations[i]);
-            if (flat) pose.rotateDegrees(Axis.XP, 90);
-            pose.translate(-box.getCenter().x(), flat ? -box.getCenter().y() : -box.minY, flat ? -box.maxZ : -box.getCenter().z());
+            if (state.custom[i])
+            {
+                // Item models are centered by NONE; compensate to draw the source block model at its corner.
+                pose.translate((state.large ? 0 : slotX * .5) + .5, .5 - .0001, (state.large ? 0 : slotZ * .5) + .5);
+            }
+            else
+            {
+                final boolean flat = state.flat[i] || !item.usesBlockLight();
+                if (state.large)
+                {
+                    pose.translate(.5, (flat ? .03125 : .25) + state.positionOffset, .5);
+                }
+                else
+                {
+                    pose.translate(.25 + slotX * .5, flat ? .03125 : .125, .25 + slotZ * .5);
+                    pose.scale(.5f, .5f, .5f);
+                    pose.translate(0, i * -.0001f, 0);
+                }
+                if (flat) { pose.rotateDegrees(Axis.XP, 90); pose.rotateDegrees(Axis.ZP, state.rotations[i]); }
+                else pose.rotateDegrees(Axis.YP, state.rotations[i]);
+                if (state.shield[i]) pose.scale(.5f, .5f, .5f);
+                if (state.anvil[i]) pose.translate(0, .125, 0);
+            }
             item.submit(pose, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, 0);
             pose.popPose();
         }

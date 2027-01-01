@@ -5,6 +5,8 @@
  */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.ServerConfig;
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -30,7 +32,7 @@ import net.minecraft.world.entity.projectile.arrow.ThrownTrident;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
-/** Persistent forging quality, using the upstream component format and default bonuses. */
+/** Persistent forging quality, using the upstream component format and server-defined bonuses. */
 public record ForgingBonus(Grade type, Optional<String> author)
 {
     public enum Grade implements StringRepresentable
@@ -44,17 +46,18 @@ public record ForgingBonus(Grade type, Optional<String> author)
         @Override
         public String getSerializedName() { return name().toLowerCase(Locale.ROOT); }
 
-        public float efficiency() { return 1f + (1.8f - 1f) * (ordinal() * 0.25f); }
-        public float durability() { return 0.5f * (ordinal() * 0.25f); }
-        public float damage() { return 1f + (1.5f - 1f) * (ordinal() * 0.25f); }
+        public float efficiency() { return efficiency(TFCConfig.SERVER); }
+        float efficiency(ServerConfig config) { return 1f + (config.anvilMaxEfficiencyMultiplier.get().floatValue() - 1f) * (ordinal() * 0.25f); }
+        public float durability() { return TFCConfig.SERVER.anvilMaxDurabilityMultiplier.get().floatValue() * (ordinal() * 0.25f); }
+        public float damage() { return 1f + (TFCConfig.SERVER.anvilMaxDamageMultiplier.get().floatValue() - 1f) * (ordinal() * 0.25f); }
 
-        /** Upstream default anvil thresholds, ordered from best to worst. */
+        /** Upstream anvil thresholds, ordered from best to worst. */
         public static Grade byRatio(float ratio)
         {
-            if (ratio < 1.5f) return PERFECT;
-            if (ratio < 2f) return EXPERT;
-            if (ratio < 5f) return WELL;
-            if (ratio < 10f) return MODEST;
+            if (ratio < TFCConfig.SERVER.anvilPerfectlyForgedThreshold.get()) return PERFECT;
+            if (ratio < TFCConfig.SERVER.anvilExpertForgedThreshold.get()) return EXPERT;
+            if (ratio < TFCConfig.SERVER.anvilWellForgedThreshold.get()) return WELL;
+            if (ratio < TFCConfig.SERVER.anvilModestlyForgedThreshold.get()) return MODEST;
             return NONE;
         }
     }
@@ -140,7 +143,7 @@ public record ForgingBonus(Grade type, Optional<String> author)
 
     public static float miningSpeed(Player player, float speed)
     {
-        return speed * get(player.getMainHandItem()).efficiency();
+        return speed * get(player.getMainHandItem()).efficiency(TFCConfig.server(player.level()));
     }
 
     public static float damage(DamageSource source, float amount)

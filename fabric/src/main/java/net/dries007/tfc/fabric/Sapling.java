@@ -6,6 +6,7 @@
 
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
@@ -26,23 +27,15 @@ final class Sapling extends WildPlant implements EntityBlock
 {
     static BlockEntityType<Data> type;
     private final String species;
-    private final long growthTicks;
-    long growthTicks() { return growthTicks; }
+    final net.dries007.tfc.fabric.config.Wood wood;
+    long growthTicks() { return TFCConfig.SERVER.saplingTicks(wood); }
 
     Sapling(Properties properties, String species)
     {
         super(properties, species);
         registerDefaultState(defaultBlockState().setValue(BlockStateProperties.STAGE, 0));
         this.species = species;
-        final int days = switch (species)
-        {
-            case "acacia", "willow" -> 11;
-            case "aspen", "blackwood", "mangrove", "rosewood", "sycamore" -> 8;
-            case "hickory", "oak" -> 10;
-            case "sequoia" -> 18;
-            default -> 7;
-        };
-        growthTicks = (long) days * CalendarDate.DAY;
+        wood = net.dries007.tfc.fabric.config.Wood.valueOf(species.toUpperCase(java.util.Locale.ROOT));
     }
 
     @Override
@@ -78,7 +71,7 @@ final class Sapling extends WildPlant implements EntityBlock
     {
         if (level.getMaxLocalRawBrightness(pos.above()) < 9 || random.nextInt(7) != 0
             || !level.hasChunksAt(pos.offset(-1, 0, -1), pos.offset(1, 0, 1))) return;
-        if (level.getBlockEntity(pos) instanceof Data data && data.elapsed(level) > growthTicks)
+        if (level.getBlockEntity(pos) instanceof Data data && data.elapsed(level) > growthTicks())
             ForestTrees.grow(species, level, pos, random);
     }
 

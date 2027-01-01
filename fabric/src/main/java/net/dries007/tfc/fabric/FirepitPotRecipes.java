@@ -21,6 +21,7 @@ final class FirepitPotRecipes
     private static volatile List<Recipe> recipes = List.of();
     static void register()
     {
+        PotOutput.bootstrap();
         PotMachineRecipe.register();
         ServerLifecycleEvents.SERVER_STARTING.register(FirepitPotRecipes::refresh);
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resources, success) -> { if (success) refresh(server); });

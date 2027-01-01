@@ -1,6 +1,8 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.minecraft.world.entity.ai.Brain;
+import net.minecraft.world.entity.schedule.Activity;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -45,7 +47,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.storage.ValueInput;
@@ -62,7 +63,16 @@ class WildPredators extends AgeableMob
     private static final TagKey<EntityType<?>> PREY=TagKey.create(Registries.ENTITY_TYPE,LFC.id("hunted_by_land_predators"));
     final AnimationState sleepingAnimation=new AnimationState(),attackingAnimation=new AnimationState();
     BlockPos home;
-    int wakeTicks,passiveTicks,huntedTicks;
+    int passiveTicks,huntedTicks;
+
+    @Override protected Brain<WildPredators> makeBrain(Brain.Packed packed) { return TFCBrain.predator(this, packed); }
+    @Override @SuppressWarnings("unchecked") public Brain<WildPredators> getBrain() { return (Brain<WildPredators>) super.getBrain(); }
+    int wakeTicks() { return getBrain().getMemory(TFCBrain.WAKEUP_TICKS).orElse(0); }
+    void wakeFor(int ticks)
+    {
+        if (ticks > 0) getBrain().setMemory(TFCBrain.WAKEUP_TICKS, ticks);
+        else getBrain().eraseMemory(TFCBrain.WAKEUP_TICKS);
+    }
     private int stuckTicks;
     private String spawnType;
     static void register()
@@ -90,7 +100,11 @@ class WildPredators extends AgeableMob
     boolean male(){return entityData.get(MALE);}
     boolean feline(){return !species().endsWith("_bear") && !(this instanceof PackPredator) && !(this instanceof CrocodileAnimal);}
     boolean diurnal(){return species().endsWith("_bear");}
-    boolean restHours(){long day=Math.floorMod(level().getOverworldClockTime(),24000);return diurnal()?day>=11000:day<11000;}
+    boolean restHours()
+    {
+        final var schedule = diurnal() ? TFCBrain.Schedule.DIURNAL : TFCBrain.Schedule.NOCTURNAL;
+        return schedule.at(level().getOverworldClockTime()) == Activity.REST;
+    }
     @Override protected PathNavigation createNavigation(Level level){return feline()?new WallClimberNavigation(this,level):super.createNavigation(level);}
     @Override public boolean onClimbable(){return feline()&&entityData.get(CLIMBING);}
     @Override protected void defineSynchedData(SynchedEntityData.Builder b){super.defineSynchedData(b);b.define(MALE,true);b.define(SLEEPING,false);b.define(CLIMBING,false);}
@@ -119,7 +133,7 @@ class WildPredators extends AgeableMob
     {
         super.addAdditionalSaveData(out);out.putBoolean("male",male());out.putBoolean("baby",isBaby());out.putBoolean("sleeping",isSleeping());
         if(home!=null){out.putInt("lfc_home_x",home.getX());out.putInt("lfc_home_y",home.getY());out.putInt("lfc_home_z",home.getZ());}
-        out.putInt("lfc_wake_ticks",wakeTicks);out.putInt("lfc_passive_ticks",passiveTicks);out.putInt("lfc_hunted_ticks",huntedTicks);
+        out.putInt("lfc_wake_ticks",wakeTicks());out.putInt("lfc_passive_ticks",passiveTicks);out.putInt("lfc_hunted_ticks",huntedTicks);
         if(spawnType!=null)out.putString("neoforge:spawn_type",spawnType);
     }
     @Override protected void readAdditionalSaveData(ValueInput in)
@@ -127,7 +141,7 @@ class WildPredators extends AgeableMob
         super.readAdditionalSaveData(in);entityData.set(MALE,in.getBooleanOr("male",true));setBaby(in.getBooleanOr("baby",isBaby()));sleeping(in.getBooleanOr("sleeping",false));spawnType=in.getString("neoforge:spawn_type").orElse(null);
         if(in.getInt("lfc_home_x").isPresent())home=new BlockPos(in.getIntOr("lfc_home_x",0),in.getIntOr("lfc_home_y",0),in.getIntOr("lfc_home_z",0));
         else home=in.childOrEmpty("Brain").childOrEmpty("memories").childOrEmpty("minecraft:home").read("value",GlobalPos.CODEC).filter(global->global.dimension().equals(level().dimension())).map(GlobalPos::pos).orElse(null);
-        wakeTicks=in.getIntOr("lfc_wake_ticks",0);passiveTicks=in.getIntOr("lfc_passive_ticks",0);huntedTicks=in.getIntOr("lfc_hunted_ticks",0);
+        wakeFor(in.getIntOr("lfc_wake_ticks",wakeTicks()));passiveTicks=in.getIntOr("lfc_passive_ticks",0);huntedTicks=in.getIntOr("lfc_hunted_ticks",0);
     }
     @Override protected boolean canRide(net.minecraft.world.entity.Entity vehicle) { return !(vehicle instanceof net.minecraft.world.entity.vehicle.boat.AbstractBoat) && super.canRide(vehicle); }
     @Override public void tick()
@@ -141,7 +155,9 @@ class WildPredators extends AgeableMob
         else if(level() instanceof ServerLevel server)
         {
             if(feline())entityData.set(CLIMBING,horizontalCollision);
-            if(wakeTicks>0)--wakeTicks;if(passiveTicks>0)--passiveTicks;if(huntedTicks>0)--huntedTicks;
+            getBrain().tick(server, this);
+            if (wakeTicks() > 0) wakeFor(wakeTicks() - 1);
+            if(passiveTicks>0)--passiveTicks;if(huntedTicks>0)--huntedTicks;
             if(isBaby()&&level().getGameTime()%4000==0&&random.nextInt(2000)==0)setBaby(false);
             if(getHealth()<5){passiveTicks=Math.max(passiveTicks,200);setTarget(null);}
             if(getTarget()!=null && blockPosition().distSqr(home())>6400)setTarget(null);
@@ -149,8 +165,8 @@ class WildPredators extends AgeableMob
             if(tickCount%20==0)
             {
                 boolean rest=restHours(), disturbed=isInWater() || blockPosition().distSqr(home())>25 || !level().getEntitiesOfClass(LivingEntity.class,getBoundingBox(),e->e!=this&&e.isAlive()&&!e.isSpectator()&&canAttack(e)).isEmpty();
-                if(isSleeping() && (!rest || disturbed || getTarget()!=null)) {sleeping(false);if(disturbed)wakeTicks=100;}
-                if(rest && !isSleeping() && !disturbed && wakeTicks==0 && getTarget()==null && blockPosition().distSqr(home())<25)sleeping(true);
+                if(isSleeping() && (!rest || disturbed || getTarget()!=null)) {sleeping(false);if(disturbed)wakeFor(100);}
+                if(rest && !isSleeping() && !disturbed && wakeTicks()==0 && getTarget()==null && blockPosition().distSqr(home())<25)sleeping(true);
                 if(getTarget()==null && (rest||followsPack()))findNewHome();
                 // Give up on something that could not be reached for ten seconds.
                 final var path=getNavigation().getPath();
@@ -162,7 +178,7 @@ class WildPredators extends AgeableMob
     @Override public boolean hurtServer(ServerLevel server,DamageSource source,float amount)
     {
         boolean hurt=super.hurtServer(server,source,amount);
-        if(hurt){sleeping(false);wakeTicks=100;passiveTicks=0;huntedTicks=0;
+        if(hurt){sleeping(false);wakeFor(100);passiveTicks=0;huntedTicks=0;
             if(source.getDirectEntity() instanceof LivingEntity attacker && !(attacker instanceof Player p && (p.isCreative()||p.isSpectator())))setTarget(attacker);}
         return hurt;
     }
@@ -198,7 +214,7 @@ class WildPredators extends AgeableMob
         targetSelector.addGoal(3,new NearestAttackableTargetGoal<>(this,LivingEntity.class,10,true,false,(prey,server)->canHunt()&&!prey.isInWater()&&prey.getType().builtInRegistryHolder().is(PREY)));
     }
     /** While it should be asleep, a predator only hunts if something woke it. */
-    boolean canHunt(){return !isBaby()&&(!restHours()||wakeTicks>0)&&!isSleeping()&&passiveTicks<=0&&huntedTicks<=0;}
+    boolean canHunt(){return !isBaby()&&(!restHours()||wakeTicks()>0)&&!isSleeping()&&passiveTicks<=0&&huntedTicks<=0;}
     String soundName(){return feline()?(species().equals("panther")?"cougar":species()):"bear";}
     SoundEvent sound(String event){return BuiltInRegistries.SOUND_EVENT.getValue(LFC.id("entity."+soundName()+"."+event));}
     @Override protected SoundEvent getAmbientSound(){return sound(isSleeping()?"sleep":"ambient");}

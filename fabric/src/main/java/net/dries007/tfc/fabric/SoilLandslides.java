@@ -46,6 +46,14 @@ public final class SoilLandslides
         for (Direction direction : Direction.values()) schedule(level, pos.relative(direction), data);
     }
 
+    public static boolean replacesVanillaFall(ServerLevel level, BlockPos pos, BlockState state)
+    {
+        if (StoneRecipe.find(level, StoneRecipe.Kind.LANDSLIDE, state, null) == null) return false;
+        // Also covers vanilla ticks that were already queued when a world or its recipes loaded.
+        defer(level, pos);
+        return true;
+    }
+
     /** Retain an overdue direct landslide check until neighboring chunks load. */
     static void defer(ServerLevel level,BlockPos pos)
     {

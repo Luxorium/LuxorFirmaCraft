@@ -23,7 +23,7 @@ public abstract class WorldPresetsMixin
     @Inject(method = "createNormalWorldDimensions", at = @At("HEAD"), cancellable = true)
     private static void useTFCWorldAsDefault(HolderLookup.Provider registries, CallbackInfoReturnable<WorldDimensions> cir)
     {
-        registries.lookupOrThrow(Registries.WORLD_PRESET).get(Geology.PRESET)
+        registries.lookupOrThrow(Registries.WORLD_PRESET).get(Geology.defaultPreset())
             .ifPresent(preset -> cir.setReturnValue(preset.value().createWorldDimensions()));
     }
 }

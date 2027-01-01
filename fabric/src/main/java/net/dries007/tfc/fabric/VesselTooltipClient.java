@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.ClientTooltipComponentCallback;
@@ -24,6 +25,7 @@ final class VesselTooltipClient implements ClientTooltipComponent
     private final List<ItemStack> items;
     private final int columns,rows;
     private final boolean hidden,unknown;
+    private final List<Component> lines = new ArrayList<>();
     static void register()
     { ClientTooltipComponentCallback.EVENT.register(tooltip -> tooltip instanceof VesselTooltip data ? new VesselTooltipClient(data) : null); }
     private VesselTooltipClient(VesselTooltip data)
@@ -70,14 +72,24 @@ final class VesselTooltipClient implements ClientTooltipComponent
         while(found.size()<columns*rows)found.add(ItemStack.EMPTY);
         boolean empty=found.stream().allMatch(ItemStack::isEmpty);
         hidden=notInventory || (!bad && empty); unknown=bad;items=List.copyOf(found.subList(0,columns*rows));
+        if (!hidden && unknown) lines.add(UNSUPPORTED);
+        else if (!hidden && !TFCConfig.CLIENT.displayItemContentsAsImages.get())
+            for (var item : items)
+                if (!item.isEmpty()) lines.add(Component.literal(item.getCount() + " × ").append(item.getHoverName()));
     }
-    @Override public int getHeight(Font font){return hidden?0:unknown?font.lineHeight:rows*18+6;}
-    @Override public int getWidth(Font font){return hidden?0:unknown?font.width(UNSUPPORTED):columns*18+2;}
-    @Override public void extractText(GuiGraphicsExtractor g,Font font,int x,int y)
-    { if(!hidden && unknown)g.text(font,UNSUPPORTED,x,y,0xffaaaaaa,false); }
+    @Override public int getHeight(Font font) { return hidden ? 0 : lines.isEmpty() ? rows * 18 + 6 : lines.size() * font.lineHeight; }
+    @Override public int getWidth(Font font) { return hidden ? 0 : lines.isEmpty() ? columns * 18 + 2 : lines.stream().mapToInt(font::width).max().orElse(0); }
+    @Override public void extractText(GuiGraphicsExtractor g, Font font, int x, int y)
+    {
+        for (var line : lines)
+        {
+            g.text(font, line, x, y, 0xffaaaaaa, false);
+            y += font.lineHeight;
+        }
+    }
     @Override public void extractImage(Font font,int x,int y,int width,int height,GuiGraphicsExtractor graphics)
     {
-        if(hidden || unknown)return;
+        if (hidden || !lines.isEmpty()) return;
         graphics.fill(x,y+2,x+columns*18+2,y+rows*18+4,0xffc6c6c6);
         for(int i=0;i<items.size();i++)
         {

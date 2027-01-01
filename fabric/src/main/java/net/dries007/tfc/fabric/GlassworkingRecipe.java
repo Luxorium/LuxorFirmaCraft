@@ -29,22 +29,33 @@ record GlassworkingRecipe(Batch batch, List<Identifier> operations, Result resul
             return id != null && !stack.isEmpty() && (item.isEmpty() ? stack.is(TagKey.create(Registries.ITEM, id)) : id.equals(BuiltInRegistries.ITEM.getKey(stack.getItem())));
         }
     }
-    record Result(String id, int count)
+    record Result(String id, int count, net.minecraft.core.component.DataComponentPatch components)
     {
         static final Codec<Result> CODEC = RecordCodecBuilder.create(i -> i.group(
-            Codec.STRING.fieldOf("id").forGetter(Result::id), Codec.INT.optionalFieldOf("count", 1).forGetter(Result::count)).apply(i, Result::new));
+            Codec.STRING.fieldOf("id").forGetter(Result::id), Codec.INT.optionalFieldOf("count", 1).forGetter(Result::count),
+            net.minecraft.core.component.DataComponentPatch.CODEC.optionalFieldOf("components", net.minecraft.core.component.DataComponentPatch.EMPTY).forGetter(Result::components)).apply(i, Result::new));
         ItemStack create()
         {
             Identifier name = Identifier.tryParse(id);
-            return name == null || count <= 0 ? ItemStack.EMPTY : BuiltInRegistries.ITEM.getOptional(name).map(item -> new ItemStack(item, count)).orElse(ItemStack.EMPTY);
+            if (name == null || count <= 0) return ItemStack.EMPTY;
+            return BuiltInRegistries.ITEM.getOptional(name).map(item -> {
+                ItemStack stack = new ItemStack(item, count);
+                stack.applyComponents(components);
+                return stack;
+            }).orElse(ItemStack.EMPTY);
         }
     }
     static final RecipeType<GlassworkingRecipe> TYPE = new RecipeType<>() {};
     private static final MapCodec<GlassworkingRecipe> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
         Batch.CODEC.fieldOf("batch").forGetter(GlassworkingRecipe::batch),
-        Identifier.CODEC.listOf().fieldOf("operations").forGetter(GlassworkingRecipe::operations),
+        GlassOperation.ID_CODEC.listOf(0, 24).fieldOf("operations").forGetter(GlassworkingRecipe::operations),
         Result.CODEC.fieldOf("result").forGetter(GlassworkingRecipe::result)).apply(i, GlassworkingRecipe::new));
-    private static final RecipeSerializer<GlassworkingRecipe> SERIALIZER = new RecipeSerializer<>(CODEC, ByteBufCodecs.fromCodecWithRegistriesTrusted(CODEC.codec()));
+    private static final RecipeSerializer<GlassworkingRecipe> SERIALIZER = new RecipeSerializer<>(CODEC,
+        net.minecraft.network.codec.StreamCodec.composite(
+            ByteBufCodecs.fromCodecWithRegistriesTrusted(Batch.CODEC), GlassworkingRecipe::batch,
+            GlassOperation.ID_STREAM.apply(ByteBufCodecs.list(24)), GlassworkingRecipe::operations,
+            ByteBufCodecs.fromCodecWithRegistriesTrusted(Result.CODEC), GlassworkingRecipe::result,
+            GlassworkingRecipe::new));
     static void register()
     {
         Registry.register(BuiltInRegistries.RECIPE_TYPE, LFC.id("glassworking"), TYPE);

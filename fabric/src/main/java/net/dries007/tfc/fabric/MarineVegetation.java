@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -182,7 +183,7 @@ final class MarineVegetation
         @Override protected void randomTick(BlockState s, ServerLevel l, BlockPos p, RandomSource r)
         {
             BlockPos above = p.above();
-            if (!water(l,above) || above.getY() >= l.getMaxY() || r.nextDouble() >= 0.03) return;
+            if (!water(l,above) || above.getY() >= l.getMaxY() || r.nextDouble() >= TFCConfig.SERVER.plantLongGrowthChance.get()) return;
             int age = s.getValue(BlockStateProperties.AGE_5); if (age >= 5) return;
             boolean grow = false, ground = false; BlockState below = l.getBlockState(p.below());
             if (substrate(below)) grow = true;

@@ -1,6 +1,11 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.resources.ResourceManager;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,6 +44,24 @@ public final class SkyClient
     private static float moonAlpha = 1;
     private static List<StarGroup> groups;
     public static StarGroup drawing;
+
+    static void register()
+    {
+        ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener()
+        {
+            @Override public Identifier getFabricId() { return LFC.id("stars"); }
+            @Override public void onResourceManagerReload(ResourceManager manager) { clearStars(); }
+        });
+    }
+
+    // Discard the previous meshes on the render thread. Rebuild when the next sky needs them.
+    public static void clearStars()
+    {
+        drawing = null;
+        if (groups == null) return;
+        for (StarGroup group : groups) group.buffer().close();
+        groups = null;
+    }
 
     public static boolean active() { return active; }
     static Solar.SkyPos sun() { return sun; }

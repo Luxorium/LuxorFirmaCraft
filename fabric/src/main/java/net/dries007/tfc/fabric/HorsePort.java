@@ -38,6 +38,8 @@ final class HorsePort extends Horse implements EquineMount {
     @Override public void syncTraits(){entityData.set(SEX,data.male);entityData.set(FAMILIARITY,data.familiarity);}
     @Override public void onSyncedDataUpdated(net.minecraft.network.syncher.EntityDataAccessor<?> key){super.onSyncedDataUpdated(key);if(data!=null){if(key.equals(SEX))data.male=entityData.get(SEX);else if(key.equals(FAMILIARITY))data.familiarity=entityData.get(FAMILIARITY);}}
     /** Trust makes an animal tame here, not staying on its back. */
+    // Vanilla bucking must not award ownership before familiarity allows riding.
+    @Override public boolean tameWithName(Player player) { return isTamed() && super.tameWithName(player); }
     @Override public boolean isTamed(){return data==null?super.isTamed():data.familiarity>.15f;}
     @Override public float getWalkTargetValue(net.minecraft.core.BlockPos pos,net.minecraft.world.level.LevelReader level){return level.getBlockState(pos.below()).is(VanillaWildlife.block("bush_plantable_on"))?10:level.getPathfindingCostFromLightLevels(pos);}
     @Override public boolean isInWall(){return !level().isClientSide()&&super.isInWall();}

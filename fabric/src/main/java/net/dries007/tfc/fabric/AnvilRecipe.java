@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.List;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
@@ -56,6 +57,11 @@ record AnvilRecipe(Ingredient ingredient, int tier, List<AnvilRule> rules, boole
         @Override public int size() { return 1; }
     }
     @Override public boolean matches(Input input, Level level) { return input.tier() >= tier && ingredient.test(input.stack()); }
+    boolean workMatches(int work, long seed)
+    {
+        return Math.abs(work - target(seed)) <= TFCConfig.SERVER.anvilAcceptableWorkRange.get();
+    }
+
     int target(long seed)
     {
         return 40 + new XoroshiroRandomSource(seed).forkPositional()

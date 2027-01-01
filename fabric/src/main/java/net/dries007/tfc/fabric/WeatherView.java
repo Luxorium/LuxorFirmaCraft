@@ -31,16 +31,27 @@ public final class WeatherView
     private static final float RAIN_ANGLE = 20 * Mth.DEG_TO_RAD, SNOW_ANGLE = 30 * Mth.DEG_TO_RAD;
     private static float lastRain, rain, intensity, waterFog = 1;
     private static boolean managed;
+    private static ClientLevel activeLevel;
+    static void reset()
+    {
+        activeLevel = null; managed = false;
+        lastRain = rain = intensity = 0; waterFog = 1;
+        WeatherClientClimate.clearClientCache();
+    }
 
     static void register()
     {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.level != activeLevel)
+            {
+                reset(); activeLevel = client.level;
+            }
             final WeatherClientClimate.Model model = client.level == null || client.player == null ? null : WeatherClientClimate.model(client.player);
             managed = model != null && model.managed();
             if (client.level == null) { lastRain = rain = intensity = 0; waterFog = 1; }
             if (!managed || client.isPaused()) return;
             final WeatherClientClimate.Local local = local(client.level, client.player.blockPosition());
-            if (local != null) intensity = local.intensity();
+            intensity = local == null ? 0 : local.intensity();
             lastRain = rain;
             rain = Math.clamp(rain + (intensity > 0 ? 0.01f : -0.01f), 0f, 1f);
         });
@@ -49,7 +60,7 @@ public final class WeatherView
     private static WeatherClientClimate.Local local(ClientLevel level, BlockPos pos)
     { return WeatherClientClimate.local(Minecraft.getInstance().player, level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4), pos); }
 
-    public static boolean managed(Level level) { return managed && level == Minecraft.getInstance().level; }
+    public static boolean managed(Level level) { return managed && level == activeLevel && level == Minecraft.getInstance().level; }
     /** Rain fades in and out by where the player is, instead of everywhere at once. */
     public static float rainLevel(float partialTick) { return Mth.lerp(partialTick, lastRain, rain); }
     static float intensity() { return Math.max(0, intensity); }
@@ -132,7 +143,7 @@ public final class WeatherView
             : attribute == EnvironmentAttributes.FOG_COLOR ? PlantTintClient.Kind.FOG
             : attribute == EnvironmentAttributes.WATER_FOG_COLOR ? PlantTintClient.Kind.WATER_FOG : null;
         final Minecraft client = Minecraft.getInstance();
-        if (kind == null || !managed || pos == null || !client.isSameThread() || client.level == null) return original;
+        if (kind == null || pos == null || !client.isSameThread() || client.level == null || !managed(client.level)) return original;
         final int color = PlantTintClient.air(client.level, kind, BlockPos.containing(pos));
         return color == 0 ? original : ARGB.vector3fFromRGB24(color & 0xffffff);
     }

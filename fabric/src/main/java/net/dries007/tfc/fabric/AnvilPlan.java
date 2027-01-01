@@ -24,10 +24,13 @@ record AnvilPlan(int containerId, Identifier recipe) implements CustomPacketPayl
     static void register()
     {
         PayloadTypeRegistry.serverboundPlay().register(TYPE, CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(TYPE, (packet, context) -> {
-            if (context.player().containerMenu instanceof AnvilMenu menu && menu.containerId == packet.containerId)
-                menu.choose(context.player(), packet.recipe);
-        });
+        ServerPlayNetworking.registerGlobalReceiver(TYPE, (packet, context) -> handle(context.player(), packet));
+    }
+
+    static void handle(net.minecraft.server.level.ServerPlayer player, AnvilPlan packet)
+    {
+        if (player.canInteractWithLevel() && player.containerMenu instanceof AnvilMenu menu
+            && menu.containerId == packet.containerId && menu.stillValid(player)) menu.choose(player, packet.recipe);
     }
 
     @Override public Type<AnvilPlan> type() { return TYPE; }

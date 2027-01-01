@@ -3,8 +3,6 @@ package net.dries007.tfc.fabric.mixin;
 
 import net.dries007.tfc.fabric.PortFishingHook;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.FishingHook;
@@ -27,5 +25,5 @@ abstract class FishingHookMixin
     { if ((Object)this instanceof PortFishingHook) info.cancel(); }
     @ModifyArg(method="tick",at=@At(value="INVOKE",target="Lnet/minecraft/world/level/material/FluidState;is(Lnet/minecraft/tags/TagKey;)Z"))
     private TagKey<Fluid> lfc$water(TagKey<Fluid> tag)
-    { return (Object)this instanceof PortFishingHook ? TagKey.create(Registries.FLUID,Identifier.parse("tfc:any_infinite_water")) : tag; }
+    { return tag == net.minecraft.tags.FluidTags.WATER ? net.dries007.tfc.fabric.SpawnFauna.ANY_WATER : tag; }
 }

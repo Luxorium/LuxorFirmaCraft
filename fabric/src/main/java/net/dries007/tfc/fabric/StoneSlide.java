@@ -6,6 +6,7 @@
 
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.TagKey;
@@ -126,7 +127,7 @@ class StoneSlide extends Block
                 ? entity.saveWithoutMetadata(level.registryAccess()) : null;
             int removalFlags=Block.UPDATE_ALL | (data!=null ? Block.UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS : 0);
             if (level.getBlockState(pos) != state || !level.setBlock(pos,state.getFluidState().createLegacyBlock(),removalFlags)) return;
-            if (!level.setBlock(destination, fallingState, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE))
+            if (!level.setBlock(destination, fallingState, TFCConfig.SERVER.farmlandMakesTheBestRaceTracks.get() ? Block.UPDATE_ALL : Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE))
             {
                 if (level.getBlockState(pos)==state.getFluidState().createLegacyBlock() && level.setBlock(pos,state,Block.UPDATE_ALL)) restoreData(level,pos,data);
                 return;

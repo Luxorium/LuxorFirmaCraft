@@ -155,7 +155,7 @@ public final class JeiIntegration implements IModPlugin
                     }
                 page.items(builder, INPUT, 6, 5, molds);
                 page.fluids(builder, INPUT, 26, 5, fluids, recipe.fluid().amount());
-                page.items(builder, OUTPUT, 76, 5, List.of(recipe.result().create()));
+                page.items(builder, OUTPUT, 76, 5, JeiStacks.outputs(recipe.result(), molds));
             }, (page, recipe, slots, graphics) -> page.arrow(graphics, 48, 5)),
             page(LOOM, gui, 78, 26, "burlap_cloth", (page, builder, recipe) -> {
                 final List<ItemStack> inputs = JeiStacks.items(recipe.ingredient());
@@ -339,17 +339,11 @@ public final class JeiIntegration implements IModPlugin
         for (int i = 0; i < recipe.operations().size(); i++)
             page.items(builder, CRAFTING_STATION, i < 3 ? 6 : 90, 25 * (i % 3 + 1), glassTools(recipe.operations().get(i)));
     }
-    private static List<ItemStack> glassTools(Identifier operation)
+    private static List<ItemStack> glassTools(Identifier id)
     {
-        return switch (operation.getPath())
-        {
-            case "blow", "stretch", "table_pour", "basin_pour" -> List.of(JeiStacks.stack("blowpipe_with_glass"), JeiStacks.stack("ceramic_blowpipe_with_glass"));
-            case "roll" -> List.of(JeiStacks.stack("wool_cloth"));
-            case "pinch" -> List.of(JeiStacks.stack("jacks"));
-            case "flatten" -> List.of(JeiStacks.stack("paddle"));
-            case "saw" -> List.of(JeiStacks.stack("gem_saw"));
-            default -> GlassPowder.items(operation);
-        };
+        GlassOperation operation = GlassOperation.byId(id);
+        if (operation == null) return List.of();
+        return operation.itemIds().stream().map(BuiltInRegistries.ITEM::getOptional).flatMap(java.util.Optional::stream).map(ItemStack::new).toList();
     }
     private static void glassPaint(JeiCategory<?> page, GlassworkingRecipe recipe, IRecipeSlotsView slots, GuiGraphicsExtractor graphics)
     {
@@ -440,7 +434,7 @@ public final class JeiIntegration implements IModPlugin
         }
         @Override public void getTooltip(ITooltipBuilder tooltip, LampFuel fuel, IRecipeSlotsView slots, double mouseX, double mouseY)
         {
-            final long capacity = MetalLampData.CAPACITY / MetalLampData.PER_MB, days = fuel.burnRate() * capacity / 24000;
+            final long capacity = net.dries007.tfc.fabric.config.TFCConfig.CLIENT_SERVER.lampCapacity.get(), days = fuel.burnRate() * capacity / 24000;
             if (mouseX >= 65 && mouseX < 65 + font().width(rate(fuel)) && mouseY >= 15 && mouseY < 15 + font().lineHeight)
                 tooltip.add(Component.translatable("tfc.jei.lamp_fuel.days", days <= 0 ? "\u221e" : String.valueOf(days), capacity));
         }
@@ -547,59 +541,33 @@ public final class JeiIntegration implements IModPlugin
     public void registerVanillaCategoryExtensions(IVanillaCategoryExtensionRegistration registry)
     {
         final var crafting = registry.getCraftingCategory();
-        crafting.addExtension(AdvancedShapelessRecipe.class, new Extension<AdvancedShapelessRecipe>(recipe -> {
-            final List<List<ItemStack>> inputs = inputs(recipe.ingredients.stream().map(java.util.Optional::of).toList(), recipe.conditions);
-            int primary = -1;
-            for (int i = 0; recipe.primary.isPresent() && primary < 0 && i < inputs.size(); i++)
-                if (recipe.ingredients.get(i).equals(recipe.primary.get()) || inputs.get(i).stream().anyMatch(stack -> recipe.primary.get().test(stack))) primary = i;
-            return Grid.of(inputs, 0, 0, primary, recipe.result, recipe.remainder);
-        }));
-        crafting.addExtension(AdvancedShapedRecipe.class, new Extension<AdvancedShapedRecipe>(recipe -> Grid.of(inputs(recipe.shape.ingredients(), recipe.conditions),
-            recipe.shape.width(), recipe.shape.height(), recipe.inputRow * recipe.shape.width() + recipe.inputColumn, recipe.result, recipe.remainder)));
-        crafting.addExtension(JeiDisplayRecipe.class, new Extension<JeiDisplayRecipe>(recipe -> new Grid(recipe.inputs, 0, 0, recipe.outputs.size() > 1 ? 1 : -1, recipe.outputs, List.of())));
-    }
-
-    private static List<List<ItemStack>> inputs(List<java.util.Optional<Ingredient>> ingredients, List<RecipeCondition> conditions)
-    {
-        final List<List<ItemStack>> inputs = new ArrayList<>();
-        for (var ingredient : ingredients) inputs.add(ingredient.map(JeiStacks::items).orElse(List.of()));
-        for (RecipeCondition condition : conditions) inputs.set(condition.index(), JeiStacks.constrain(condition.ingredient(), inputs.get(condition.index())));
-        return inputs;
-    }
-
-    record Grid(List<List<ItemStack>> inputs, int width, int height, int primary, List<ItemStack> outputs, List<ItemStack> extra)
-    {
-        static Grid of(List<List<ItemStack>> inputs, int width, int height, int primary, RecipeOutput result, java.util.Optional<RecipeOutput> remainder)
-        {
-            final boolean valid = primary >= 0 && primary < inputs.size();
-            final List<ItemStack> outputs = JeiStacks.outputs(result, valid && !result.modifiers().isEmpty() ? inputs.get(primary) : List.of());
-            final List<ItemStack> extra = remainder.stream().flatMap(value -> value.modifiers().stream()).flatMap(modifier -> modifier.extra().stream()).map(template -> template.create()).toList();
-            return new Grid(inputs, width, height, valid && result.dependsOnInput() ? primary : -1, outputs, extra);
-        }
+        crafting.addExtension(AdvancedShapelessRecipe.class, new Extension<AdvancedShapelessRecipe>(CraftingExamples::of));
+        crafting.addExtension(AdvancedShapedRecipe.class, new Extension<AdvancedShapedRecipe>(CraftingExamples::of));
+        crafting.addExtension(JeiDisplayRecipe.class, new Extension<JeiDisplayRecipe>(CraftingExamples::of));
     }
 
     /** Lays out crafting whose inputs or result carry item data that plain ingredients cannot show. */
-    private record Extension<R extends CraftingRecipe>(Function<R, Grid> grid) implements ICraftingCategoryExtension<R>
+    private record Extension<R extends CraftingRecipe>(Function<R, CraftingExamples> grid) implements ICraftingCategoryExtension<R>
     {
         @Override public List<SlotDisplay> getIngredients(RecipeHolder<R> recipe)
         {
-            return grid.apply(recipe.value()).inputs.stream().<SlotDisplay>map(stacks -> new SlotDisplay.Composite(stacks.stream()
+            return grid.apply(recipe.value()).inputs().stream().<SlotDisplay>map(stacks -> new SlotDisplay.Composite(stacks.stream()
                 .<SlotDisplay>map(stack -> new SlotDisplay.ItemSlotDisplay(stack.getItem())).toList())).toList();
         }
-        @Override public int getWidth(RecipeHolder<R> recipe) { return grid.apply(recipe.value()).width; }
-        @Override public int getHeight(RecipeHolder<R> recipe) { return grid.apply(recipe.value()).height; }
+        @Override public int getWidth(RecipeHolder<R> recipe) { return grid.apply(recipe.value()).width(); }
+        @Override public int getHeight(RecipeHolder<R> recipe) { return grid.apply(recipe.value()).height(); }
         @Override public void setRecipe(RecipeHolder<R> recipe, IRecipeLayoutBuilder builder, ICraftingGridHelper helper, IFocusGroup focuses)
         {
-            final Grid value = grid.apply(recipe.value());
-            final List<IRecipeSlotBuilder> slots = helper.createAndSetInputs(builder, value.inputs, value.width, value.height);
-            if (value.width == 0) builder.setShapeless();
-            final IRecipeSlotBuilder output = helper.createAndSetOutputs(builder, value.outputs);
-            if (value.primary >= 0 && value.outputs.size() == value.inputs.get(value.primary).size())
+            final CraftingExamples value = grid.apply(recipe.value());
+            final List<IRecipeSlotBuilder> slots = helper.createAndSetInputs(builder, value.inputs(), value.width(), value.height());
+            if (value.width() == 0) builder.setShapeless();
+            final IRecipeSlotBuilder output = helper.createAndSetOutputs(builder, value.outputs());
+            if (value.primary() >= 0 && value.outputs().size() == value.inputs().get(value.primary()).size())
             {
-                final int count = value.inputs.size(), size = count == 1 ? 1 : count <= 4 ? 2 : 3;
-                builder.createFocusLink(slots.get(helper.getCraftingIndex(value.primary, value.width == 0 ? size : value.width, value.width == 0 ? size : value.height)), output);
+                final int count = value.inputs().size(), size = count == 1 ? 1 : count <= 4 ? 2 : 3;
+                builder.createFocusLink(slots.get(helper.getCraftingIndex(value.primary(), value.width() == 0 ? size : value.width(), value.width() == 0 ? size : value.height())), output);
             }
-            if (!value.extra.isEmpty()) builder.addOutputSlot(60, 0).addItemStacks(value.extra);
+            if (!value.extra().isEmpty()) builder.addOutputSlot(60, 0).addItemStacks(value.extra());
         }
     }
 }

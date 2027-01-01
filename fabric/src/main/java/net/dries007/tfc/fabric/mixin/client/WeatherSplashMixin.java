@@ -22,7 +22,7 @@ abstract class WeatherSplashMixin
 
     @WrapOperation(method = "tickWeatherEffects", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;getCollisionShape(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/phys/shapes/VoxelShape;"))
     private VoxelShape lfc$onLeaves(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos, Operation<VoxelShape> original)
-    { return WorldRules.holdsVines(state) ? Shapes.block() : original.call(state, level, pos); }
+    { return RainBlocking.blocks(state) ? Shapes.block() : original.call(state, level, pos); }
 
     @WrapOperation(method = "tickWeatherEffects", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/CampfireBlock;isLitCampfire(Lnet/minecraft/world/level/block/state/BlockState;)Z"))
     private boolean lfc$hotBlocks(BlockState state, Operation<Boolean> original) { return original.call(state) || WeatherView.smokes(state); }

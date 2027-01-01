@@ -16,4 +16,6 @@ public interface FlowingFluidAccess
     @Invoker("canPassThroughWall") static boolean tfc$canPassThroughWall(Direction direction, BlockGetter level, BlockPos pos, BlockState state, BlockPos other, BlockState otherState) { throw new AssertionError(); }
 
     @Invoker("canConvertToSource") boolean tfc$canConvertToSource(ServerLevel level);
+
+    @Invoker("getDropOff") int tfc$getDropOff(net.minecraft.world.level.LevelReader level);
 }

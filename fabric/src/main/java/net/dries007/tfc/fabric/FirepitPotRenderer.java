@@ -66,8 +66,8 @@ final class FirepitPotRenderer implements BlockEntityRenderer<FirepitPotData, Fi
         if (!state.surface) return;
         TextureAtlasSprite sprite = Minecraft.getInstance().getAtlasManager().get(new SpriteId(TextureAtlas.LOCATION_BLOCKS, texture));
         state.u0 = sprite.getU0(); state.u1 = sprite.getU1(); state.v0 = sprite.getV0(); state.v1 = sprite.getV1();
-        state.height = kind == 3 ? (7f + 3f * Math.clamp(data.visualServings(), 0, 4) / 4f) / 16f : .625f;
-        state.surfaceColor = kind == 3 ? 0xffffffff : kind == 2 ? 0xffa64214 : fluidColor(data);
+        state.height = kind == 2 || kind == 3 ? data.visualHeight() : .625f;
+        state.surfaceColor = kind == 3 ? 0xffffffff : kind == 2 ? data.visualColor() : fluidColor(data);
     }
     private static int fluidColor(FirepitPotData data) { return fluidColor(data.visualFluid(), data); }
     static int fluidColor(FluidVariant fluid, net.minecraft.world.level.block.entity.BlockEntity data)

@@ -6,6 +6,7 @@
 
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.ArrayDeque;
 import java.util.function.Predicate;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
@@ -26,7 +27,6 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -288,7 +288,7 @@ final class PotteryKiln extends Block implements EntityBlock
     static boolean large(ItemStack stack)
     {
         return !stack.isEmpty() && !net.dries007.tfc.fabric.common.component.size.ItemSizeManager.get(stack).getSize(stack)
-            .isEqualOrSmallerThan(net.dries007.tfc.fabric.common.component.size.Size.LARGE);
+            .isEqualOrSmallerThan(TFCConfig.SERVER.maxPlacedItemSize.get());
     }
 
     private static int strawValue(ItemStack stack)
@@ -397,6 +397,12 @@ final class PotteryKiln extends Block implements EntityBlock
         }
 
         boolean holdingLarge() { return holdingLarge; }
+
+        boolean inspectionLit() { return getBlockState().getValue(STAGE) == LIT; }
+        boolean inspectionReady() { return unresolved == null; }
+        long inspectionRemaining(ServerLevel server) { return litAt + burnTimeTicks() - CalendarSystem.playerTicks(server); }
+        int inspectionStraw() { int total = 0; for (int i = 4; i < 12; i++) total += strawValue(stacks.get(i)); return total; }
+        int inspectionLogs() { int total = 0; for (int i = 12; i < 20; i++) if (!stacks.get(i).isEmpty()) total++; return total; }
 
         ItemStack displayed(int slot)
         {

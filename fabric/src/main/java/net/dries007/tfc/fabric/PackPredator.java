@@ -47,7 +47,6 @@ final class PackPredator extends WildPredators
     private static final EntityDataAccessor<Float> FAMILIARITY = SynchedEntityData.defineId(PackPredator.class, EntityDataSerializers.FLOAT);
     private boolean howled;
     private long nextFeed = Long.MIN_VALUE;
-    private PackPredator alpha;
 
     static void register()
     {
@@ -73,7 +72,10 @@ final class PackPredator extends WildPredators
     void respect(int value) { entityData.set(RESPECT, value); }
     float familiarity() { return entityData.get(FAMILIARITY); }
     void familiarity(float value) { entityData.set(FAMILIARITY, Math.clamp(value, 0f, 1f)); }
-    PackPredator alpha() { return alpha == null || !alpha.isAlive() || alpha.level() != level() ? this : alpha; }
+    PackPredator alpha()
+    {
+        return getBrain().getMemory(TFCBrain.ALPHA).filter(leader -> leader.isAlive() && leader.level() == level()).orElse(this);
+    }
     boolean isFood(ItemStack stack)
     {
         return tamable() && stack.is(TagKey.create(Registries.ITEM, LFC.id("dog_food"))) && (!(level() instanceof ServerLevel server) || !Survival.isRotten(server, stack));
@@ -114,7 +116,7 @@ final class PackPredator extends WildPredators
     {
         super.tick();
         if (!(level() instanceof ServerLevel server)) return;
-        if (tickCount % 120 == 1) findAlpha();
+        if (tickCount == 1 && !getBrain().hasMemoryValue(TFCBrain.ALPHA)) findAlpha();
         final PackPredator leader = alpha();
         if (leader != this)
         {
@@ -141,7 +143,7 @@ final class PackPredator extends WildPredators
             if (rank == highest) other.respect(rank + (rank > 0 ? -1 : 1)); // Equal ranks would leave two alphas
             if (rank > highest) { highest = rank; leader = other; }
         }
-        alpha = leader;
+        getBrain().setMemory(TFCBrain.ALPHA, leader);
     }
     @Override public boolean doHurtTarget(ServerLevel server, Entity target)
     {

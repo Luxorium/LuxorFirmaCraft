@@ -66,7 +66,7 @@ def finish(output):
         'permutations': {**{trim: f'minecraft:trim/{trim}' for trim in VANILLA_TRIMS},
                          **{trim + '_tfc': f'tfc:trim/{trim}' for trim in TFC_TRIMS}}})
     write(atlas, sources)
-    trims = [(f'minecraft:{trim}', trim) for trim in VANILLA_TRIMS] + [(f'tfc:{trim}', trim + '_tfc') for trim in TFC_TRIMS]
+    trims = [(f'minecraft:trim/{trim}', trim) for trim in VANILLA_TRIMS] + [(f'tfc:trim/{trim}', trim + '_tfc') for trim in TFC_TRIMS]
     for metal in METALS:
         for slot in SLOTS:
             base = f'metal/{slot}/{metal}'
@@ -77,7 +77,7 @@ def finish(output):
                     'textures': {'layer0': f'tfc:item/{base}', 'layer1': f'tfc:item/{slot}_trim_{trim}'}})
                 cases.append({'when': material, 'model': {'type': 'minecraft:model', 'model': 'tfc:' + model}})
             write(assets / f'items/{base}.json', {'model': {
-                'type': 'minecraft:select', 'property': 'minecraft:trim_material', 'cases': cases,
+                'type': 'minecraft:select', 'property': 'tfc:trim_palette', 'cases': cases,
                 'fallback': {'type': 'minecraft:model', 'model': f'tfc:item/{base}'},
             }})
     vanilla_icons(output)
@@ -91,10 +91,16 @@ def vanilla_icons(output):
                 name = f'{armor}_{piece}'
                 item = json.loads(jar.read(f'assets/minecraft/items/{name}.json'))
                 plain = item['model']['fallback']
+                item['model']['property'] = 'tfc:trim_palette'
+                for case in item['model']['cases']:
+                    names = case['when'] if isinstance(case['when'], list) else [case['when']]
+                    palettes = [json.loads(jar.read(f'data/{namespace}/trim_material/{path}.json'))['palette_id']
+                                for namespace, path in (name.split(':', 1) for name in names)]
+                    case['when'] = palettes if isinstance(case['when'], list) else palettes[0]
                 textures = json.loads(jar.read(f'assets/minecraft/models/item/{name}.json'))['textures']
                 for trim in TFC_TRIMS:
                     model = f'item/trimmed/{name}_{trim}'
                     write(output / f'assets/tfc/models/{model}.json', {'parent': 'minecraft:item/generated',
                         'textures': {**textures, f'layer{len(textures)}': f'tfc:item/{slot}_trim_{trim}_tfc'}})
-                    item['model']['cases'].append({'when': f'tfc:{trim}', 'model': {**plain, 'model': 'tfc:' + model}})
+                    item['model']['cases'].append({'when': f'tfc:trim/{trim}', 'model': {**plain, 'model': 'tfc:' + model}})
                 write(output / f'assets/minecraft/items/{name}.json', item)

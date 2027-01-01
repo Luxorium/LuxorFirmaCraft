@@ -22,6 +22,7 @@ record StoneConfig(boolean collapsing, boolean landslides, boolean chiselCollaps
 
     static StoneConfig get() { return current; }
 
+    static void reset() { current=DEFAULT; }
     static void load()
     {
         Path path = FabricLoader.getInstance().getConfigDir().resolve("tfc-stone.properties");
@@ -50,14 +51,17 @@ record StoneConfig(boolean collapsing, boolean landslides, boolean chiselCollaps
             }
             try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) { p.load(reader); }
         }
-        catch (IOException e) { LOGGER.warn("Could not read {}; using stone physics defaults", path, e); current = DEFAULT; return; }
-        current = new StoneConfig(flag(p, "enableBlockCollapsing", true), flag(p, "enableBlockLandslides", true),
-            flag(p, "enableChiselsStartCollapses", true), flag(p, "enableExplosionCollapsing", true), decimal(p, "collapseTriggerChance", 0.1f),
-            decimal(p, "collapseFakeTriggerChance", 0.35f), decimal(p, "collapsePropagateChance", 0.55f),
-            decimal(p, "collapseExplosionPropagateChance", 0.3f), integer(p, "collapseMinRadius", 3), integer(p, "collapseRadiusVariance", 16),
-            flag(p, "enableMossyRockSpreading", true), positiveInteger(p, "mossyRockSpreadRate", 20));
+        catch (IOException e) { LOGGER.warn("Could not read {}; using stone physics defaults", path, e); current = fromConfig(); return; }
+        current = fromConfig();
     }
 
+    static StoneConfig fromConfig()
+    {
+        var c=net.dries007.tfc.fabric.config.TFCConfig.SERVER;
+        return new StoneConfig(c.enableBlockCollapsing.get(),c.enableBlockLandslides.get(),c.enableChiselsStartCollapses.get(),c.enableExplosionCollapsing.get(),
+            c.collapseTriggerChance.get().floatValue(),c.collapseFakeTriggerChance.get().floatValue(),c.collapsePropagateChance.get().floatValue(),c.collapseExplosionPropagateChance.get().floatValue(),
+            c.collapseMinRadius.get(),c.collapseRadiusVariance.get(),c.enableMossyRockSpreading.get(),c.mossyRockSpreadRate.get());
+    }
     private static boolean flag(Properties p, String key, boolean fallback)
     {
         String value = p.getProperty(key);

@@ -12,7 +12,6 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.tags.TagKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RotatedPillarBlock;
@@ -76,7 +75,7 @@ final class StoneRaw extends RotatedPillarBlock
         }
         if (level.removeBlock(pos, false))
         {
-            popResource(level, pos, new ItemStack(this));
+            LootFlags.dropBlock(level, pos, state, LootFlags.ISOLATED);
         }
     }
 }

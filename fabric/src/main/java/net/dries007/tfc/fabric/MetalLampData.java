@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
 import net.fabricmc.fabric.api.transfer.v1.fluid.base.SingleFluidStorage;
@@ -23,12 +24,13 @@ import net.dries007.tfc.fabric.util.data.LampFuel;
 
 final class MetalLampData extends BlockEntity
 {
-    static final long PER_MB = FluidConstants.BUCKET / 1000, CAPACITY = 250 * PER_MB;
+    static final long PER_MB = FluidConstants.BUCKET / 1000;
+    static long capacity() { return TFCConfig.SERVER.lampCapacity.get() * PER_MB; }
     private CompoundTag raw = new CompoundTag(), envelope = new CompoundTag();
     private boolean invalid, consuming;
     private long tick = Long.MIN_VALUE;
     final SingleFluidStorage tank = new SingleFluidStorage() {
-        @Override protected long getCapacity(FluidVariant resource) { return CAPACITY; }
+        @Override protected long getCapacity(FluidVariant resource) { return Math.max(amount, capacity()); }
         @Override protected boolean canInsert(FluidVariant resource) { return !invalid && LampFuel.get(resource.getFluid(), getBlockState()) != null && canEncode(resource); }
         @Override protected boolean canExtract(FluidVariant resource) { return !invalid && canEncode(resource); }
         @Override protected void onFinalCommit() { writeFluid(); setChanged(); if (!consuming) { consume(); lightAfterFill(); } if (level != null) level.updateNeighbourForOutputSignal(worldPosition, getBlockState().getBlock()); }

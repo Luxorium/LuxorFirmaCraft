@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric.mixin;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.dries007.tfc.fabric.*;
 import net.minecraft.core.*;
 import net.minecraft.server.level.ServerLevel;
@@ -19,10 +20,10 @@ abstract class RulesMobMixin
 {
     @Inject(method = "getEquipmentForSlot", at = @At("HEAD"), cancellable = true)
     private static void lfc$metalArmor(net.minecraft.world.entity.EquipmentSlot slot, int type, CallbackInfoReturnable<net.minecraft.world.item.Item> cir)
-    { cir.setReturnValue(WorldRules.equipment(slot)); }
+    { if (!TFCConfig.SERVER.enableVanillaMobsSpawningWithVanillaEquipment.get()) cir.setReturnValue(WorldRules.equipment(slot)); }
 
     @Inject(method = "populateDefaultEquipmentEnchantments", at = @At("HEAD"), cancellable = true)
-    private void lfc$noEnchantments(CallbackInfo ci) { ci.cancel(); }
+    private void lfc$noEnchantments(CallbackInfo ci) { if (!TFCConfig.SERVER.enableVanillaMobsSpawningWithEnchantments.get()) ci.cancel(); }
 
     private BlockPos lfc$eyes()
     {

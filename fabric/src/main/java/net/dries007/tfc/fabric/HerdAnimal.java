@@ -1,6 +1,10 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.animals.AnimalConfig;
+import net.dries007.tfc.fabric.config.animals.MammalConfig;
+import net.dries007.tfc.fabric.config.animals.ProducingMammalConfig;
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.List;
@@ -83,16 +87,32 @@ final class HerdAnimal extends LivestockAnimal implements Shearable
     }
     HerdAnimal(EntityType<? extends HerdAnimal> type, Level level) { super(type, level); getNavigation().setCanFloat(true); }
     @Override String species() { return BuiltInRegistries.ENTITY_TYPE.getKey(getType()).getPath(); }
-    @Override int adulthoodDays() { return switch (species()) { case "yak" -> 180; case "sheep" -> 56; case "alpaca" -> 98; case "goat" -> 96; case "pig" -> 80; case "musk_ox" -> 168; default -> 192; }; }
-    @Override int elderlyUses() { return switch (species()) { case "yak" -> 230; case "sheep" -> 60; case "alpaca" -> 128; case "goat", "pig" -> 60; case "musk_ox" -> 160; default -> 128; }; }
-    @Override boolean eatsRotten() { return species().equals("cow") || species().equals("goat") || species().equals("pig"); }
-    int gestationDays() { return switch (species()) { case "yak" -> 64; case "sheep" -> 32; case "alpaca" -> 36; case "goat" -> 32; case "pig" -> 19; case "musk_ox" -> 64; default -> 58; }; }
-    int childCount() { return (species().equals("yak") || species().equals("musk_ox")) ? 1 : species().equals("pig") ? 10 : 2; }
+    private ProducingMammalConfig production()
+    {
+        final var config = TFCConfig.server(level());
+        return switch (species())
+        {
+            case "yak" -> config.yakConfig;
+            case "sheep" -> config.sheepConfig;
+            case "alpaca" -> config.alpacaConfig;
+            case "goat" -> config.goatConfig;
+            case "musk_ox" -> config.muskOxConfig;
+            default -> config.cowConfig;
+        };
+    }
+    private MammalConfig mammal()
+    {
+        return species().equals("pig") ? TFCConfig.server(level()).pigConfig : production().inner();
+    }
+    @Override AnimalConfig animalConfig() { return mammal().inner(); }
+    float produceFamiliarity() { return production().produceFamiliarity().get().floatValue(); }
+    int gestationDays() { return mammal().gestationDays().get(); }
+    int childCount() { return mammal().childCount().get(); }
     private boolean wooly() { return species().equals("sheep") || species().equals("alpaca") || species().equals("musk_ox"); }
-    private long productTicks() { return switch (species()) { case "sheep", "musk_ox" -> 96 * 1200L; case "alpaca" -> 120 * 1200L; case "goat" -> 72 * 1200L; default -> 24 * 1200L; }; }
+    private long productTicks() { return production().produceTicks().get(); }
     boolean hasWool() { return entityData.get(PRODUCT); }
     @Override protected void defineSynchedData(SynchedEntityData.Builder builder) { super.defineSynchedData(builder); builder.define(PRODUCT, true); }
-    @Override public boolean readyForShearing() { return wooly() && isAlive() && !isBaby() && !old() && familiarity() > .15f && hasWool(); }
+    @Override public boolean readyForShearing() { return wooly() && isAlive() && !isBaby() && !old() && familiarity() > produceFamiliarity() && hasWool(); }
     @Override public void shear(ServerLevel server, SoundSource source, ItemStack tool)
     {
         if (!readyForShearing()) return;
@@ -100,11 +120,12 @@ final class HerdAnimal extends LivestockAnimal implements Shearable
         server.playSound(null, this, SoundEvents.SHEEP_SHEAR, source);
         spawnAtLocation(server, new ItemStack(LFC.item("wool"), familiarity() > .99f ? 2 : 1));
     }
+    @Override boolean isPregnantForDisplay() { return fertilized && pregnant > 0; }
     @Override boolean readyToMate(long now) { return pregnant <= 0 && super.readyToMate(now); }
     @Override void describe(Player player) { if (fertilized && !male()) player.sendOverlayMessage(Component.translatable("tfc.tooltip.animal.pregnant", getName())); }
     /** Whether the time since the last milk or wool has passed. Known on both sides, so a client does not use the bucket on what is behind the animal. */
-    private void refreshProduct(long now) { entityData.set(PRODUCT, wooly() && produced <= 0 || now >= produced + productTicks()); }
-    private boolean milkable() { return !male() && !isBaby() && !old() && familiarity() > .15f && entityData.get(PRODUCT); }
+    private void refreshProduct(long now) { entityData.set(PRODUCT, !species().equals("pig") && (wooly() && produced <= 0 || now >= produced + productTicks())); }
+    private boolean milkable() { return !male() && !isBaby() && !old() && familiarity() > produceFamiliarity() && entityData.get(PRODUCT); }
 
     @Override public AgeableMob getBreedOffspring(ServerLevel server, AgeableMob other)
     {
@@ -138,7 +159,7 @@ final class HerdAnimal extends LivestockAnimal implements Shearable
     boolean birthIfDue(ServerLevel server, long today)
     {
         if (!fertilized || pregnant <= 0 || today < pregnant + gestationDays()) return false;
-        int count = 1 + random.nextInt(childCount()); boolean born = false;
+        int count = net.minecraft.util.Mth.nextInt(random, 1, childCount()); boolean born = false;
         for (int i = 0; i < count; i++)
         {
             HerdAnimal baby = createBaby(server);

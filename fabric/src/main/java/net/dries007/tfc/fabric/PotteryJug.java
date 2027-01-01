@@ -22,7 +22,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.TagKey;
@@ -165,7 +164,8 @@ final class PotteryJug extends Item
             }
         }
         final Content previous = content(stack);
-        stack.set(LEGACY_FLUID, legacy);
+        if (legacy.isEmpty()) stack.remove(LEGACY_FLUID);
+        else stack.set(LEGACY_FLUID, legacy);
         CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> {
             tag.remove(WATER);
             tag.remove(FLUID);

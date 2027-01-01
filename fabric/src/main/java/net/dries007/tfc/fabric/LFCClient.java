@@ -18,6 +18,10 @@ public final class LFCClient implements ClientModInitializer
     @Override
     public void onInitializeClient()
     {
+        ConfigSyncClient.register();
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> ClientSelfTests.checkContents());
+        AdditionalSpecialModels.register();
+        CalendarSystemClient.register();
         ClientPlayNetworking.registerGlobalReceiver(DeferredDataManagerPacket.TYPE, (packet, context) -> {
             if (context.player().connection.getConnection().isMemoryConnection()) return;
             packet.handle(context.player().level().registryAccess());
@@ -33,6 +37,7 @@ public final class LFCClient implements ClientModInitializer
         AquaticClient.register();
         VegetationColors.register();
         PlantSeasonClient.register();
+        SkyClient.register();
         DonkeyClient.register();
         FreshwaterFishesClient.register();
         MarineAnimalsClient.register();
@@ -50,7 +55,11 @@ public final class LFCClient implements ClientModInitializer
         WoodSluiceClient.register();
         MechanicalClient.register();
         VaneClient.register();
-        WattleClient.register();
+        ClimateNetworkClient.register();
+        ChunkClimateTrackingClient.register();
+        IngredientClockClient.register();
+        InteractionPreview.register();
+        OutlineClient.register();
         ScrapingRenderer.register();
         NestClient.register();
         PoultryClient.register();
@@ -103,10 +112,5 @@ public final class LFCClient implements ClientModInitializer
         net.fabricmc.fabric.api.resource.v1.ResourceLoader.registerBuiltinPack(LFC.id("vanilla_names"),
             net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("tfc").orElseThrow(),
             net.minecraft.network.chat.Component.literal("TerraFirmaCraft names"), net.fabricmc.fabric.api.resource.v1.pack.PackActivationType.ALWAYS_ENABLED);
-        final java.time.LocalDate today = java.time.LocalDate.now();
-        if (today.getMonthValue() == 12 && today.getDayOfMonth() >= 24 && today.getDayOfMonth() <= 26)
-            net.fabricmc.fabric.api.resource.v1.ResourceLoader.registerBuiltinPack(LFC.id("christmas"),
-                net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("tfc").orElseThrow(),
-                net.minecraft.network.chat.Component.literal("TerraFirmaCraft Christmas trees"), net.fabricmc.fabric.api.resource.v1.pack.PackActivationType.ALWAYS_ENABLED);
     }
 }

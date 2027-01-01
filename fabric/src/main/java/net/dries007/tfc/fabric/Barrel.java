@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
@@ -132,7 +133,7 @@ final class Barrel extends BaseEntityBlock implements net.dries007.tfc.fabric.co
     }
     @Override protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block block, Orientation orientation, boolean moved)
     {
-        if (level.isClientSide() || !(level.getBlockEntity(pos) instanceof BarrelData barrel)) return;
+        if (level.isClientSide() || !TFCConfig.SERVER.barrelEnableRedstoneSeal.get() || !(level.getBlockEntity(pos) instanceof BarrelData barrel)) return;
         final boolean signal = level.hasNeighborSignal(pos);
         if (signal != state.getValue(POWERED))
         {
@@ -218,7 +219,7 @@ final class Barrel extends BaseEntityBlock implements net.dries007.tfc.fabric.co
     @Override protected void attack(BlockState state, Level level, BlockPos pos, Player player)
     {
         if (level.isClientSide() || !state.getValue(SEALED) || !(level.getBlockEntity(pos) instanceof BarrelData barrel) || !player.getMainHandItem().is(STICKS)) return;
-        final int note = net.minecraft.util.Mth.ceil((float) barrel.tank.getAmount() / BarrelData.CAPACITY * 24);
+        final int note = net.minecraft.util.Mth.ceil((float) barrel.tank.getAmount() / Math.max(1L, BarrelData.capacity()) * 24);
         level.playSeededSound(null, pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5, SoundEvents.NOTE_BLOCK_BASEDRUM, SoundSource.RECORDS, 3,
             net.minecraft.world.level.block.NoteBlock.getPitchFromNote(Math.min(24, note)), level.getRandom().nextLong());
     }
@@ -261,6 +262,7 @@ final class Barrel extends BaseEntityBlock implements net.dries007.tfc.fabric.co
         barrel.saveCustomOnly(out);
         stack.set(DataComponents.BLOCK_ENTITY_DATA, TypedEntityData.of(type, out.buildResult()));
         stack.set(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY.with(SEALED, state).with(FACING, state).with(RACK, false).with(POWERED, state));
+        modifyWeight(stack);
         return stack;
     }
 }

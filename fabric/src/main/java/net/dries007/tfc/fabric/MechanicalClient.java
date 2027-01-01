@@ -43,7 +43,7 @@ final class MechanicalClient
         BlockEntityRendererProvider<Mechanical.Data, ShaftState> bladedShaft = Shaft::new;
         Registry.register(BuiltInClientRegistries.BLOCK_ENTITY_RENDERER, LFC.id("bladed_axle"), bladedShaft);
     }
-    private static final class WindState extends BlockEntityRenderState
+    static final class WindState extends BlockEntityRenderState
     {
         final Identifier[] blades = new Identifier[5];
         Direction.Axis axis;
@@ -116,7 +116,7 @@ final class MechanicalClient
         });
         pose.popPose();
     }
-    private static final class ShaftState extends BlockEntityRenderState
+    static final class ShaftState extends BlockEntityRenderState
     {
         Identifier texture; Direction.Axis axis; float angle; boolean bladed;
     }

@@ -42,6 +42,7 @@ public final class SurvivalHudConfig
     static void load()
     {
         final Path path = FabricLoader.getInstance().getConfigDir().resolve("luxorfirmacraft-client.json");
+        net.dries007.tfc.fabric.config.TFCConfig.loadClient(path.getParent());
         if (Files.notExists(path))
         {
             final JsonObject defaults = new JsonObject();
@@ -77,6 +78,7 @@ public final class SurvivalHudConfig
             {
                 System.getLogger("LuxorFirmaCraft").log(System.Logger.Level.WARNING, "Unable to write client HUD settings", e);
             }
+            applyConfig();
             return;
         }
         try (Reader reader = Files.newBufferedReader(path))
@@ -106,6 +108,28 @@ public final class SurvivalHudConfig
         {
             System.getLogger("LuxorFirmaCraft").log(System.Logger.Level.WARNING, "Unable to read client HUD settings " + path, e);
         }
+        applyConfig();
+    }
+
+    private static void applyConfig()
+    {
+        var c = net.dries007.tfc.fabric.config.TFCConfig.CLIENT;
+        health=c.enableHealthBar.get(); hunger=c.enableHungerBar.get(); thirst=c.enableThirstBar.get(); experience=c.enableExperienceBar.get();
+        guideTab=c.showGuideBookTabInInventory.get(); ink=c.enableInkSplatter.get(); windParticles=c.enableWindParticles.get(); heatBars=c.displayItemHeatBars.get();
+        guideLinks=c.showGuideBookLinksAlways.get(); creativeTabs=c.enableTabsInCreative.get(); tutorialToasts=c.enableVanillaTutorialToasts.get();
+        effectOffset=c.effectHorizontalAdjustment.get(); hoeShiftOnly=c.showHoeOverlaysOnlyWhenShifting.get(); healthStyle=c.healthDisplayStyle.get();
+        experienceLayout=ExperienceLayout.valueOf(c.disabledExperienceBarStyle.get().name()); foodExpiry=FoodExpiryStyle.valueOf(c.foodExpiryTooltipStyle.get().name());
+        climate=ClimateStyle.valueOf(c.climateTooltipStyle.get().name()); heat=HeatStyle.valueOf(c.heatTooltipStyle.get().name()); timeDelta=TimeDeltaStyle.valueOf(c.timeDeltaTooltipStyle.get().name());
+    }
+
+    static void save(String key)
+    {
+        save();
+        final Path directory=FabricLoader.getInstance().getConfigDir();
+        try (Reader reader=Files.newBufferedReader(directory.resolve("luxorfirmacraft-client.json"))) {
+            var value=JsonParser.parseReader(reader).getAsJsonObject().get(key);
+            if (value != null && value.isJsonPrimitive()) net.dries007.tfc.fabric.config.TFCConfig.saveClientDisplayValue(directory,key,value.getAsString());
+        } catch (IOException | RuntimeException e) { System.getLogger("LuxorFirmaCraft").log(System.Logger.Level.WARNING,"Unable to save client setting " + key,e); }
     }
 
     static void save()

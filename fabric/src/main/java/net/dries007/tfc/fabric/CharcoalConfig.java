@@ -20,6 +20,7 @@ final class CharcoalConfig
         try { int value=Integer.parseInt(raw.trim()); if(value>=-1) return value; } catch(NumberFormatException ignored) {}
         LoggerFactory.getLogger("tfc-charcoal").warn("Invalid charcoalTicks {}; using 18000",raw); return 18000;
     }
+    static void reset() { ticks=18000; }
     static void register()
     {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
@@ -32,7 +33,7 @@ final class CharcoalConfig
                 try(var reader=Files.newBufferedReader(path,StandardCharsets.UTF_8)) { p.load(reader); }
             }
             catch(IOException e) { LoggerFactory.getLogger("tfc-charcoal").warn("Could not read {}; using default",path,e); }
-            ticks=parse(p);
+            ticks=net.dries007.tfc.fabric.config.TFCConfig.SERVER.charcoalTicks.get();
         });
     }
     private CharcoalConfig() {}

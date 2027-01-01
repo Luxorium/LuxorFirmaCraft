@@ -6,6 +6,7 @@
 
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -38,7 +39,7 @@ final class CastingClient extends AbstractContainerScreen<CastingMenu>
             final boolean vessel = Casting.isVessel(stack);
             final boolean molten = charge.molten(level, level.getGameTime(), vessel);
             final Casting.Recipe recipe = Casting.recipe(level, stack, charge.metal(level));
-            final int capacity = vessel ? Casting.CAPACITY : Casting.moldCapacity(stack);
+            final int capacity = vessel ? TFCConfig.server(level).smallVesselCapacity.get() : Casting.moldCapacity(TFCConfig.server(level), stack);
             tooltip.add(capacity > 0
                 ? Component.translatable("tfc.tooltip.fluid_units_and_capacity_of", charge.amount(),
                     Math.max(capacity, charge.amount()), metal(charge.metal(level)))

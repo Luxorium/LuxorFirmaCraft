@@ -1,5 +1,6 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -33,7 +34,10 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 final class BananaPlants
 {
     private static final TagKey<Block> GROUND=TagKey.create(Registries.BLOCK,LFC.id("bush_plantable_on"));
-    static final long SAPLING_TICKS=6L*28_800L;
+    static long saplingTicks()
+    {
+        return TFCConfig.SERVER.fruitSaplingTicks("banana");
+    }
     private static Block living(){return LFC.block("plant/banana_plant");}
     private static Block dead(){return LFC.block("plant/dead_banana_plant");}
     private static boolean ground(LevelReader level,BlockPos pos){return level.getBlockState(pos.below()).is(GROUND);}
@@ -58,10 +62,10 @@ final class BananaPlants
         @Override protected void tick(BlockState state,ServerLevel level,BlockPos pos,RandomSource random){if(!state.canSurvive(level,pos))level.destroyBlock(pos,true);else randomTick(state,level,pos,random);}
         @Override protected void randomTick(BlockState state,ServerLevel level,BlockPos pos,RandomSource random)
         {
-            if(!(level.getBlockEntity(pos) instanceof BerryData data) || CalendarSystem.playerTicks(level)-data.tick<=SAPLING_TICKS
+            if(!(level.getBlockEntity(pos) instanceof BerryData data) || CalendarSystem.playerTicks(level)-data.tick<=saplingTicks()
                 || BerryPlants.season("banana",level,pos)==BerryPlants.Life.DORMANT)return;
             if(!BerryClimate.suitable(level,"banana",true,data.stem,data.stem.below())) {level.setBlockAndUpdate(pos,LFC.block("plant/dead_bush").defaultBlockState());return;}
-            long remaining=CalendarSystem.playerTicks(level)-data.tick-SAPLING_TICKS;
+            long remaining=CalendarSystem.playerTicks(level)-data.tick-saplingTicks();
             level.setBlockAndUpdate(pos,living().defaultBlockState().setValue(BerryPlants.STAGE,1).setValue(BerryPlants.LIFE,BerryPlants.Life.HEALTHY));
             if(level.getBlockEntity(pos) instanceof BerryData next){next.stem=pos;next.tick=CalendarSystem.playerTicks(level)-remaining;next.setChanged();}
             level.scheduleTick(pos,living(),20);
@@ -97,7 +101,7 @@ final class BananaPlants
             if(height<random.nextIntBetweenInclusive(3,5))
             {
                 BlockPos stem=data.stem;level.setBlockAndUpdate(above,next);level.setBlockAndUpdate(pos,next.setValue(BerryPlants.STAGE,0));
-                if(level.getBlockEntity(above) instanceof BerryData child){child.stem=stem;child.tick=CalendarSystem.playerTicks(level)-(long)(cycles-2)*BerryPlants.GROWTH_TICKS;child.setChanged();}
+                if(level.getBlockEntity(above) instanceof BerryData child){child.stem=stem;child.tick=CalendarSystem.playerTicks(level)-(long)(cycles-2)*BerryPlants.growthTicks("banana");child.setChanged();}
                 if(cycles>2)level.scheduleTick(above,this,1);
             }
             else level.setBlockAndUpdate(pos,next.setValue(BerryPlants.STAGE,2));

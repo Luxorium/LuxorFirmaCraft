@@ -1,6 +1,11 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.mixin.HorseAccessor;
+import net.minecraft.world.entity.animal.equine.Variant;
+import net.minecraft.world.entity.animal.equine.Markings;
+import net.dries007.tfc.fabric.config.animals.MammalConfig;
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.List;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
@@ -25,7 +30,15 @@ import net.minecraft.world.level.storage.ValueOutput;
 
 /** Original calendar-based equine traits and lossless legacy-data handling. */
 final class EquineData {
-    private static final long DAY=24_000, ADULT=80L*28_800, GESTATION=19;
+    private static final long DAY=24_000;
+    MammalConfig mammal()
+    {
+        final var config = TFCConfig.server(horse.level());
+        if (horse instanceof CamelPort camel) return camel.bactrian() ? config.bactrianCamelConfig.inner() : config.dromedaryCamelConfig;
+        if (horse instanceof HorsePort) return config.horseConfig;
+        if (horse instanceof MulePort) return config.muleConfig;
+        return config.donkeyConfig;
+    }
     private static final net.minecraft.resources.Identifier OLD=LFC.id("old_age");
     final AbstractHorse horse; boolean male=true,fertilized,overburdened; int geneticSize=16,uses; byte lastAge=1;
     float familiarity; long birth,old=-1,fed=Long.MIN_VALUE,mated=Long.MIN_VALUE,familiarityTick=Long.MIN_VALUE,pregnant=-1;
@@ -33,30 +46,41 @@ final class EquineData {
     EquineData(AbstractHorse horse){this.horse=horse;}
     void publish(){if(horse instanceof EquineMount m)m.syncTraits();}
     boolean blocked(){return pendingSaddle!=null||pendingArmor!=null||pendingEquipment!=null||pendingHandItems!=null||pendingArmorItems!=null;}
-    boolean food(ItemStack stack){return tempting(stack)&&!(horse.level() instanceof ServerLevel server&&Survival.isRotten(server,stack));}
+    boolean food(ItemStack stack){return tempting(stack) && (mammal().inner().eatsRottenFood().get() || !(horse.level() instanceof ServerLevel server && Survival.isRotten(server,stack)));}
     boolean tempting(ItemStack stack){String name=horse instanceof CamelPort?"camel_food":horse instanceof HorsePort?"horse_food":horse instanceof MulePort?"mule_food":"donkey_food";return stack.is(TagKey.create(Registries.ITEM,LFC.id(name)));}
-    void init(ServerLevel server){long now=CalendarSystem.playerTicks(server);male=horse.getRandom().nextBoolean();birth=LivestockAnimal.randomBirth(now,80,horse.getRandom());familiarityTick=now;uses=0;geneticSize=4+horse.getRandom().nextInt(15);old=-1;familiarity=0;pregnant=-1;fertilized=false;setSize();updateAge(now);horse.setTamed(false);publish();}
+    void init(ServerLevel server){long now=CalendarSystem.playerTicks(server);male=horse.getRandom().nextBoolean();birth=LivestockAnimal.randomBirth(now,mammal().inner().adulthoodDays().get(),horse.getRandom());familiarityTick=now;uses=0;geneticSize=4+horse.getRandom().nextInt(15);old=-1;familiarity=0;pregnant=-1;fertilized=false;setSize();updateAge(now);horse.setTamed(false);publish();}
     void setSize(){var scale=horse.getAttribute(Attributes.SCALE);if(scale!=null)scale.setBaseValue(.8+(Math.clamp(geneticSize,1,32)-1)*.4/31);}
-    void updateAge(long now){boolean child=now<=birth+ADULT;lastAge=(byte)(old!=-1&&now>old?2:child?0:1);if(horse.isBaby()!=child)horse.setBaby(child);}
+    void updateAge(long now){boolean child=now<=birth + mammal().inner().adulthoodDays().get() * LivestockAnimal.DEFAULT_DAY;lastAge=(byte)(old!=-1&&now>old?2:child?0:1);if(horse.isBaby()!=child)horse.setBaby(child);}
     boolean hungry(long now){return fed==Long.MIN_VALUE||fed==-1||now>fed+DAY;}
     boolean ready(long now){return lastAge==1&&!horse.isVehicle()&&!horse.isPassenger()&&horse.isTamed()&&familiarity>=.3f&&!fertilized&&pregnant<=0&&!hungry(now)&&(mated==Long.MIN_VALUE||mated==-1||now>=mated+DAY);}
     InteractionResult feed(Player player,ItemStack stack){
         if(!(horse.level() instanceof ServerLevel server))return InteractionResult.CONSUME;
         long now=CalendarSystem.playerTicks(server);if(!hungry(now)){if(fertilized&&!male)player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.tooltip.animal.pregnant",horse.getName()));return InteractionResult.FAIL;}
         server.sendParticles(new net.minecraft.core.particles.ItemParticleOption(net.minecraft.core.particles.ParticleTypes.ITEM,net.minecraft.world.item.ItemStackTemplate.fromNonEmptyStack(stack)),horse.getX()+.5,horse.getEyeY(),horse.getZ(),5,0,0,0,.05);
-        horse.heal(1);fed=familiarityTick=now;if(horse.isBaby()||familiarity<.35f){familiarity=Math.min(horse.isBaby()?1f:.35f,familiarity+.06f);FishingAdvancements.fed(player,horse);}horse.setTamed(familiarity>.15f);publish();
+        final float cap = mammal().inner().familiarityCap().get().floatValue();
+        horse.heal(1);fed=familiarityTick=now;if(horse.isBaby()||familiarity<cap){familiarity=Math.min(horse.isBaby()?1f:cap,familiarity+.06f);FishingAdvancements.fed(player,horse);}horse.setTamed(familiarity>.15f);publish();
         if(!player.getAbilities().instabuild){RecipeBowl bowl=stack.get(RecipeBowl.TYPE);var rem=stack.getItem().getCraftingRemainder();if(bowl!=null)player.getInventory().placeItemBackInInventory(bowl.stack().copy(),net.minecraft.util.Prediction.SERVER_ONLY);if(rem!=null)player.getInventory().placeItemBackInInventory(rem.create(),net.minecraft.util.Prediction.SERVER_ONLY);stack.shrink(1);}
         horse.playSound(net.minecraft.sounds.SoundEvents.HORSE_EAT,1f,1f);return InteractionResult.SUCCESS_SERVER;
     }
     void tick(){
         if(!(horse.level() instanceof ServerLevel server)||horse.tickCount%20!=0)return;
+        FamiliarityView.update(horse,fertilized&&pregnant>0);
         long now=CalendarSystem.playerTicks(server);updateAge(now);
-        if(familiarity>0&&familiarity<.3f&&familiarityTick!=Long.MIN_VALUE&&familiarityTick!=-1&&now>familiarityTick+2*DAY){long days=(now-familiarityTick-DAY)/DAY;familiarity=Math.max(0,familiarity-.02f*days);familiarityTick+=days*DAY;horse.setTamed(familiarity>.15f);publish();}
-        if(lastAge==1&&old==-1&&uses>(horse instanceof CamelPort camel&&camel.bactrian()?80:60))old=now+(1L+horse.getRandom().nextInt(5))*DAY;
+        if(familiarity>0&&familiarity<TFCConfig.SERVER.familiarityDecayLimit.get().floatValue()&&familiarityTick!=Long.MIN_VALUE&&familiarityTick!=-1&&now>familiarityTick+2*DAY){long days=(now-familiarityTick-DAY)/DAY;familiarity=Math.max(0,familiarity-.02f*days);familiarityTick+=days*DAY;horse.setTamed(familiarity>.15f);publish();}
+        if(lastAge==1&&old==-1&&uses>mammal().inner().uses().get())old=now+(1L+horse.getRandom().nextInt(5))*DAY;
         var speed=horse.getAttribute(Attributes.MOVEMENT_SPEED);if(speed!=null){if(lastAge==2&&!speed.hasModifier(OLD))speed.addTransientModifier(new AttributeModifier(OLD,-.5,AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));else if(lastAge!=2&&speed.hasModifier(OLD))speed.removeModifier(OLD);}
         if(overburdened)SurvivalBurden.applyAnimal(horse);
         for(var passenger:horse.getPassengers())if(passenger instanceof net.minecraft.world.entity.LivingEntity living&&SurvivalBurden.isOverburdened(living)){horse.ejectPassengers();horse.makeMad();server.broadcastEntityEvent(horse,(byte)6);if(living instanceof Player p)p.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.tooltip.animal.horse_angry_overburdened"));break;}
-        if(pregnant>0&&fertilized&&Math.floorDiv(CalendarSystem.now(server).ticks(),DAY)>=pregnant+(horse instanceof CamelPort camel&&camel.bactrian()?24:GESTATION)){AgeableMob baby=offspring(server,horse);if(baby!=null){baby.setPos(horse.position());server.addFreshEntity(baby);}fertilized=false;pregnant=-1;uses+=10;}
+        if(pregnant>0&&fertilized&&Math.floorDiv(CalendarSystem.now(server).ticks(),DAY)>=pregnant+mammal().gestationDays().get())
+        {
+            final int children = net.minecraft.util.Mth.nextInt(horse.getRandom(), 1, mammal().childCount().get());
+            for (int i = 0; i < children; i++)
+            {
+                AgeableMob baby = offspring(server, horse);
+                if (baby != null) { baby.setPos(horse.position()); server.addFreshEntity(baby); }
+            }
+            fertilized=false; pregnant=-1; uses+=10;
+        }
         if(male&&ready(now)&&!(horse instanceof MulePort)&&!(horse instanceof CamelPort)) for(Animal candidate:server.getEntitiesOfClass(Animal.class,horse.getBoundingBox().inflate(8)))if(candidate instanceof EquineMount other&&!other.tfcAnimal().male&&!candidate.isInLove()&&canMate(candidate)){horse.setInLove(null);candidate.setInLove(null);break;}
     }
     boolean canMate(Animal other){if(!(other instanceof EquineMount mount)||horse instanceof MulePort||other instanceof MulePort||horse==other||male==mount.tfcAnimal().male||!(horse.level() instanceof ServerLevel server))return false;
@@ -85,7 +109,7 @@ final class EquineData {
                 int colorRoll=horse.getRandom().nextInt(9),markRoll=horse.getRandom().nextInt(5);
                 int color=colorRoll<4?genes.getIntOr("variant1",0):colorRoll<8?genes.getIntOr("variant2",0):horse.getRandom().nextInt(net.minecraft.world.entity.animal.equine.Variant.values().length);
                 int mark=markRoll<2?genes.getIntOr("markings1",0):markRoll<4?genes.getIntOr("markings2",0):horse.getRandom().nextInt(net.minecraft.world.entity.animal.equine.Markings.values().length);
-                var out=net.minecraft.world.level.storage.TagValueOutput.createWithContext(net.minecraft.util.ProblemReporter.DISCARDING,server.registryAccess());h.saveWithoutId(out);var saved=out.buildResult();saved.putInt("Variant",(color&255)|((mark&255)<<8));h.load(net.minecraft.world.level.storage.TagValueInput.create(net.minecraft.util.ProblemReporter.DISCARDING,server.registryAccess(),saved));
+                ((HorseAccessor) h).tfc$setVariantAndMarkings(Variant.byId(color), Markings.byId(mark));
             }
         }
         return child;

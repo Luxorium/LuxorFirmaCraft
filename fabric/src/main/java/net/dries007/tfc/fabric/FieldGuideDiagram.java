@@ -121,8 +121,11 @@ final class FieldGuideDiagram implements FieldGuidePages.Figure
                     gui.pose().translate(px, py);
                     gui.pose().scale(scale, scale);
                     final int faces = fluidFaces(layers, blocks, layer, originalCol, originalRow, value);
-                    final boolean wheel = text(frames.get(stage), "preview").equals("water_wheel") && value.equals("tfc:wood/water_wheel/oak");
-                    if (!wheel && !blockModels.draw(gui, value, rotation, faces))
+                    final String preview = text(frames.get(stage), "preview");
+                    final boolean wheel = preview.equals("water_wheel") && value.equals("tfc:wood/water_wheel/oak");
+                    final boolean windmill = preview.equals("windmill") && value.startsWith("tfc:wood/windmill/");
+                    final boolean axle = value.startsWith("tfc:wood/axle/");
+                    if (!wheel && !windmill && !axle && !blockModels.draw(gui, value, rotation, faces))
                     {
                         final ItemStack fallback = models.computeIfAbsent(value, FieldGuidePages::stack);
                         if (!fallback.isEmpty()) gui.item(fallback, -8, -8);
@@ -130,6 +133,11 @@ final class FieldGuideDiagram implements FieldGuidePages.Figure
                     }
                     gui.pose().popMatrix();
                     if (wheel) FieldGuideWheelPreview.draw(gui, px, py, unit, rotation, animationTicks);
+                    if (windmill || axle || value.startsWith("tfc:crankshaft["))
+                        FieldGuideBlockEntityPreview.mechanical(gui, value, px, py, unit, rotation,
+                            preview.equals("clutch_on") && axle && originalCol > 2 ? 0 : animationTicks);
+                    if (preview.equals("rotating_quern") && value.equals("tfc:quern"))
+                        FieldGuideBlockEntityPreview.quern(gui, px, py, unit, rotation, animationTicks);
                     if (text(frames.get(stage), "preview").equals("rock_anvil") && value.equals("tfc:rock/anvil/gabbro"))
                         FieldGuideBlockEntityPreview.anvil(gui, px, py, unit, rotation);
                     if (Math.abs(gui.mouseX() - px) + Math.abs(gui.mouseY() - py) < 0.55f * unit) hover = value;

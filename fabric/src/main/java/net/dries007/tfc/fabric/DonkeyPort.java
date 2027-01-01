@@ -62,6 +62,8 @@ class DonkeyPort extends Donkey implements EquineMount {
     private boolean blocked(){return unresolvedPack!=null||unresolvedItems!=null||data.blocked();}
     @Override public boolean hasChest(){ItemStack stack=pack();return !stack.isEmpty()?stack.is(CHESTS):super.hasChest();}
     /** Trust makes an animal tame here, not staying on its back. */
+    // Vanilla bucking must not award ownership before familiarity allows riding.
+    @Override public boolean tameWithName(Player player) { return isTamed() && super.tameWithName(player); }
     @Override public boolean isTamed(){return data==null?super.isTamed():data.familiarity>.15f;}
     @Override public float getWalkTargetValue(net.minecraft.core.BlockPos pos,net.minecraft.world.level.LevelReader level){return level.getBlockState(pos.below()).is(VanillaWildlife.block("bush_plantable_on"))?10:level.getPathfindingCostFromLightLevels(pos);}
     @Override public boolean isInWall(){return !level().isClientSide()&&super.isInWall();}

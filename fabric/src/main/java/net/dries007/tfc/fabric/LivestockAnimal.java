@@ -1,6 +1,8 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.animals.AnimalConfig;
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -36,9 +38,10 @@ abstract class LivestockAnimal extends Animal
 
     LivestockAnimal(EntityType<? extends Animal> type, Level level) { super(type, level); }
     abstract String species();
-    abstract int adulthoodDays();
-    abstract int elderlyUses();
-    abstract boolean eatsRotten();
+    abstract AnimalConfig animalConfig();
+    int adulthoodDays() { return animalConfig().adulthoodDays().get(); }
+    int elderlyUses() { return animalConfig().uses().get(); }
+    boolean eatsRotten() { return animalConfig().eatsRottenFood().get(); }
     boolean male() { return entityData.get(MALE); }
     float familiarity() { return entityData.get(FAMILIARITY); }
     long birthTick() { return entityData.get(BIRTH); }
@@ -65,7 +68,7 @@ abstract class LivestockAnimal extends Animal
     static long randomBirth(long now, int adulthoodDays, net.minecraft.util.RandomSource random)
     {
         if (random.nextFloat() < .05f) return now - random.nextInt((int) (Math.clamp(adulthoodDays, 1, 10) * DEFAULT_DAY));
-        return now - (adulthoodDays + random.nextInt(Math.max(1, adulthoodDays))) * DEFAULT_DAY;
+        return now - ((long) adulthoodDays + random.nextInt(Math.max(1, adulthoodDays))) * DEFAULT_DAY;
     }
     /** What every newborn gets from its mother. */
     void bornTo(LivestockAnimal mother, long now)
@@ -95,6 +98,7 @@ abstract class LivestockAnimal extends Animal
     @Override protected void pushEntities() { if (!level().isClientSide()) super.pushEntities(); }
     @Override public boolean isFood(ItemStack stack)
     { return stack.is(VanillaWildlife.item(species() + "_food")) && (eatsRotten() || !(level() instanceof ServerLevel server) || !Survival.isRotten(server, stack)); }
+    boolean isPregnantForDisplay() { return false; }
     /** Shown when a fed animal is offered more food. */
     void describe(Player player) {}
     @Override public boolean canAgeUp() { return false; }
@@ -126,8 +130,9 @@ abstract class LivestockAnimal extends Animal
         super.tick();
         if (level() instanceof ServerLevel server && tickCount % 20 == 0)
         {
+            FamiliarityView.update(this, isPregnantForDisplay());
             long now = CalendarSystem.playerTicks(server); updateAge(now);
-            if (familiarity() > 0 && familiarity() < .3f && familiarityTick != Long.MIN_VALUE && familiarityTick != -1 && now > familiarityTick + 2 * DAY)
+            if (familiarity() > 0 && familiarity() < TFCConfig.SERVER.familiarityDecayLimit.get().floatValue() && familiarityTick != Long.MIN_VALUE && familiarityTick != -1 && now > familiarityTick + 2 * DAY)
             {
                 long days = (now - familiarityTick - DAY) / DAY;
                 setFamiliarity(familiarity() - .02f * days); familiarityTick += days * DAY;
@@ -146,9 +151,10 @@ abstract class LivestockAnimal extends Animal
         final var crumbs = new net.minecraft.core.particles.ItemParticleOption(net.minecraft.core.particles.ParticleTypes.ITEM, net.minecraft.world.item.ItemStackTemplate.fromNonEmptyStack(stack));
         server.sendParticles(crumbs, getX() + .5, getEyeY(), getZ(), 5, 0, 0, 0, .05);
         heal(1); fed = familiarityTick = now;
-        if (isBaby() || familiarity() < .35f)
+        final float cap = animalConfig().familiarityCap().get().floatValue();
+        if (isBaby() || familiarity() < cap)
         {
-            setFamiliarity(isBaby() ? familiarity() + .06f : Math.min(.35f, familiarity() + .06f));
+            setFamiliarity(isBaby() ? familiarity() + .06f : Math.min(cap, familiarity() + .06f));
             FishingAdvancements.fed(player, this);
         }
         if (!player.getAbilities().instabuild)

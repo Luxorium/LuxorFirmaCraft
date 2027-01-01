@@ -55,6 +55,16 @@ final class FirepitGrill extends Firepit
         if (x >= .6 && x <= .8 && z >= .6 && z <= .8) return 7;
         return -1;
     }
+    private static final VoxelShape[] SLOT_SHAPES = {
+        Shapes.box(.2, .65, .2, .4, .7, .4), Shapes.box(.2, .6, .6, .4, .7, .8),
+        Shapes.box(.6, .6, .2, .8, .7, .4), Shapes.box(.6, .6, .6, .8, .7, .8),
+        Shapes.box(.4, .65, .4, .6, .7, .6)
+    };
+    static VoxelShape selectionShape(BlockHitResult hit, BlockPos pos)
+    {
+        final int slot = selected(hit, pos);
+        return slot < 4 || slot > 8 ? null : SLOT_SHAPES[slot - 4];
+    }
     @Override protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit)
     {
         if (stack.is(LFC.item("firestarter")) || stack.is(LFC.item("flint_and_pyrite")) || stack.is(net.minecraft.world.item.Items.FLINT_AND_STEEL)

@@ -74,7 +74,11 @@ public final class LFC implements ModInitializer
     @Override
     public void onInitialize()
     {
+        ConfigSync.register();
         net.dries007.tfc.fabric.world.biome.TFCBiomes.bootstrap();
+        FoodTraits.bootstrap();
+        CustomRecipeIngredients.register();
+        LootFlags.register();
         DataManagers.register();
         LegacyChunkData.register();
         GeneratedChunkData.register();
@@ -122,6 +126,9 @@ public final class LFC implements ModInitializer
         SurvivalWeather.register();
         GroundCover.register();
         RecipeMeal.register();
+        ClimateModels.register();
+        BarSystem.bootstrap();
+        FamiliarityView.bootstrap();
         Survival.register();
         SurvivalInfoMenus.register();
         Salad.register();
@@ -136,6 +143,7 @@ public final class LFC implements ModInitializer
         DonkeyPort.register();
         FreshwaterFishes.register();
         MarineAnimals.register();
+        TFCBrain.register();
         Bison.register();
         HideItems.register();
         PeatAndThatch.register();
@@ -184,6 +192,7 @@ public final class LFC implements ModInitializer
         CreativeTabs.register();
         Dispensers.register();
         HotPaths.register();
+        SelfTests.register();
         LOGGER.info("LuxorFirmaCraft Fabric initialized with {} items and {} blocks", ITEMS.size(), BLOCKS.size());
     }
 }

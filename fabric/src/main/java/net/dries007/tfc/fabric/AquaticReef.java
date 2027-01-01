@@ -26,7 +26,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BucketPickup;
 import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.Mirror;
-import net.minecraft.world.level.block.PipeBlock;
+import net.dries007.tfc.common.blocks.DirectionPropertyBlock;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockState;
@@ -56,14 +56,14 @@ final class AquaticReef extends Block implements LiquidBlockContainer, BucketPic
         super(properties.noCollision().noOcclusion().replaceable().strength(0).sound(BlockSoundSets.BASALT).pushReaction(PushReaction.POPPED).randomTicks());
         this.anemone=anemone;
         BlockState state = defaultBlockState().setValue(OPEN, false).setValue(FLUID, GroundFluidBlock.Content.EMPTY);
-        for (Direction direction : Direction.values()) state = state.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(direction), false);
+        for (Direction direction : Direction.values()) state = state.setValue(DirectionPropertyBlock.getProperty(direction), false);
         registerDefaultState(state);
     }
 
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder)
     {
         builder.add(OPEN, FLUID);
-        for (Direction direction : Direction.values()) builder.add(PipeBlock.PROPERTY_BY_DIRECTION.get(direction));
+        for (Direction direction : Direction.values()) builder.add(DirectionPropertyBlock.getProperty(direction));
     }
 
     private boolean supports(LevelReader level, BlockPos pos, Direction direction)
@@ -75,13 +75,13 @@ final class AquaticReef extends Block implements LiquidBlockContainer, BucketPic
 
     static boolean hasFace(BlockState state)
     {
-        for (Direction direction : Direction.values()) if (state.getValue(PipeBlock.PROPERTY_BY_DIRECTION.get(direction))) return true;
+        for (Direction direction : Direction.values()) if (state.getValue(DirectionPropertyBlock.getProperty(direction))) return true;
         return false;
     }
 
     BlockState withFaces(LevelReader level,BlockPos pos,BlockState state)
     {
-        for(Direction direction:Direction.values())state=state.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(direction),supports(level,pos,direction));
+        for(Direction direction:Direction.values())state=state.setValue(DirectionPropertyBlock.getProperty(direction),supports(level,pos,direction));
         return state;
     }
 
@@ -91,7 +91,7 @@ final class AquaticReef extends Block implements LiquidBlockContainer, BucketPic
         GroundFluidBlock.Content content = GroundFluidBlock.Content.of(context.getLevel().getFluidState(pos));
         if (content == null || content.fresh()) content = GroundFluidBlock.Content.EMPTY;
         BlockState state = defaultBlockState().setValue(FLUID, content).setValue(OPEN, content == GroundFluidBlock.Content.SALT_WATER);
-        for (Direction direction : Direction.values()) state = state.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(direction), supports(context.getLevel(), pos, direction));
+        for (Direction direction : Direction.values()) state = state.setValue(DirectionPropertyBlock.getProperty(direction), supports(context.getLevel(), pos, direction));
         return hasFace(state) ? state : null;
     }
 
@@ -106,14 +106,14 @@ final class AquaticReef extends Block implements LiquidBlockContainer, BucketPic
     {
         final FluidState fluid = state.getFluidState();
         if (!fluid.isEmpty()) ticks.scheduleTick(pos, fluid.getType(), fluid.getType().getTickDelay(level));
-        state = state.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(direction), supports(level, pos, direction));
+        state = state.setValue(DirectionPropertyBlock.getProperty(direction), supports(level, pos, direction));
         return hasFace(state) ? state : fluid.createLegacyBlock();
     }
 
     @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
     {
         VoxelShape shape = Shapes.empty();
-        for (Direction direction : Direction.values()) if (state.getValue(PipeBlock.PROPERTY_BY_DIRECTION.get(direction)))
+        for (Direction direction : Direction.values()) if (state.getValue(DirectionPropertyBlock.getProperty(direction)))
         {
             final VoxelShape face = switch (direction)
             {
@@ -164,7 +164,7 @@ final class AquaticReef extends Block implements LiquidBlockContainer, BucketPic
         var content=GroundFluidBlock.Content.of(current.getFluidState());
         if(content!=GroundFluidBlock.Content.EMPTY && content!=GroundFluidBlock.Content.SALT_WATER && content!=GroundFluidBlock.Content.FLOWING_SALT_WATER)return;
         BlockState next=state.setValue(FLUID,content);
-        for(Direction side:Direction.values())next=next.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(side),supports(level,target,side));
+        for(Direction side:Direction.values())next=next.setValue(DirectionPropertyBlock.getProperty(side),supports(level,target,side));
         if(hasFace(next))level.setBlockAndUpdate(target,next);
     }
 
@@ -187,7 +187,7 @@ final class AquaticReef extends Block implements LiquidBlockContainer, BucketPic
     {
         BlockState result = state;
         for (Direction direction : Direction.values())
-            result = result.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(transform.apply(direction)), state.getValue(PipeBlock.PROPERTY_BY_DIRECTION.get(direction)));
+            result = result.setValue(DirectionPropertyBlock.getProperty(transform.apply(direction)), state.getValue(DirectionPropertyBlock.getProperty(direction)));
         return result;
     }
     @Override protected BlockState rotate(BlockState state, Rotation rotation) { return transform(state, rotation::rotate); }

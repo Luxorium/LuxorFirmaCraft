@@ -42,7 +42,7 @@ public final class ClimateInstruments
     public static final IntegerProperty POWER = BlockStateProperties.POWER;
     public static final EnumProperty<Direction> FACING = BlockStateProperties.FACING;
     public static final EnumProperty<ClockMode> CLOCK_MODE = EnumProperty.create("clock_mode", ClockMode.class);
-    private static final BooleanProperty THERMOMETER_ATTACHED = BooleanProperty.create("thermometer_attached");
+    static final BooleanProperty THERMOMETER_ATTACHED = BooleanProperty.create("thermometer_attached");
     private static final BooleanProperty ATTACHED_WIND_DEVICES = BooleanProperty.create("attached_wind_devices");
     private static final TagKey<Block> CLOCK_READABLE = TagKey.create(Registries.BLOCK, LFC.id("clock_readable"));
     private static final TagKey<Block> THERMOMETER_READABLE = TagKey.create(Registries.BLOCK, LFC.id("thermometer_readable"));
@@ -67,7 +67,7 @@ public final class ClimateInstruments
             FabricBlockEntityTypeBuilder.create((pos, state) -> new Data(THERMOMETER_TYPE, pos, state), thermometer).build());
     }
 
-    private abstract static class Instrument extends BaseEntityBlock
+    abstract static class Instrument extends BaseEntityBlock
     {
         Instrument(Properties p) { super(p.strength(3f).requiresCorrectToolForDrops().noOcclusion()); }
         abstract BlockEntityType<Data> entityType();
@@ -79,7 +79,7 @@ public final class ClimateInstruments
         @Override protected int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction side) { return state.getValue(POWER); }
     }
 
-    private static final class Wind extends Instrument
+    static final class Wind extends Instrument
     {
         Wind(Properties p) { super(p); registerDefaultState(defaultBlockState().setValue(POWER, 0).setValue(ATTACHED_WIND_DEVICES, false)); }
         @Override BlockEntityType<Data> entityType() { return ANEMOMETER_TYPE; }
@@ -101,7 +101,7 @@ public final class ClimateInstruments
         return LFC.id("vane").equals(BuiltInRegistries.BLOCK.getKey(state.getBlock()));
     }
 
-    private static final class Clock extends Instrument
+    static final class Clock extends Instrument
     {
         Clock(Properties p) { super(p); registerDefaultState(defaultBlockState().setValue(POWER, 0).setValue(FACING, Direction.UP).setValue(CLOCK_MODE, ClockMode.HOUR)); }
         @Override BlockEntityType<Data> entityType() { return CLOCK_TYPE; }
@@ -138,7 +138,7 @@ public final class ClimateInstruments
         { return side == s.getValue(FACING).getOpposite() && !canSurvive(s, l, p) ? Blocks.AIR.defaultBlockState() : s; }
     }
 
-    private static final class Thermometer extends Instrument
+    static final class Thermometer extends Instrument
     {
         Thermometer(Properties p) { super(p); registerDefaultState(defaultBlockState().setValue(POWER, 0).setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH).setValue(THERMOMETER_ATTACHED, false)); }
         @Override BlockEntityType<Data> entityType() { return THERMOMETER_TYPE; }

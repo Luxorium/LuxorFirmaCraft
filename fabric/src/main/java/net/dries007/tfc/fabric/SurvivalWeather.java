@@ -44,7 +44,7 @@ public final class SurvivalWeather
 
     public static boolean managed(ServerLevel level)
     {
-        return level.dimension() == Level.OVERWORLD && level.getChunkSource().getGenerator() instanceof TFCChunkGenerator;
+        return ClimateModels.get(level) instanceof ClimateModels.Overworld;
     }
     public static boolean enabled(ServerLevel level) { return ((AttachmentTarget) level).getAttachedOrElse(ENABLED, true); }
     public static void setEnabled(ServerLevel level, boolean enabled)
@@ -58,10 +58,7 @@ public final class SurvivalWeather
 
     public static float rainfall(ServerLevel level, BlockPos pos, long calendarTicks, int daysInMonth)
     {
-        Geology.Climate climate = Geology.climateAt(level, pos.getX(), pos.getZ());
-        long ticksInYear = 12L * daysInMonth * CalendarDate.DAY;
-        float fraction = (float) (calendarTicks % ticksInYear) / ticksInYear;
-        return SurvivalClimate.seasonalRainfall(climate.rainfall(), climate.rainfallVariance(), fraction);
+        return ClimateModels.get(level).rainfall(level, pos, calendarTicks, daysInMonth);
     }
 
     public static boolean precipitating(float rain, float rainfall)
@@ -92,8 +89,11 @@ public final class SurvivalWeather
 
     /** Upstream wind, including local precipitation and predictable ocean bands. */
     public static Vec2 wind(ServerLevel level, BlockPos pos, long calendarTicks, int daysInMonth)
+    { return ClimateModels.get(level).wind(level, pos, calendarTicks, daysInMonth); }
+
+    static Vec2 regionalWind(ServerLevel level, BlockPos pos, long calendarTicks, int daysInMonth)
     {
-        if (!managed(level) || pos.getY() < 57) return Vec2.ZERO;
+        if (pos.getY() < 57) return Vec2.ZERO;
         RandomSource random = WeatherSchedule.seeded(WeatherSchedule.climateSeed(level.getSeed()), calendarTicks / CalendarDate.DAY, WIND_SALT);
         boolean raining = precipitating(rain(level.getSeed(), calendarTicks), rainfall(level, pos, calendarTicks, daysInMonth));
         float intensity = ((float) random.nextGaussian() * .3f + .45f) * (raining ? .35f : .25f);

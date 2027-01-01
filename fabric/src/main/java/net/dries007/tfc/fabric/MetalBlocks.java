@@ -166,7 +166,7 @@ final class MetalBlocks
         if (!exposed) return drip * neighbor;
 
         final float temperature = Math.clamp(SurvivalClimate.temperature(level, pos), -40f, 40f);
-        final float rainfall = Math.clamp(Geology.climateAt(level, pos.getX(), pos.getZ()).rainfall(), 0f, 500f) / 500f;
+        final float rainfall = Math.clamp(ClimateModels.get(level).averageRainfall(level, pos), 0f, 500f) / 500f;
         final float climate = Math.abs(temperature) / 40f * rainfall;
         final float weather = (level.isRainingAt(pos) ? 1f : 0.5f) * windSpeed(level, pos);
         return neighbor * Math.max(drip, (climate + 0.2f) * 0.6f + (weather + 0.2f) * 0.4f);
@@ -174,6 +174,11 @@ final class MetalBlocks
 
     private static float windSpeed(ServerLevel level, BlockPos pos)
     {
+        if (!(ClimateModels.get(level) instanceof ClimateModels.Overworld))
+        {
+            final CalendarDate date = CalendarSystem.now(level);
+            return ClimateModels.get(level).wind(level, pos, date.ticks(), date.daysInMonth()).length();
+        }
         final int y = pos.getY();
         if (y < 57) return 0f;
         final long climateSeed = LinearCongruentialGenerator.next(level.getSeed(), 719283741234L);

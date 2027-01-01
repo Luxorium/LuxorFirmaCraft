@@ -1,8 +1,8 @@
 # LuxorFirmaCraft
 
-An independent Fabric port of [TerraFirmaCraft 1.21.x](https://github.com/TerraFirmaCraft/TerraFirmaCraft/tree/ac809dfdbd605512de50f1aa87aba7b023930a6e), modified by Luxorium on December 30–31, 2026.
+An independent Fabric port of [TerraFirmaCraft 1.21.x](https://github.com/TerraFirmaCraft/TerraFirmaCraft/tree/897b733a49557e79d99cbbf6b262ed8112af3ba6), modified by Luxorium on December 30, 2026 through January 1, 2027.
 
-**Experimental build for Minecraft 26.4.1.** Use a fresh test world. The port is incomplete and its save format can change. It keeps the `tfc` namespace. Never load both mods together or use this build to upgrade an existing world.
+**Experimental build for Minecraft 26.4.1.** Use a fresh test world. The save format can change between builds. It keeps the `tfc` namespace. Never load both mods together or use this build to upgrade an existing world.
 
 ## Build and play
 
@@ -13,13 +13,13 @@ cd fabric
 ./gradlew build
 ```
 
-Install the JAR from `fabric/build/libs/` in a separate Minecraft 26.4.1 profile with Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.1. Use matching versions on the server. The native Field Guide reads the original book data without Patchouli. JEI is optional and shows TFC recipes. A few guide pages describe screens and integrations still awaiting their port.
+Install the JAR from `fabric/build/libs/` in a separate Minecraft 26.4.1 profile with Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.1. Use matching versions on the server. The native Field Guide reads the original book data without Patchouli. Optional recipe viewers include JEI with Mezz Config and [EMI – Port Forward](https://modrinth.com/mod/pf-emi). Jade and The One Probe can show details about animals, crops and devices.
 
 Find loose rocks on the ground. Pick up two of the same kind, then use the stack in the air to knap a tool head. Combine the head with a stick. Try cutting grass with a knife for straw or shaping five clay balls into pottery.
 
 ## Development
 
-The port lives in `fabric/`. The repository root retains the NeoForge 1.21.1 reference project, its data and generators. The Fabric build directly reuses selected original Java sources and converts assets and recipes with the Python scripts in `fabric/scripts/`. Minecraft keeps its own music in this build. See [port status](fabric/PORT.md) before testing.
+`fabric/` reuses original Java sources. Its Python scripts convert the 1.21.1 assets and recipes. The repository root retains the NeoForge reference project, data and generators.
 
 Keep these notices, the license, a dated description of modifications and corresponding source with distributed builds. Check the separately licensed legacy material before release. Report problems with this port to its maintainer.
 
@@ -27,9 +27,9 @@ Keep these notices, the license, a dated description of modifications and corres
 
 Find the JAR, source and SHA-256 checksums on [GitHub Releases](https://github.com/Luxorium/LuxorFirmaCraft/releases).
 
-[Track all 617 tasks and release scores](fabric/PROGRESS.md). Alpha 7 completes the 156 partial items and Alpha 7.1 adds JEI support. Alpha 8 targets the remaining open items. Beta and a release candidate follow.
+Alpha 8 completes the [617-item checklist](fabric/PROGRESS.md). See [port notes](fabric/PORT.md) for limitations and verification. Beta focuses on stability and compatibility.
 
-For each alpha, set a unique version in `fabric/build.gradle`, add `## Alpha N changes` to `fabric/PORT.md` and push to `fabric-26.4.x`. [GitHub Actions](.github/workflows/fabric-alpha.yml) builds the JAR, tags that commit and publishes a prerelease after verifying the uploads. Existing releases stay unchanged. To retry a failed release, rerun its original workflow run.
+Give each alpha a unique version in `fabric/build.gradle` and an `## Alpha N changes` section in `fabric/PORT.md`. Pushing to `fabric-26.4.x` triggers [GitHub Actions](.github/workflows/fabric-alpha.yml) to build, tag, verify and publish a prerelease. Retry failures by rerunning the original workflow.
 
 ## License and third-party notices
 

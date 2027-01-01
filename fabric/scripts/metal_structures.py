@@ -16,10 +16,6 @@ def generate(output):
     assert len(blocks) == 48
     for name in sorted(blocks):
         source = read(TABLES / (name + '.json'))
-        if '/lamp/' in name:
-            for pool in source.get('pools', []):
-                for entry in pool.get('entries', []):
-                    entry.pop('functions', None)  # MetalLamp copies its tank into the drop.
         table = loot_node(source)
         table['random_sequence'] = 'tfc:blocks/' + name
         write(output / 'data/tfc/loot_table/blocks' / (name + '.json'), table)

@@ -6,6 +6,7 @@
 
 package net.dries007.tfc.fabric;
 
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import java.util.List;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.core.BlockPos;
@@ -49,6 +50,7 @@ final class OreTools
     static void register()
     {
         OreToolRecipe.register();
+        PayloadTypeRegistry.clientboundPlay().register(OreProspecting.Result.TYPE, OreProspecting.Result.CODEC);
         PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, entity) -> {
             if (player instanceof ServerPlayer server && player.isCreative() && player.getMainHandItem().getItem() instanceof Scythe)
             {

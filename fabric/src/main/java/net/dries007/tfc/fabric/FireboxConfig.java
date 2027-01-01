@@ -19,6 +19,7 @@ final class FireboxConfig
         if(raw.trim().equalsIgnoreCase("true")) return true; if(raw.trim().equalsIgnoreCase("false")) return false;
         LoggerFactory.getLogger("tfc-firebox").warn("Invalid fireboxEnableAutomation {}; using true",raw); return true;
     }
+    static void reset() { automation=true; }
     static void register()
     {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
@@ -31,7 +32,7 @@ final class FireboxConfig
                 try(var reader=Files.newBufferedReader(path,StandardCharsets.UTF_8)) { values.load(reader); }
             }
             catch(IOException e) { LoggerFactory.getLogger("tfc-firebox").warn("Could not read {}; using default",path,e); }
-            automation=parse(values);
+            automation=net.dries007.tfc.fabric.config.TFCConfig.SERVER.fireboxEnableAutomation.get();
         });
     }
     private FireboxConfig() {}

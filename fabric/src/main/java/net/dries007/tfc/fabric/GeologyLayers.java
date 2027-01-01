@@ -108,11 +108,11 @@ final class GeologyLayers
         data.rocks().forEach((name, holder) -> {
             final GeologySettings.Rock spec = holder.value();
             final Rock rock = new Rock(name, state(spec.raw()), state(spec.hardened()), state(spec.gravel()),
-                spec.loose().map(GeologyLayers::optionalState).orElse(null),
-                spec.mossyLoose().map(GeologyLayers::optionalState).orElse(null),
+                spec.loose().map(GeologyLayers::state).orElse(null),
+                spec.mossyLoose().map(GeologyLayers::state).orElse(null),
                 state(spec.cobble()), state(spec.sand()), state(spec.sandstone()), spec.karst().orElse(false), spec.mafic().orElse(false));
             byName.put(name, rock);
-            index(rock, spec.spike().map(GeologyLayers::optionalState).orElse(null));
+            index(rock, spec.spike().map(GeologyLayers::state).orElse(null));
         });
         final Map<String, List<Layer>> baked = new HashMap<>();
         final List<Layer> bottom = new ArrayList<>();
@@ -156,9 +156,14 @@ final class GeologyLayers
         return BuiltInRegistries.BLOCK.getOptional(id).map(Block::defaultBlockState).orElse(null);
     }
 
+    Rock sampleAtLayer(int point, int depth)
+    {
+        return samplers.get().sample(groups, point, depth);
+    }
+
     boolean isKarst(int point)
     {
-        return samplers.get().sample(groups, point, 0).karst();
+        return sampleAtLayer(point, 0).karst();
     }
 
     Rock rock(Block block)
@@ -226,6 +231,34 @@ final class GeologyLayers
             layerTop = bottom;
         }
         return sampler.column;
+    }
+
+    /** The same layer calculation used by column(), with the values exposed for F3. */
+    void debug(GeologyRegion region, int x, int y, int z, int top, java.util.function.BiConsumer<String, String> info)
+    {
+        float layerTop = top > 125 ? 125 + 0.3f * (top - 125) : top;
+        int depth = 0;
+        float height;
+        int u, v;
+        do
+        {
+            final int offset = (depth & 7) * 2;
+            u = x + OFFSETS[offset];
+            v = z + OFFSETS[offset + 1];
+            height = (float) region.height.noise(u, v);
+            if (layerTop - y <= height) break;
+            layerTop -= height;
+            depth++;
+        } while (true);
+        final float sx = (float) region.skewX.noise(u, v), sz = (float) region.skewZ.noise(u, v);
+        final float delta = layerTop - y;
+        final int skewX = x + (int) (sx * (delta + 12)), skewZ = z + (int) (sz * (delta + 12));
+        final int point = region.rocks.get().get(skewX, skewZ);
+        final Rock rock = samplers.get().sample(groups, point, depth);
+        info.accept("TFC terrain", "Surface: %d dY: %.1f Layer: %d Height: %.1f".formatted(top, delta, depth, height));
+        info.accept("TFC rock sample", "Offset: %d, %d Skew: %.1f, %.1f / %d, %d Seed: %d Type: %d".formatted(
+            u, v, sx, sz, skewX, skewZ, point >> ChooseRocks.TYPE_BITS, point & ChooseRocks.TYPE_MASK));
+        info.accept("TFC rock", BuiltInRegistries.BLOCK.getKey(rock.raw().getBlock()).toString());
     }
 
     Rock[] surface(GeologyRegion region, ChunkAccess chunk, int startX, int startZ)

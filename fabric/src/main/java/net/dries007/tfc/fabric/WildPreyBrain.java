@@ -56,7 +56,7 @@ final class WildPreyBrain
         MemoryModuleType.LOOK_TARGET, MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES, MemoryModuleType.NEAREST_LIVING_ENTITIES,
         MemoryModuleType.WALK_TARGET, MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE, MemoryModuleType.PATH,
         MemoryModuleType.AVOID_TARGET, MemoryModuleType.NEAREST_VISIBLE_ADULT, MemoryModuleType.IS_PANICKING,
-        MemoryModuleType.RAM_COOLDOWN_TICKS, MemoryModuleType.RAM_TARGET, MemoryModuleType.HURT_BY, MemoryModuleType.HURT_BY_ENTITY),
+        MemoryModuleType.RAM_COOLDOWN_TICKS, MemoryModuleType.RAM_TARGET, MemoryModuleType.HURT_BY, MemoryModuleType.HURT_BY_ENTITY, TFCBrain.SMELLY_POS),
         List.of(SensorType.NEAREST_LIVING_ENTITIES, SensorType.NEAREST_PLAYERS, SensorType.NEAREST_ADULT, SensorType.HURT_BY), WildPreyBrain::activities);
 
     private static List<ActivityData<WildPrey>> activities(WildPrey animal)

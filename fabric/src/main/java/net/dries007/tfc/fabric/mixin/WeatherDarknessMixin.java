@@ -16,7 +16,7 @@ import net.minecraft.world.level.Level;
 abstract class WeatherDarknessMixin
 {
     @WrapOperation(method = "rainLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getRainLevel(F)F"))
-    private float lfc$noGlobalRain(Level level, float partial, Operation<Float> original) { return Solar.managed(level) ? 0 : original.call(level, partial); }
+    private float lfc$noGlobalRain(Level level, float partial, Operation<Float> original) { return level instanceof net.minecraft.server.level.ServerLevel server && SurvivalWeather.managed(server) ? 0 : original.call(level, partial); }
     @WrapOperation(method = "thunderLevel", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/Level;getThunderLevel(F)F"))
-    private float lfc$noGlobalThunder(Level level, float partial, Operation<Float> original) { return Solar.managed(level) ? 0 : original.call(level, partial); }
+    private float lfc$noGlobalThunder(Level level, float partial, Operation<Float> original) { return level instanceof net.minecraft.server.level.ServerLevel server && SurvivalWeather.managed(server) ? 0 : original.call(level, partial); }
 }

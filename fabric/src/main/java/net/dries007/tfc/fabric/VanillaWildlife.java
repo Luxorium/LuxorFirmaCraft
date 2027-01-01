@@ -233,7 +233,7 @@ final class VanillaWildlife
     {
         private static final EntityDataAccessor<Boolean> MALE = SynchedEntityData.defineId(FrogAnimal.class, EntityDataSerializers.BOOLEAN);
         private static final EntityDataAccessor<Float> FAMILIARITY = SynchedEntityData.defineId(FrogAnimal.class, EntityDataSerializers.FLOAT);
-        private static final Brain.Provider<Frog> BRAIN = Brain.provider(List.of(SensorType.NEAREST_LIVING_ENTITIES, SensorType.HURT_BY, SensorType.FROG_ATTACKABLES, SensorType.FOOD_TEMPTATIONS, SensorType.IS_IN_WATER),
+        private static final Brain.Provider<Frog> BRAIN = Brain.provider(List.of(SensorType.NEAREST_LIVING_ENTITIES, SensorType.HURT_BY, SensorType.FROG_ATTACKABLES, TFCBrain.TEMPT, SensorType.IS_IN_WATER),
             frog -> FrogAiAccess.tfc$activities());
         long lastMated = Long.MIN_VALUE, nextFeed = Long.MIN_VALUE;
         private FrogAnimal mate;
@@ -305,7 +305,7 @@ final class VanillaWildlife
     {
         private static final EntityDataAccessor<Boolean> MALE = SynchedEntityData.defineId(ArmadilloAnimal.class, EntityDataSerializers.BOOLEAN);
         private static final long SCUTE_TICKS = 30 * 1200;
-        private static final Brain.Provider<Armadillo> BRAIN = Brain.provider(List.of(SensorType.NEAREST_LIVING_ENTITIES, SensorType.HURT_BY, SensorType.FOOD_TEMPTATIONS, SensorType.NEAREST_ADULT, SensorType.ARMADILLO_SCARE_DETECTED), a -> activities());
+        private static final Brain.Provider<Armadillo> BRAIN = Brain.provider(List.of(SensorType.NEAREST_LIVING_ENTITIES, SensorType.HURT_BY, TFCBrain.TEMPT, SensorType.NEAREST_ADULT, TFCBrain.SCARE), a -> activities());
         long produced;
         private int loseInterest;
         ArmadilloAnimal(EntityType<? extends Animal> type, Level level) { super(type, level); }

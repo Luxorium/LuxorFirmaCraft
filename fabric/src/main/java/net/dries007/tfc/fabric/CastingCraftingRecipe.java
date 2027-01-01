@@ -45,11 +45,10 @@ final class CastingCraftingRecipe extends CustomRecipe
         ServerLevel level = RecipeContext.level();
         Mold mold = find(input, level);
         if (mold == null) return ItemStack.EMPTY;
-        ItemStack result = mold.recipe.stack().copy();
+        ItemStack result = mold.recipe.assemble(mold.stack, level);
+        if (result.isEmpty()) return result;
         float temperature = mold.charge.temperature(level, level.getGameTime(), false);
-        HeatComponent previous = result.get(HeatComponent.TYPE);
-        if (previous == null || previous.temperature(result, CalendarSystem.playerTicks(level)) < temperature)
-            HeatComponent.setTemperature(result, level, temperature);
+        Casting.heatResult(result, level, temperature);
         return result;
     }
     @Override public NonNullList<ItemStack> getRemainingItems(CraftingInput input)

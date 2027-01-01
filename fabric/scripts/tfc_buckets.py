@@ -32,6 +32,6 @@ def finish(output):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ASSETS / 'textures' / (overlay + '.png'), target)
         write(assets / 'models/item' / (name + '_filled.json'), {'parent': 'minecraft:item/generated', 'textures': {'layer0': original['base'], 'layer1': original['fluid']}})
-        write(assets / 'items' / (name + '_filled.json'), {'model': {'type': 'minecraft:model', 'model': 'tfc:item/' + name + '_filled', 'tints': [{'type': 'minecraft:constant', 'value': -1}, {'type': 'tfc:bucket_fluid'}]}})
+        write(assets / 'items' / (name + '_filled.json'), {'model': {'type': 'tfc:fluid_container', 'model': 'tfc:item/' + name + '_filled'}})
 
-        write(assets / 'items' / (name + '.json'), {'model': {'type': 'minecraft:condition', 'property': 'tfc:bucket_filled', 'on_true': {'type': 'minecraft:model', 'model': 'tfc:item/' + name + '_filled', 'tints': [{'type': 'minecraft:constant', 'value': -1}, {'type': 'tfc:bucket_fluid'}]}, 'on_false': {'type': 'minecraft:model', 'model': 'tfc:item/' + name}}})
+        write(assets / 'items' / (name + '.json'), {'model': {'type': 'minecraft:condition', 'property': 'tfc:bucket_filled', 'on_true': {'type': 'tfc:fluid_container', 'model': 'tfc:item/' + name + '_filled'}, 'on_false': {'type': 'minecraft:model', 'model': 'tfc:item/' + name}}})

@@ -12,6 +12,7 @@ final class NestConfig
 {
     private static volatile boolean automation=true;
     static boolean automation() { return automation; }
+    static void reset() { automation=true; }
     static void register()
     {
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
@@ -24,9 +25,7 @@ final class NestConfig
                 try (var reader=Files.newBufferedReader(path,StandardCharsets.UTF_8)) { values.load(reader); }
             }
             catch (java.io.IOException error) { LFC.LOGGER.warn("Could not read {}; using default",path,error); }
-            String enabled=values.getProperty("nestBoxEnableAutomation","true").trim();
-            if (!enabled.equalsIgnoreCase("true") && !enabled.equalsIgnoreCase("false")) { automation=true; LFC.LOGGER.warn("Invalid nestBoxEnableAutomation; using true"); }
-            else automation=Boolean.parseBoolean(enabled);
+            automation=net.dries007.tfc.fabric.config.TFCConfig.SERVER.nestBoxEnableAutomation.get();
         });
     }
     private NestConfig() {}

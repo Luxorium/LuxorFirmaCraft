@@ -129,10 +129,6 @@ def generate(directory):
         deposit = read(descriptor)
         path = deposit['loot_table'].removeprefix('tfc:') + '.json'
         table = read(TABLES / path)
-        # The extra sluice-only roll must never be available to a hand pan.
-        alternatives = table['pools'][0]['entries'][0]
-        alternatives['children'] = [entry for entry in alternatives['children']
-                                    if {'condition': 'tfc:is_sluice'} not in entry['conditions']]
         write(loot / path, loot_node(table))
         write(items / 'pan' / descriptor.parent.name / descriptor.name,
               {'model': pan_model(deposit['model_stages'])})

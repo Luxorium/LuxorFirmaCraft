@@ -29,11 +29,6 @@ def generate(output):
     items = blocks - {'groundcover/bone', 'groundcover/rotten_flesh', 'groundcover/feather', 'groundcover/flint', 'groundcover/salt_lick', 'groundcover/stick', 'rotten_pumpkin', 'rotten_melon'}
     for name in sorted(blocks - {'calcite'}):
         table = read(TABLES / (name + '.json'))
-        if name.startswith('rotten_'):
-            # GroundFruit marks the resulting item as rotten after normal loot selection.
-            for pool in table['pools']:
-                for entry in pool['entries']:
-                    entry.pop('functions', None)
         table = loot_node(table)
         table['random_sequence'] = 'tfc:blocks/' + name
         write(output / 'data/tfc/loot_table/blocks' / (name + '.json'), table)

@@ -1,7 +1,8 @@
 /* Adapted from TFCRabbit and TFC's mammal properties, licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
-import java.util.Comparator;
+import net.dries007.tfc.fabric.config.animals.MammalConfig;
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.animal.rabbit.Rabbit;
@@ -10,7 +11,6 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -18,8 +18,6 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.tags.TagKey;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -38,7 +36,6 @@ import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ServerLevelAccessor;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
@@ -47,7 +44,7 @@ import net.minecraft.world.level.storage.ValueOutput;
 final class RabbitAnimal extends Rabbit
 {
     static EntityType<RabbitAnimal> TYPE;
-    private static final int ADULT_DAYS = 30, USES = 40, GESTATION = 19, CHILDREN = 6;
+    MammalConfig mammal() { return TFCConfig.server(level()).rabbitConfig; }
     private static final EntityDataAccessor<Boolean> MALE = SynchedEntityData.defineId(RabbitAnimal.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> OLD = SynchedEntityData.defineId(RabbitAnimal.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Float> FAMILIARITY = SynchedEntityData.defineId(RabbitAnimal.class, EntityDataSerializers.FLOAT);
@@ -90,7 +87,8 @@ final class RabbitAnimal extends Rabbit
         if (getDeltaMovement().x == 0 || getDeltaMovement().z == 0)
             setDeltaMovement(getDeltaMovement().add(new Vec3(moveControl.getWantedX(), moveControl.getWantedY(), moveControl.getWantedZ()).subtract(position()).normalize().scale(.1)));
     }
-    @Override public boolean isFood(ItemStack stack) { return stack.is(VanillaWildlife.item("rabbit_food")); }
+    @Override public boolean isFood(ItemStack stack) { return stack.is(VanillaWildlife.item("rabbit_food"))
+        && (mammal().inner().eatsRottenFood().get() || !(level() instanceof ServerLevel server) || !Survival.isRotten(server, stack)); }
     @Override public boolean canAgeUp() { return false; }
     @Override public boolean removeWhenFarAway(double distance) { return false; }
     @Override public net.minecraft.network.chat.Component getTypeName()
@@ -102,7 +100,7 @@ final class RabbitAnimal extends Rabbit
         if (reason != EntitySpawnReason.BREEDING)
         {
             long now = CalendarSystem.playerTicks(level.getLevel());
-            male(random.nextBoolean()); birth = LivestockAnimal.randomBirth(now, ADULT_DAYS, random); familiarityTick = now;
+            male(random.nextBoolean()); birth = LivestockAnimal.randomBirth(now, mammal().inner().adulthoodDays().get(), random); familiarityTick = now;
             size(4 + random.nextInt(15)); oldTick = -1; familiarity(0); fertilized = false; variant(localVariant(level)); updateAge(now);
         }
         pregnant = -1; return result;
@@ -119,7 +117,7 @@ final class RabbitAnimal extends Rabbit
     }
     void updateAge(long now)
     {
-        boolean child = now <= birth + ADULT_DAYS * LivestockAnimal.DEFAULT_DAY; if (isBaby() != child) setBaby(child);
+        boolean child = now <= birth + mammal().inner().adulthoodDays().get() * LivestockAnimal.DEFAULT_DAY; if (isBaby() != child) setBaby(child);
         entityData.set(OLD, oldTick != -1 && now > oldTick);
     }
     boolean hungry(long now) { return fed == Long.MIN_VALUE || now > fed + LivestockAnimal.DAY; }
@@ -137,20 +135,21 @@ final class RabbitAnimal extends Rabbit
     {
         super.tick();
         if (!(level() instanceof ServerLevel server) || tickCount % 20 != 0) return;
+        FamiliarityView.update(this, fertilized && pregnant > 0);
         long now = CalendarSystem.playerTicks(server); updateAge(now);
         if (male() && ready(now)) for (RabbitAnimal female : level().getEntitiesOfClass(RabbitAnimal.class, getBoundingBox().inflate(8)))
             if (!female.male() && !female.isInLove() && female.ready(now)) { female.setInLove(null); setInLove(null); break; }
-        if (familiarity() > 0 && familiarity() < .3f && familiarityTick != Long.MIN_VALUE && familiarityTick != -1 && now > familiarityTick + 2 * LivestockAnimal.DAY)
+        if (familiarity() > 0 && familiarity() < TFCConfig.SERVER.familiarityDecayLimit.get().floatValue() && familiarityTick != Long.MIN_VALUE && familiarityTick != -1 && now > familiarityTick + 2 * LivestockAnimal.DAY)
         {
             long days = (now - familiarityTick - LivestockAnimal.DAY) / LivestockAnimal.DAY; familiarity(familiarity() - .02f * days); familiarityTick += days * LivestockAnimal.DAY;
         }
-        if (!isBaby() && oldTick == -1 && uses > USES) oldTick = now + (1L + random.nextInt(5)) * LivestockAnimal.DAY;
+        if (!isBaby() && oldTick == -1 && uses > mammal().inner().uses().get()) oldTick = now + (1L + random.nextInt(5)) * LivestockAnimal.DAY;
         birthIfDue(server, CalendarSystem.now(server).totalDays());
     }
     boolean birthIfDue(ServerLevel server, long today)
     {
-        if (!fertilized || pregnant <= 0 || today < pregnant + GESTATION) return false;
-        for (int i = 1 + random.nextInt(CHILDREN); i > 0; i--) { RabbitAnimal baby = createBaby(server); if (baby != null) { baby.setPos(position()); server.addFreshEntity(baby); } }
+        if (!fertilized || pregnant <= 0 || today < pregnant + mammal().gestationDays().get()) return false;
+        for (int i = net.minecraft.util.Mth.nextInt(random, 1, mammal().childCount().get()); i > 0; i--) { RabbitAnimal baby = createBaby(server); if (baby != null) { baby.setPos(position()); server.addFreshEntity(baby); } }
         fertilized = false; pregnant = -1; genes = null; uses += 10; return true;
     }
     @Override public Rabbit getBreedOffspring(ServerLevel server, AgeableMob other)
@@ -185,9 +184,10 @@ final class RabbitAnimal extends Rabbit
             return InteractionResult.FAIL;
         }
         heal(1); fed = familiarityTick = now;
-        if (isBaby() || familiarity() < .35f)
+        final float cap = mammal().inner().familiarityCap().get().floatValue();
+        if (isBaby() || familiarity() < cap)
         {
-            familiarity(isBaby() ? familiarity() + .06f : Math.min(.35f, familiarity() + .06f));
+            familiarity(isBaby() ? familiarity() + .06f : Math.min(cap, familiarity() + .06f));
             FishingAdvancements.fed(player, this);
         }
         stack.consume(1, player); playSound(SoundEvents.PLAYER_BURP, 1, 1); return InteractionResult.SUCCESS;

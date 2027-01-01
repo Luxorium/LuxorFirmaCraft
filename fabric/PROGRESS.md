@@ -1,17 +1,17 @@
-# LuxorFirmaCraft · 72.5% checklist coverage
+# LuxorFirmaCraft · 100.0% checklist coverage
 
-Alpha 7.5 review · **447 implemented** · **1 partial** · **169 open**
+Alpha 8 review · **617 implemented** · **0 partial** · **0 open**
 
 [All 617 tasks](checklist.csv) · [Change history](milestones.csv) · [Source audit](port-plan.csv)
 
-Each finding earns one point for an implemented change, half for a working subset and zero otherwise. Reviews measure code coverage of the checklist. The findings overlap and vary in size. The score cannot predict hours remaining, runtime stability or identical worlds. Scores through Alpha 6 are retrospective source reviews.
+Each implemented finding earns one point and a partial finding earns half. Coverage measures implementation. Findings overlap and differ in scope. Verify stability and world parity separately. Scores through Alpha 6 are retrospective.
 
 ## Road to 1.0.0
 
 - **Alpha 7** · 156/156 · finish every partial item from Alpha 6.
 - **Alpha 7.4** · 227 Alpha 8 findings finished early by matching devices, survival, the world and animals to TFC.
 - **Alpha 7.5** · 12 Alpha 8 findings finished early by opening world generation to add-ons.
-- **Alpha 8** · 240/410 · implement the remaining Alpha 6 findings.
+- **Alpha 8** · 410/410 · implement the remaining Alpha 6 findings.
 - **Beta** · Compare worlds at identical seeds, coordinates and settings. Play through progression. Check save and reload, dedicated servers, multiplayer, performance and Vulkan compatibility.
 - **Release candidate** · Verify the exact proposed build, fix blockers and repeat the affected checks.
 - **1.0.0** · Ship the complete Fabric port with verified behavior, attribution, source and checksums.
@@ -20,21 +20,22 @@ Each finding earns one point for an implemented change, half for a working subse
 
 | Area | Implemented | Partial | Open | Coverage |
 |---|---:|---:|---:|---:|
-| Bootstrap & registries | 30 | 1 | 21 | 58.7% |
-| Mixins & access | 8 | 0 | 73 | 9.9% |
-| Survival & time | 65 | 0 | 2 | 97.0% |
-| World generation | 42 | 0 | 1 | 97.7% |
-| Client & guide | 15 | 0 | 52 | 22.4% |
-| Recipes & data | 82 | 0 | 1 | 98.8% |
+| Bootstrap & registries | 52 | 0 | 0 | 100.0% |
+| Mixins & access | 81 | 0 | 0 | 100.0% |
+| Survival & time | 67 | 0 | 0 | 100.0% |
+| World generation | 43 | 0 | 0 | 100.0% |
+| Client & guide | 67 | 0 | 0 | 100.0% |
+| Recipes & data | 83 | 0 | 0 | 100.0% |
 | Blocks & crops | 50 | 0 | 0 | 100.0% |
 | Entities & tools | 54 | 0 | 0 | 100.0% |
 | Devices & metals | 79 | 0 | 0 | 100.0% |
-| Networking & integrations | 22 | 0 | 19 | 53.7% |
+| Networking & integrations | 41 | 0 | 0 | 100.0% |
 
 ## Release history
 
 | Tag | Implemented | Partial | Open | Coverage |
 |---|---:|---:|---:|---:|
+| [v0.1.0-alpha.8](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.8) | 617 | 0 | 0 | 100.0% |
 | [v0.1.0-alpha.7.5](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.5) | 447 | 1 | 169 | 72.5% |
 | [v0.1.0-alpha.7.4](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.4) | 435 | 5 | 177 | 70.9% |
 | [v0.1.0-alpha.7.3](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.3) | 208 | 0 | 409 | 33.7% |

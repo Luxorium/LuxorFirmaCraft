@@ -40,6 +40,7 @@ import static net.dries007.tfc.fabric.CalendarDate.*;
 public final class CalendarSystem
 {
     static final int DEFAULT_DAY_LENGTH = 24;
+    private static final CalendarProjection CLIENT_PROJECTION = new CalendarProjection();
 
     // The native overworld clock counts from 06:00. TFC starts on June 1.
     private static final State INITIAL = new State(DEFAULT_MONTH_LENGTH, 5L * DEFAULT_MONTH_LENGTH * DAY + 6 * HOUR, 0, false, -1);
@@ -80,9 +81,9 @@ public final class CalendarSystem
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (server.getTickCount() % 20 == 0) sync(server);
         });
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> sync(handler.player, server));
-        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> sync(newPlayer, newPlayer.level().getServer()));
-        ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, oldLevel, newLevel) -> sync(player, newLevel.getServer()));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> sync(handler.player, server, true));
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> sync(newPlayer, newPlayer.level().getServer(), true));
+        ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, oldLevel, newLevel) -> sync(player, newLevel.getServer(), true));
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             if (server.overworld() != null && state(server).pausedWhenEmpty)
             {
@@ -107,8 +108,17 @@ public final class CalendarSystem
     /** Latest server calendar fields, synchronized to the owning client. */
     public static Optional<Snapshot> snapshot(Player player)
     {
-        return Optional.ofNullable(((AttachmentTarget) player).getAttached(DISPLAY));
+        final Snapshot current = ((AttachmentTarget) player).getAttached(DISPLAY);
+        return Optional.ofNullable(player.level().isClientSide() ? CLIENT_PROJECTION.read(player, current) : current);
     }
+
+    static void tickClient(Player player, boolean running)
+    {
+        if (player == null) CLIENT_PROJECTION.clear();
+        else CLIENT_PROJECTION.tick(player, ((AttachmentTarget) player).getAttached(DISPLAY), running);
+    }
+
+    static void resetClient() { CLIENT_PROJECTION.clear(); }
 
     /** Client date interpolated from the synchronized native overworld clock. */
     public static Optional<CalendarDate> clientDate(Player player)
@@ -148,20 +158,26 @@ public final class CalendarSystem
 
     private static void sync(MinecraftServer server)
     {
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) sync(player, server);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) sync(player, server, false);
     }
 
-    private static void sync(ServerPlayer player, MinecraftServer server)
+    private static void sync(ServerPlayer player, MinecraftServer server, boolean force)
     {
         final State state = state(server);
         final Snapshot snapshot = new Snapshot(state.daysInMonth, state.offset, state.playerTicks,
             server.overworld().getChunkSource().getGenerator() instanceof TFCChunkGenerator);
         final AttachmentTarget target = (AttachmentTarget) player;
-        if (!snapshot.equals(target.getAttached(DISPLAY))) target.setAttached(DISPLAY, snapshot);
+        CalendarDelivery.update(target.getAttached(DISPLAY), snapshot, force,
+            () -> target.removeAttached(DISPLAY), next -> target.setAttached(DISPLAY, next));
     }
 
     public record Snapshot(int daysInMonth, long offset, long playerTicks, boolean tfcCalendar)
     {
+        public Snapshot
+        {
+            if (daysInMonth < 1 || daysInMonth > 1000) throw new IllegalArgumentException("Invalid calendar month length: " + daysInMonth);
+        }
+
         private static final StreamCodec<io.netty.buffer.ByteBuf, Snapshot> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, Snapshot::daysInMonth,
             ByteBufCodecs.VAR_LONG, Snapshot::offset,

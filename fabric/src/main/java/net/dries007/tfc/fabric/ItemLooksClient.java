@@ -49,6 +49,38 @@ public final class ItemLooksClient
         { return entity != null && (entity.isUsingItem() && entity.getUseItem() == stack || entity instanceof Monster monster && monster.isAggressive()); }
         @Override public MapCodec<Throwing> type() { return CODEC; }
     }
+    private record Blocking() implements ConditionalItemModelProperty
+    {
+        static final MapCodec<Blocking> CODEC = MapCodec.unit(new Blocking());
+        @Override public boolean get(ItemStack stack, ClientLevel level, LivingEntity entity, int seed, ItemDisplayContext context)
+        { return entity instanceof net.minecraft.world.entity.player.Player && entity.isUsingItem() && entity.getUseItem() == stack; }
+        @Override public MapCodec<Blocking> type() { return CODEC; }
+    }
+    private record HandstoneDamaged() implements ConditionalItemModelProperty
+    {
+        static final MapCodec<HandstoneDamaged> CODEC = MapCodec.unit(new HandstoneDamaged());
+        @Override public boolean get(ItemStack stack, ClientLevel level, LivingEntity entity, int seed, ItemDisplayContext context)
+        { return handstoneDamaged(stack); }
+        @Override public MapCodec<HandstoneDamaged> type() { return CODEC; }
+    }
+    static boolean handstoneDamaged(ItemStack stack)
+    { return stack.getDamageValue() > stack.getMaxDamage() - 10; }
+
+    private record TrimPalette() implements net.minecraft.client.renderer.item.properties.select.SelectItemModelProperty<Identifier>
+    {
+        static final MapCodec<TrimPalette> CODEC = MapCodec.unit(new TrimPalette());
+        static final Type<TrimPalette, Identifier> TYPE = Type.create(CODEC, Identifier.CODEC);
+        @Override public Identifier get(ItemStack stack, ClientLevel level, LivingEntity entity, int seed, ItemDisplayContext context)
+        { return trimPalette(stack); }
+        @Override public com.mojang.serialization.Codec<Identifier> valueCodec() { return Identifier.CODEC; }
+        @Override public Type<TrimPalette, Identifier> type() { return TYPE; }
+    }
+    static Identifier trimPalette(ItemStack stack)
+    {
+        final var trim = stack.get(net.minecraft.core.component.DataComponents.TRIM);
+        return trim == null ? null : trim.material().value().paletteId();
+    }
+
     private record Javelin(Identifier texture) implements NoDataSpecialModelRenderer.Unbaked
     {
         static final MapCodec<Javelin> CODEC = Identifier.CODEC.fieldOf("texture").xmap(Javelin::new, Javelin::texture);
@@ -66,8 +98,18 @@ public final class ItemLooksClient
 
     static void register()
     {
+        BarSystem.setAccess(new BarSystem.Access() {
+            @Override public boolean visible(boolean heat, ItemStack stack)
+            { return Minecraft.getInstance().isSameThread() && (heat ? SurvivalHudConfig.heatBars && temperature(stack) > 0 : eggWidth(stack) >= 0); }
+            @Override public int width(boolean heat, ItemStack stack)
+            { return heat ? Math.clamp(Math.round(13f * temperature(stack) / target(stack)), 1, 13) : eggWidth(stack); }
+            @Override public int color(boolean heat, ItemStack stack) { return heat ? heatColor(temperature(stack)) : 0xffaa00; }
+        });
         Registry.register(BuiltInClientRegistries.RANGE_SELECT_ITEM_MODEL_PROPERTY_TYPE, LFC.id("heat"), Heat.CODEC);
         Registry.register(BuiltInClientRegistries.CONDITIONAL_ITEM_MODEL_PROPERTY_TYPE, LFC.id("throwing"), Throwing.CODEC);
+        Registry.register(BuiltInClientRegistries.CONDITIONAL_ITEM_MODEL_PROPERTY_TYPE, LFC.id("blocking"), Blocking.CODEC);
+        Registry.register(BuiltInClientRegistries.CONDITIONAL_ITEM_MODEL_PROPERTY_TYPE, LFC.id("handstone_damaged"), HandstoneDamaged.CODEC);
+        Registry.register(BuiltInClientRegistries.SELECT_ITEM_MODEL_PROPERTY_TYPE, LFC.id("trim_palette"), TrimPalette.TYPE);
         Registry.register(BuiltInClientRegistries.SPECIAL_MODEL_RENDERER_TYPE, LFC.id("javelin"), Javelin.CODEC);
     }
 
@@ -112,23 +154,22 @@ public final class ItemLooksClient
         return Math.round(13f * (8 - Math.clamp((int) (egg.hatchDay() - day), 0, 8)) / 8);
     }
 
-    /** The heat bar, or the egg bar, unless the item shows its own bar. Returns -1 for neither. */
     public static int barWidth(ItemStack stack)
     {
-        if (stack.isEmpty() || !Minecraft.getInstance().isSameThread() || stack.getItem().isBarVisible(stack)) return -1;
-        if (SurvivalHudConfig.heatBars)
-        {
-            final float temperature = temperature(stack);
-            if (temperature > 0) return Math.clamp(Math.round(13f * temperature / target(stack)), 1, 13);
-        }
-        return eggWidth(stack);
+        if (!Minecraft.getInstance().isSameThread()) return -1;
+        BarSystem.Bar bar = BarSystem.getCustomBar(stack);
+        return bar == null ? -1 : Math.clamp(bar.getBarWidth(stack), 0, BarSystem.Bar.WIDTH);
     }
 
     public static int barColor(ItemStack stack)
     {
-        final float heat = SurvivalHudConfig.heatBars ? temperature(stack) : 0;
-        return heat <= 0 ? 0xffaa00 : heat < 480 ? 0xaaaaaa : heat < 730 ? 0xaa0000 : heat < 930 ? 0xff5555 : heat < 1100 ? 0xffaa00 : heat < 1400 ? 0xffff55 : 0xffffff;
+        if (!Minecraft.getInstance().isSameThread()) return 0;
+        BarSystem.Bar bar = BarSystem.getCustomBar(stack);
+        return bar == null ? 0 : bar.getBarColor(stack);
     }
+
+    private static int heatColor(float heat)
+    { return heat < 480 ? 0xaaaaaa : heat < 730 ? 0xaa0000 : heat < 930 ? 0xff5555 : heat < 1100 ? 0xffaa00 : heat < 1400 ? 0xffff55 : 0xffffff; }
 
     private ItemLooksClient() {}
 }

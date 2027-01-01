@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.Optional;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.message.v1.ServerMessageDecoratorEvent;
@@ -53,7 +54,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
-/** The original's changes to vanilla mobs, fire, fluids, items and chat, with its default settings. */
+/** The original's changes to vanilla mobs, fire, fluids, items and chat. */
 public final class WorldRules
 {
     private static final TagKey<EntityType<?>> MONSTERS = TagKey.create(Registries.ENTITY_TYPE, LFC.id("monsters"));
@@ -62,7 +63,6 @@ public final class WorldRules
         FEET = item("mob_feet_armor"), LEGS = item("mob_leg_armor"), CHEST = item("mob_chest_armor"), HEAD = item("mob_head_armor");
     private static final TagKey<net.minecraft.world.level.material.Fluid> SLUICE_WATER = TagKey.create(Registries.FLUID, LFC.id("usable_in_sluice"));
     private static final String ALPHABET = "abcdefghijklmnopqrstuvwxyz";
-    private static final int TICKS_BEFORE_ITEM_COOL = 10;
 
     private static TagKey<Item> item(String name) { return TagKey.create(Registries.ITEM, LFC.id(name)); }
     private static Optional<Item> randomItem(TagKey<Item> tag, RandomSource random)
@@ -125,6 +125,8 @@ public final class WorldRules
     {
         if (reason != EntitySpawnReason.NATURAL && reason != EntitySpawnReason.CHUNK_GENERATION && reason != EntitySpawnReason.REINFORCEMENT) return false;
         if (!type.builtInRegistryHolder().is(MONSTERS) || !(level.getLevel().getChunkSource().getGenerator() instanceof TFCChunkGenerator)) return false;
+        if (!TFCConfig.SERVER.enableVanillaMonsters.get()) return true;
+        if (TFCConfig.SERVER.enableVanillaMonstersOnSurface.get()) return false;
         return type != SLIME && level.getRawBrightness(pos, 0) != 0
             || level.getHeight(Heightmap.Types.WORLD_SURFACE, pos.getX(), pos.getZ()) <= pos.getY()
             || !level.getBlockState(pos.below()).is(MONSTER_SPAWNS_ON);
@@ -140,15 +142,20 @@ public final class WorldRules
     /** Runs for entities that are new to the world. Returns true when the entity must not appear. */
     public static boolean joining(ServerLevel level, Entity entity)
     {
-        if (entity instanceof LightningBolt lightning) stripLogs(level, lightning.blockPosition());
-        if (entity instanceof Monster monster)
+        if (entity instanceof LightningBolt lightning)
+        {
+            if (!TFCConfig.SERVER.enableLightning.get()) return true;
+            if (TFCConfig.SERVER.enableLightningStrippingLogs.get()) stripLogs(level, lightning.blockPosition());
+        }
+        if (entity instanceof Monster monster && !TFCConfig.SERVER.enableVanillaMobsSpawningWithVanillaEquipment.get())
             for (InteractionHand hand : InteractionHand.values())
                 if (monster.getItemInHand(hand).is(DISABLED_HELD)) monster.setItemInHand(hand, ItemStack.EMPTY);
-        if (entity instanceof Chicken chicken && chicken.isChickenJockey() || entity.getVehicle() instanceof Chicken mount && mount.isChickenJockey()) return true;
+        if (!TFCConfig.SERVER.enableChickenJockies.get() && (entity instanceof Chicken chicken && chicken.isChickenJockey()
+            || entity.getVehicle() instanceof Chicken mount && mount.isChickenJockey())) return true;
         if (entity instanceof Skeleton skeleton)
             skeleton.setItemSlot(EquipmentSlot.MAINHAND, randomItem(SKELETON_WEAPONS, level.getRandom()).orElse(Items.BOW).getDefaultInstance());
-        return entity instanceof IronGolem || entity instanceof SnowGolem
-            || BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).equals(net.minecraft.resources.Identifier.withDefaultNamespace("skeleton_horse"));
+        return !TFCConfig.SERVER.enableVanillaGolems.get() && (entity instanceof IronGolem || entity instanceof SnowGolem)
+            || !TFCConfig.SERVER.enableVanillaSkeletonHorseSpawning.get() && BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).equals(net.minecraft.resources.Identifier.withDefaultNamespace("skeleton_horse"));
     }
 
     private static void stripLogs(ServerLevel level, BlockPos center)
@@ -195,7 +202,8 @@ public final class WorldRules
     /** Hot items on the ground cool in water, snow and ice. */
     public static void coolDropped(ItemEntity entity)
     {
-        if (!(entity.level() instanceof ServerLevel level) || entity.tickCount == 0 || entity.tickCount % TICKS_BEFORE_ITEM_COOL != 0) return;
+        if (!(entity.level() instanceof ServerLevel level) || entity.tickCount == 0 || !TFCConfig.SERVER.coolHotItemEntities.get()
+            || entity.tickCount % TFCConfig.SERVER.ticksBeforeItemCool.get() != 0) return;
         final ItemStack stack = entity.getItem();
         final HeatComponent heat = stack.get(HeatComponent.TYPE);
         final float temperature = heat == null ? 0 : heat.temperature(stack, CalendarSystem.playerTicks(level));
@@ -257,7 +265,7 @@ public final class WorldRules
                 douse(level, potion.getBoundingBox().inflate(wide, 2, wide), projectile.getOwner() instanceof Player player ? player : null);
             }
         }
-        if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK && projectile.isOnFire())
+        if (TFCConfig.SERVER.enableFireArrowSpreading.get() && hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK && projectile.isOnFire())
             FiremakingTargets.start(level, block.getBlockPos(), block.getDirection(), null, true, 1);
     }
 

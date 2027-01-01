@@ -27,7 +27,7 @@ import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
 
-record CastingRecipe(JsonElement mold, Fluid fluid, ItemStackTemplate result, float chance) implements Recipe<CastingRecipe.Input>
+record CastingRecipe(JsonElement mold, Fluid fluid, RecipeOutput result, float chance) implements Recipe<CastingRecipe.Input>
 {
     private static final Codec<JsonElement> MOLD_CODEC = Codec.PASSTHROUGH.xmap(
         value -> value.convert(JsonOps.INSTANCE).getValue(), value -> new Dynamic<>(JsonOps.INSTANCE, value));
@@ -45,12 +45,12 @@ record CastingRecipe(JsonElement mold, Fluid fluid, ItemStackTemplate result, fl
     private static final MapCodec<CastingRecipe> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
         MOLD_CODEC.fieldOf("mold").forGetter(CastingRecipe::mold),
         Fluid.CODEC.fieldOf("fluid").forGetter(CastingRecipe::fluid),
-        ItemStackTemplate.CODEC.fieldOf("result").forGetter(CastingRecipe::result),
+        RecipeOutput.CODEC.fieldOf("result").forGetter(CastingRecipe::result),
         Codec.floatRange(0, 1).optionalFieldOf("break_chance", 1f).forGetter(CastingRecipe::chance)
     ).apply(i, CastingRecipe::new));
     static final StreamCodec<net.minecraft.network.RegistryFriendlyByteBuf, CastingRecipe> STREAM = StreamCodec.composite(
         MOLD_STREAM, CastingRecipe::mold, Fluid.STREAM, CastingRecipe::fluid,
-        ItemStackTemplate.STREAM_CODEC, CastingRecipe::result, ByteBufCodecs.FLOAT, CastingRecipe::chance, CastingRecipe::new);
+        RecipeOutput.STREAM, CastingRecipe::result, ByteBufCodecs.FLOAT, CastingRecipe::chance, CastingRecipe::new);
     private static final RecipeSerializer<CastingRecipe> SERIALIZER = new RecipeSerializer<>(CODEC, STREAM);
     static void register()
     {
@@ -64,10 +64,12 @@ record CastingRecipe(JsonElement mold, Fluid fluid, ItemStackTemplate result, fl
     }
     @Override public boolean matches(Input input, Level level)
     {
-        return PotteryQuernRecipe.matches(mold, input.stack(), level)
+        final Casting.Charge charge = input.stack().get(Casting.METAL);
+        return charge != null && charge.amount() >= fluid.amount()
+            && PotteryQuernRecipe.matches(mold, input.stack(), level)
             && fluid.fluid().equals(String.valueOf(MetalAlloy.fluidId(input.metal())));
     }
-    @Override public ItemStack assemble(Input input) { return result.create(); }
+    @Override public ItemStack assemble(Input input) { return result.apply(input.stack(), RecipeContext.level()); }
     @Override public RecipeSerializer<CastingRecipe> getSerializer() { return SERIALIZER; }
     @Override public RecipeType<CastingRecipe> getType() { return TYPE; }
     @Override public boolean isSpecial() { return true; }

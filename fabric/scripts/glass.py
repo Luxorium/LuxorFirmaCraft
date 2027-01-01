@@ -41,8 +41,14 @@ def generate(output):
         if 'ingredients' in recipe:
             recipe['ingredients'] = [ingredient(value) for value in recipe['ingredients']]
         write(output / 'data' / path, recipe)
-    # This one special crafting recipe handles either pipe and copies its exact batch.
-    write(output / 'data/tfc/recipe/crafting/blowpipe_with_glass.json', {'type': 'tfc:glass_batch_attach'})
+    # Use the original provider and modifier for each pipe; it preserves the
+    # batch components and keeps the primary ingredient data-driven.
+    for name in ('blowpipe_with_glass', 'ceramic_blowpipe_with_glass'):
+        path = Path('tfc/recipe/crafting') / (name + '.json')
+        recipe = read(DATA / path)
+        recipe['ingredients'] = [ingredient(value) for value in recipe['ingredients']]
+        recipe['primary_ingredient'] = ingredient(recipe['primary_ingredient'])
+        write(output / 'data' / path, recipe)
     for name in ('glass_batches', 'glass_batches_tier_2', 'glass_batches_tier_3', 'glass_potash', 'gem_powders', 'all_blowpipes', 'glass_blowpipes'):
         path = Path('tfc/tags/item') / (name + '.json')
         tag = read(DATA / path)

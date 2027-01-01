@@ -6,6 +6,7 @@
 
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuType;
 import net.minecraft.core.Registry;
@@ -100,7 +101,7 @@ final class CastingMenu extends AbstractContainerMenu
                 @Override
                 public boolean mayPlace(ItemStack input)
                 {
-                    if (!pouring) return VesselItem.canContainItem(input);
+                    if (!pouring) return VesselItem.canContainItem(input, TFCConfig.server(owner.level()).smallVesselMaximumItemSize.get());
                     if (input.isEmpty()) return false;
                     final var context = net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext.withConstant(input.copyWithCount(1));
                     return context.find(net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage.ITEM) != null;
@@ -194,6 +195,8 @@ final class CastingMenu extends AbstractContainerMenu
     public void broadcastChanges()
     {
         if (!pouring && owner instanceof ServerPlayer && owner.level().getGameTime() % 20 == 0) refreshFoodViews();
+        if (pouring && owner instanceof ServerPlayer && owner.getMainHandItem() == source)
+            Casting.coolForPour(owner.level(), source, owner.level().getGameTime());
         if (pouring && owner instanceof ServerPlayer && stillValid(owner) && !contents.isEmpty())
         {
             // Menu clicks can call broadcastChanges several times during one tick.
@@ -246,7 +249,7 @@ final class CastingMenu extends AbstractContainerMenu
         final MetalAlloy remaining = from.alloy();
         remaining.drain(1);
         if (remaining.amount() == 0) { source.remove(Casting.METAL); Casting.storePotteryHeat(source, level, sourceHeat); }
-        else source.set(Casting.METAL, new Casting.Charge(remaining, sourceHeat, now));
+        else source.set(Casting.METAL, new Casting.Charge(remaining, sourceHeat, now, Casting.solidCapacity(source)));
     }
 
     @Override

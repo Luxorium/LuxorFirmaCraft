@@ -43,7 +43,7 @@ final class PetBrain
     {
         var memories = new java.util.ArrayList<>(MEMORIES); memories.add(SIT_TIME); memories.add(SLEEP_POS);
         Brain.Provider<PetAnimal> provider=Brain.provider(memories,ImmutableList.of(SensorType.NEAREST_LIVING_ENTITIES,SensorType.NEAREST_PLAYERS,
-            SensorType.NEAREST_ITEMS,SensorType.NEAREST_ADULT,SensorType.HURT_BY,SensorType.FOOD_TEMPTATIONS),pet -> activities());
+            SensorType.NEAREST_ITEMS,SensorType.NEAREST_ADULT,SensorType.HURT_BY,TFCBrain.TEMPT),pet -> activities());
         Brain<PetAnimal> brain=provider.makeBrain(animal,packed); brain.setCoreActivities(Set.of(Activity.CORE)); brain.setDefaultActivity(Activity.IDLE); brain.useDefaultActivity(); return brain;
     }
     private static List<ActivityData<PetAnimal>> activities()

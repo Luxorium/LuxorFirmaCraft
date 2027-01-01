@@ -6,6 +6,7 @@
 
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
@@ -99,7 +100,7 @@ public final class KnappingClient extends AbstractContainerScreen<Knapping>
             clicked |= 1 << index;
             minecraft.gameMode.handleInventoryButtonClick(menu.containerId, index);
             minecraft.getSoundManager().play(SimpleSoundInstance.forUI(menu.material.clickSound()));
-            if (menu.material.spawnsParticles() && minecraft.options.graphicsPreset().get() != GraphicsPreset.FAST
+            if (TFCConfig.CLIENT.enableScreenParticles.get() && menu.material.spawnsParticles() && minecraft.options.graphicsPreset().get() != GraphicsPreset.FAST
                 && minecraft.options.particles().get() != ParticleStatus.MINIMAL)
             {
                 final ThreadLocalRandom random = ThreadLocalRandom.current();

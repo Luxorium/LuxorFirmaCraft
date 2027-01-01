@@ -20,13 +20,13 @@ final class FirepitGrillClient extends AbstractContainerScreen<FirepitGrillMenu>
         Registry.register(BuiltInClientRegistries.MENU_SCREEN, LFC.id("grill"), screen);
     }
     FirepitGrillClient(FirepitGrillMenu menu, Inventory inventory, Component title)
-    { super(menu, inventory, title, 176, 186); inventoryLabelY = 92; titleLabelX = 48; }
+    { super(menu, inventory, title, 176, 186); inventoryLabelY = 92; }
     @Override public void extractContents(GuiGraphicsExtractor graphics)
     {
         super.extractContents(graphics);
         int x = graphics.mouseX(), y = graphics.mouseY(), temperature = menu.meters.get(0);
         if (temperature > 0 && x >= leftPos + 30 && x < leftPos + 45 && y >= topPos + 25 && y < topPos + 76)
-            graphics.setTooltipForNextFrame(font, Component.literal(temperature + "°C"), x, y);
+            graphics.setTooltipForNextFrame(font, DeviceGui.heat(temperature), x, y);
     }
     @Override public void extractBackground(GuiGraphicsExtractor graphics)
     {

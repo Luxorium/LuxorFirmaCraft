@@ -27,8 +27,13 @@ final class CrucibleMenu extends AbstractContainerMenu
 {
     private static final ExtendedMenuType<CrucibleMenu,BlockPos> TYPE=new ExtendedMenuType<>(CrucibleMenu::new,BlockPos.STREAM_CODEC);
     final SimpleContainerData meters;
+    // ContainerSetData transmits signed shorts. Reassemble both halves of large tanks.
+    int amount() { return (meters.get(1) & 0xffff) | (meters.get(3) << 16); }
     private final CrucibleData data;
-    private final BlockPos pos;
+    final BlockPos pos;
+    private final ServerPlayer viewer;
+    private long resendAt = Long.MIN_VALUE;
+    private MetalAlloy lastVisual;
     record PourFaster(int menuId,int slot) implements CustomPacketPayload
     {
         static final Type<PourFaster> TYPE=new Type<>(LFC.id("pour_faster"));
@@ -39,9 +44,14 @@ final class CrucibleMenu extends AbstractContainerMenu
     {
         Registry.register(BuiltInRegistries.MENU,LFC.id("crucible"),TYPE);
         PayloadTypeRegistry.serverboundPlay().register(PourFaster.TYPE,PourFaster.CODEC);
-        ServerPlayNetworking.registerGlobalReceiver(PourFaster.TYPE,(packet,context)->{
-            if(context.player().containerMenu instanceof CrucibleMenu open && open.containerId==packet.menuId() && open.data!=null && open.stillValid(context.player())) open.data.pourFaster(packet.slot());
-        });
+        ServerPlayNetworking.registerGlobalReceiver(PourFaster.TYPE,(packet,context)->handlePour(context.player(),packet));
+    }
+    static void handlePour(ServerPlayer player, PourFaster packet)
+    {
+        if (player.canInteractWithLevel() && player.containerMenu instanceof CrucibleMenu open
+            && open.containerId == packet.menuId() && open.data != null && open.stillValid(player)
+            && packet.slot() >= 0 && packet.slot() < CrucibleData.INPUTS && open.data.ready() && !open.data.reserved(packet.slot()))
+            open.data.pourFaster(packet.slot());
     }
     static void open(ServerPlayer player,CrucibleData data)
     {
@@ -54,9 +64,9 @@ final class CrucibleMenu extends AbstractContainerMenu
     private CrucibleMenu(int id,Inventory inventory,BlockPos pos) { this(id,inventory,pos,null); }
     private CrucibleMenu(int id,Inventory inventory,BlockPos pos,CrucibleData data)
     {
-        super(TYPE,id); this.data=data; this.pos=pos;
+        super(TYPE,id); this.data=data; this.pos=pos; this.viewer=inventory.player instanceof ServerPlayer player ? player : null;
         SimpleContainer contents=data==null ? new SimpleContainer(CrucibleData.SLOTS) : data.inventory;
-        meters=data==null ? new SimpleContainerData(3) : data.meters; addDataSlots(meters);
+        meters=data==null ? new SimpleContainerData(4) : data.meters; addDataSlots(meters);
         for(int i=0;i<CrucibleData.INPUTS;i++)
         {
             final int slot=i;
@@ -77,7 +87,21 @@ final class CrucibleMenu extends AbstractContainerMenu
         });
         addStandardInventorySlots(inventory,8,139);
     }
-    @Override public boolean stillValid(Player player) { return data==null || !data.isRemoved() && player.level().getBlockEntity(pos)==data && player.isWithinBlockInteractionRange(pos,4); }
+    @Override public void broadcastChanges()
+    {
+        super.broadcastChanges();
+        if (viewer == null || viewer.containerMenu != this || data == null || !stillValid(viewer)) return;
+        final long tick = viewer.level().getGameTime();
+        if (resendAt == Long.MIN_VALUE) resendAt = tick + 2;
+        if (tick >= resendAt || !data.alloy.equals(lastVisual))
+        {
+            viewer.connection.send(net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(data,
+                (entity, registries) -> data.menuView(registries)));
+            lastVisual = data.alloy.copy();
+            if (tick >= resendAt) resendAt = Long.MAX_VALUE;
+        }
+    }
+    @Override public boolean stillValid(Player player) { return data==null || InputValidation.blockEntity(player,data); }
     @Override public ItemStack quickMoveStack(Player player,int index)
     {
         if(!stillValid(player) || index<0 || index>=slots.size()) return ItemStack.EMPTY;

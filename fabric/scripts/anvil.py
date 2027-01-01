@@ -36,7 +36,8 @@ def finish(directory, registered_items):
     items = {'tfc:' + item for item in registered_items}
     assets = output / 'assets/tfc/textures/gui'
     assets.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(MAIN / 'assets/tfc/textures/gui/anvil.png', assets / 'anvil.png')
+    for texture in ('anvil.png', 'anvil_plan.png'):
+        shutil.copyfile(MAIN / 'assets/tfc/textures/gui' / texture, assets / texture)
     sound_file = output / 'assets/tfc/sounds.json'
     sounds = read(sound_file)
     original = read(MAIN / 'assets/tfc/sounds.json')

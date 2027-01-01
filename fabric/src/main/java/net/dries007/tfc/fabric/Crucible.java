@@ -113,5 +113,5 @@ final class Crucible extends BaseEntityBlock implements net.dries007.tfc.fabric.
     }
     @Override protected boolean hasAnalogOutputSignal(BlockState state) { return true; }
     @Override protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction side)
-    { return level.getBlockEntity(pos) instanceof CrucibleData data && data.alloy.amount()>0 ? (int)Math.clamp((long)data.alloy.amount()*15/CrucibleData.CAPACITY,1,15) : 0; }
+    { return level.getBlockEntity(pos) instanceof CrucibleData data && data.alloy.amount()>0 ? (int)Math.clamp((long)data.alloy.amount()*15/Math.max(1, CrucibleData.capacity()),1,15) : 0; }
 }

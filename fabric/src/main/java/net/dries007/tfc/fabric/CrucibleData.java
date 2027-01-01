@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,20 +45,29 @@ import net.minecraft.world.level.storage.ValueOutput;
 
 final class CrucibleData extends BlockEntity
 {
-    static final int CAPACITY=4000, INPUTS=9, OUTPUT=9, SLOTS=10;
+    static final int INPUTS=9, OUTPUT=9, SLOTS=10;
+    static int capacity() { return TFCConfig.SERVER.crucibleCapacity.get(); }
     private static final long PER_MB=FluidConstants.BUCKET/1000;
     static final List<String> METAL_NAMES=Metals.names().stream().sorted().toList();
     static final DataComponentType<CompoundTag> CONTENTS=DataComponentType.<CompoundTag>builder().persistent(CompoundTag.CODEC)
         .networkSynchronized(ByteBufCodecs.fromCodecWithRegistriesTrusted(CompoundTag.CODEC)).build();
     final SimpleContainer inventory=new SimpleContainer(SLOTS) { @Override public void setChanged() { super.setChanged(); CrucibleData.this.setChanged(); } };
-    final SimpleContainerData meters=new SimpleContainerData(3);
+    final SimpleContainerData meters=new SimpleContainerData(4);
     MetalAlloy alloy=new MetalAlloy();
+    private MetalAlloy clientAlloy = new MetalAlloy();
+    MetalAlloy clientAlloy() { return clientAlloy; }
+    CompoundTag menuView(net.minecraft.core.HolderGetter.Provider registries)
+    {
+        var tag = new CompoundTag(); tag.putBoolean("crucible_menu_view", true);
+        MetalAlloy.CODEC.encodeStart(registries.createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), alloy)
+            .result().ifPresent(value -> tag.put("visual_alloy", value));
+        return tag;
+    }
     private final Tank tank=new Tank();
     private List<CompoundTag> unresolved=List.of();
     private CompoundTag unresolvedAlloy, pendingItem;
     private float temperature, target;
     private int stability, pourCooldown, fastPourSlot, fastPourTicks;
-    private static final int POUR_RATE=4, FAST_POUR_RATE=1;
     private long lastTick=-1;
     private String shownMetal="unknown";
 
@@ -119,12 +129,13 @@ final class CrucibleData extends BlockEntity
                 if(!pour || !data.drainMold(level,slot)) continue;
                 final boolean fast=data.fastPourTicks>=0 && data.fastPourSlot==slot;
                 if(fast) data.fastPourTicks--;
-                data.pourCooldown=fast ? FAST_POUR_RATE : POUR_RATE;
+                data.pourCooldown=fast ? TFCConfig.SERVER.crucibleFastPouringRate.get() : TFCConfig.SERVER.cruciblePouringRate.get();
             }
             if(data.pourCooldown>0) data.pourCooldown--;
             data.fillMold(level);
         }
-        data.meters.set(0,(int)data.temperature); data.meters.set(1,data.alloy.amount());
+        data.meters.set(0,(int)data.temperature); data.meters.set(1, data.alloy.amount() & 0xffff);
+        data.meters.set(3, data.alloy.amount() >>> 16);
         data.meters.set(2,data.alloy.amount()==0 ? 0 : 1+METAL_NAMES.indexOf(data.alloy.result(level)));
         data.setChanged();
         if(level.getGameTime()%4==0)
@@ -137,6 +148,12 @@ final class CrucibleData extends BlockEntity
     {
         final ItemStack input=inventory.getItem(slot);
         if(input.isEmpty() || input.getCount()!=1) return;
+        if (Casting.canFire(input))
+        {
+            final ItemStack heated = Casting.heatInDevice(level, input, temperature, 2 + temperature * 0.0025f);
+            if (heated != input) inventory.setItem(slot, heated);
+            return;
+        }
         final HeatComponent old=input.get(HeatComponent.TYPE);
         final Casting.Charge charge=input.get(Casting.METAL);
         final Metals.Heat definition=Metals.heat(input);
@@ -146,12 +163,6 @@ final class CrucibleData extends BlockEntity
         float previous=old!=null ? old.temperature(input,now) : charge!=null ? charge.temperature(level,level.getGameTime(),Casting.isVessel(input)) : 0;
         float current=HeatCapability.addTemp(previous,cap,temperature,2+temperature*0.0025f);
         input.set(HeatComponent.TYPE,new HeatComponent(old==null ? cap : old.heatCapacity(),current,now));
-        if(Casting.canFire(input))
-        {
-            ItemStack heated=Casting.fire(input,(int)current,level);
-            if(heated!=input) inventory.setItem(slot,heated);
-            return;
-        }
         final var ri=new FirepitHeatingRecipe.Input(input);
         final FirepitHeatingRecipe recipe=level.recipeAccess().getRecipeFor(FirepitHeatingRecipe.TYPE,ri,level).map(holder->holder.value()).orElse(null);
         if(recipe==null || current<recipe.temperature()) return;
@@ -168,7 +179,7 @@ final class CrucibleData extends BlockEntity
                 amount=(int)(amount*(1f-(float)input.getDamageValue()/input.getMaxDamage()));
             if(amount<0 || !Metals.exists(metal)) return;
             // Metal that does not fit is lost.
-            alloy.fill(metal,amount,CAPACITY);
+            alloy.fill(metal,amount,capacity());
         }
         if(!result.isEmpty())
         {
@@ -184,13 +195,13 @@ final class CrucibleData extends BlockEntity
         if (input.getCount()!=1 || !(input.getItem() instanceof MoldItem) && !vessel
             || !(vessel ? VesselItem.migrate(input,level) : MoldItem.migrate(input,level))) return false;
         Casting.Charge charge=input.get(Casting.METAL);
-        if(charge==null || !charge.molten(level,level.getGameTime(),vessel) || alloy.amount()>=CAPACITY) return false;
+        if(charge==null || !charge.molten(level,level.getGameTime(),vessel) || alloy.amount()>=capacity()) return false;
         String metal=charge.metal(level);
-        if(!Metals.exists(metal) || alloy.fill(metal,1,CAPACITY)!=1) return false;
+        if(!Metals.exists(metal) || alloy.fill(metal,1,capacity())!=1) return false;
         MetalAlloy remainder=charge.alloy(); remainder.drain(1);
         float heat=charge.temperature(level,level.getGameTime(),vessel);
         if(remainder.amount()==0) { input.remove(Casting.METAL); Casting.storePotteryHeat(input,level,heat); }
-        else input.set(Casting.METAL,new Casting.Charge(remainder,heat,level.getGameTime()));
+        else input.set(Casting.METAL,new Casting.Charge(remainder,heat,level.getGameTime(),Casting.solidCapacity(input)));
         inventory.setChanged(); return true;
     }
     private void fillMold(ServerLevel level)
@@ -275,6 +286,12 @@ final class CrucibleData extends BlockEntity
     @Override protected void loadAdditional(ValueInput in)
     {
         super.loadAdditional(in);
+        if (in.getBooleanOr("crucible_menu_view", false))
+        {
+            clientAlloy = in.read("visual_alloy", PotteryLegacyComponents.RAW_TAG).flatMap(tag ->
+                MetalAlloy.CODEC.parse(in.lookup().createSerializationContext(net.minecraft.nbt.NbtOps.INSTANCE), tag).result()).orElseGet(MetalAlloy::new);
+            return;
+        }
         inventory.clearContent(); unresolved=FirepitInventory.load(in.child("inventory").orElse(in),inventory.getItems());
         CompoundTag raw=in.read("alloy",CompoundTag.CODEC).orElseGet(() -> in.child("inventory").flatMap(i->i.read("alloy",CompoundTag.CODEC)).orElse(null));
         alloy=new MetalAlloy(); unresolvedAlloy=null;
@@ -290,6 +307,7 @@ final class CrucibleData extends BlockEntity
     }
     Storage<ItemVariant> itemStorage(Direction side)
     {
+        if (side != null && !TFCConfig.SERVER.crucibleEnableAutomation.get()) return null;
         boolean fromTop=side==null || side==Direction.UP;
         boolean fromSide=side==null || side.getAxis().isHorizontal();
         List<SingleStackStorage> slots=new ArrayList<>();
@@ -315,6 +333,7 @@ final class CrucibleData extends BlockEntity
 
     Storage<FluidVariant> storage(Direction side)
     {
+        if (side != null && !TFCConfig.SERVER.crucibleEnableAutomation.get()) return null;
         boolean insert=side==null || side==Direction.UP;
         boolean extract=side==null || side.getAxis().isHorizontal();
         return new SingleSlotStorage<>() {
@@ -337,8 +356,8 @@ final class CrucibleData extends BlockEntity
             if(!ready() || !v.getComponentsPatch().isEmpty() || max<PER_MB) return 0;
             Identifier id=BuiltInRegistries.FLUID.getKey(v.getFluid());
             String name=MetalAlloy.fluidKey(id); if(!Metals.exists(name)) return 0;
-            int amount=(int)Math.min(CAPACITY-alloy.amount(),max/PER_MB); if(amount<=0) return 0;
-            updateSnapshots(tx); return (long)alloy.fill(name,amount,CAPACITY)*PER_MB;
+            int amount=(int)Math.min(capacity()-alloy.amount(),max/PER_MB); if(amount<=0) return 0;
+            updateSnapshots(tx); return (long)alloy.fill(name,amount,capacity())*PER_MB;
         }
         @Override public long extract(FluidVariant v,long max,TransactionContext tx)
         {
@@ -356,6 +375,6 @@ final class CrucibleData extends BlockEntity
             return fluid==Fluids.EMPTY ? FluidVariant.blank() : FluidVariant.of(fluid);
         }
         @Override public long getAmount() { return (long)alloy.amount()*PER_MB; }
-        @Override public long getCapacity() { return (long)CAPACITY*PER_MB; }
+        @Override public long getCapacity() { return (long) Math.max(capacity(), alloy.amount()) * PER_MB; }
     }
 }

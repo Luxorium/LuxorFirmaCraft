@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
@@ -123,7 +124,7 @@ abstract class DeviceContentsClient<T extends BlockEntity> implements BlockEntit
             if (barrel.sealed() || barrel.getBlockState().getValue(Barrel.FACING) != Direction.UP) return;
             if (!barrel.tank.variant.isBlank() && barrel.tank.amount > 0)
             {
-                final float fill = Math.min(1f, (float) barrel.tank.amount / BarrelData.CAPACITY);
+                final float fill = Math.min(1f, (float) barrel.tank.amount / Math.max(1L, TFCConfig.CLIENT_SERVER.barrelCapacity.get() * BarrelData.PER_MB));
                 final float narrow = fill > 0.03f ? 0f : (0.03f - fill) * 7f;
                 surface(state, LIQUID, FirepitPotRenderer.fluidColor(barrel.tank.variant, barrel), 0.1875f + narrow, 0.140625f + 0.734375f * fill);
             }
@@ -148,7 +149,7 @@ abstract class DeviceContentsClient<T extends BlockEntity> implements BlockEntit
         {
             if (crucible.alloy.amount() > 0)
                 surface(state, LFC.id("block/molten_still"), PotteryMetalClient.color(crucible.shownMetal()), 3f / 16f,
-                    (13f * crucible.alloy.amount() / CrucibleData.CAPACITY + 2f) / 16f);
+                    (13f * Math.min(1f, (float) crucible.alloy.amount() / Math.max(1, TFCConfig.CLIENT_SERVER.crucibleCapacity.get())) + 2f) / 16f);
         }
     }
 

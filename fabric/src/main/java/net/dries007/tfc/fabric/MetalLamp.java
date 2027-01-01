@@ -138,7 +138,7 @@ final class MetalLamp extends BaseEntityBlock
     }
     @Override protected boolean hasAnalogOutputSignal(BlockState state) { return true; }
     @Override protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction side)
-    { return level.getBlockEntity(pos) instanceof MetalLampData data && data.amount() > 0 ? (int)Math.clamp(data.amount() * 15 / MetalLampData.CAPACITY, 1, 15) : 0; }
+    { return level.getBlockEntity(pos) instanceof MetalLampData data && data.amount() > 0 ? (int)Math.clamp(data.amount() * 15 / Math.max(1L, MetalLampData.capacity()), 1, 15) : 0; }
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit)
     {
         if (player.isShiftKeyDown() && state.getValue(LIT) && level.getBlockEntity(pos) instanceof MetalLampData data)

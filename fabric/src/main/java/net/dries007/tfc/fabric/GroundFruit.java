@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.List;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.minecraft.core.BlockPos;
@@ -63,7 +64,7 @@ final class GroundFruit extends Block implements EntityBlock
     {
         final TagKey<Item> knife = TagKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath("c", "tools/knife"));
         final TagKey<Item> shear = TagKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath("c", "tools/shear"));
-        if (!rotten.equals("rotten_pumpkin") || !(held.is(knife) || held.is(shear))) return InteractionResult.PASS;
+        if (!TFCConfig.server(level).enablePumpkinCarving.get() || !rotten.equals("rotten_pumpkin") || !(held.is(knife) || held.is(shear))) return InteractionResult.PASS;
         if (level instanceof ServerLevel server && server.mayInteract(player, pos) && level.getBlockEntity(pos) instanceof Data data && data.raw == null && !data.stack.isEmpty())
         {
             final SurvivalFood.Profile profile = SurvivalFood.profile(data.stack);
@@ -123,17 +124,12 @@ final class GroundFruit extends Block implements EntityBlock
     private static final class Rotten extends Block
     {
         Rotten(Properties properties) { super(properties); }
-        @Override protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params)
-        {
-            final List<ItemStack> drops = super.getDrops(state, params);
-            for (ItemStack drop : drops) drop.set(SurvivalFood.TYPE, new SurvivalFood(SurvivalFood.ROTTEN));
-            return drops;
-        }
     }
     static final class Data extends BlockEntity
     {
         private ItemStack stack = ItemStack.EMPTY;
         private CompoundTag raw;
+        ItemStack inspectionStack() { return stack; }
         Data(BlockPos pos, BlockState state) { super(type,pos,state); }
         @Override protected void loadAdditional(ValueInput in)
         {

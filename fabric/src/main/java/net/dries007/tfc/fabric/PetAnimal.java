@@ -1,6 +1,9 @@
 /* Adapted from TFC TamableMammal, Dog and TFCCat, licensed under EUPL 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.animals.AnimalConfig;
+import net.dries007.tfc.fabric.config.animals.MammalConfig;
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.List;
@@ -66,7 +69,7 @@ final class PetAnimal extends LivestockAnimal implements OwnableEntity
 
     static void register()
     {
-        PetBrain.register(); PetCommand.register();
+        PetCommand.register();
         for(String name : new String[]{"cat","dog"})
         {
             var key=ResourceKey.<EntityType<?>>create(Registries.ENTITY_TYPE,LFC.id(name));
@@ -95,9 +98,13 @@ final class PetAnimal extends LivestockAnimal implements OwnableEntity
         return result;
     }
     private static boolean fullMoon(ServerLevel level) { return Math.floorMod(Math.floorDiv(CalendarSystem.now(level).ticks(),CalendarDate.DAY),8)==0; }
-    @Override int adulthoodDays() { return 50; }
-    @Override int elderlyUses() { return 60; }
-    @Override boolean eatsRotten() { return species().equals("dog"); }
+    MammalConfig mammal()
+    {
+        final var config = TFCConfig.server(level());
+        return species().equals("cat") ? config.catConfig : config.dogConfig;
+    }
+    @Override AnimalConfig animalConfig() { return mammal().inner(); }
+    @Override boolean isPregnantForDisplay() { return fertilized && pregnant > 0; }
     @Override boolean readyToMate(long now) { return pregnant<=0 && super.readyToMate(now); }
     @Override void describe(Player player) { if(fertilized&&!male())player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.tooltip.animal.pregnant",getName())); }
     @Override protected Brain<?> makeBrain(Brain.Packed packed) { return PetBrain.make(this,packed); }
@@ -174,7 +181,7 @@ final class PetAnimal extends LivestockAnimal implements OwnableEntity
         }
         brain.tick(server,this);
         PetBrain.update(this,server,tickCount%20==0);
-        if(tickCount%20==0 && !male() && pregnant>0 && fertilized && CalendarSystem.now(server).totalDays()>=pregnant+19) birth(server);
+        if(tickCount%20==0 && !male() && pregnant>0 && fertilized && CalendarSystem.now(server).totalDays()>=pregnant+mammal().gestationDays().get()) birth(server);
     }
     void relax(boolean home)
     {
@@ -220,7 +227,7 @@ final class PetAnimal extends LivestockAnimal implements OwnableEntity
     }
     private void birth(ServerLevel server)
     {
-        boolean success=false;int count=1+random.nextInt(species().equals("cat")?6:2);
+        boolean success=false;int count=net.minecraft.util.Mth.nextInt(random, 1, mammal().childCount().get());
         for(int i=0;i<count;i++){PetAnimal baby=baby(server);if(baby!=null){baby.setPos(position());success|=server.addFreshEntity(baby);}}
         if(success){pregnant=-1;fertilized=false;genes=null;uses+=10;}
     }

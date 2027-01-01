@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.dries007.tfc.fabric.config.TFCConfig;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -21,11 +22,10 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Slows living things inside leaves, plants, snow and thatch by the single worst factor of the blocks they touch,
- * without changing jumps. Values are the original defaults.
+ * without changing jumps.
  */
 public final class MovementSlow
 {
-    private static final float LEAVES = 0.4f, PLANTS = 0.2f, THATCH = 0.6f, SNOW = 0.6f;
     private static final TagKey<EntityType<?>> IGNORES_SNOW = TagKey.create(Registries.ENTITY_TYPE, LFC.id("ignores_snow"));
     private static final TagKey<EntityType<?>> DESTROYED_BY_LEAVES = TagKey.create(Registries.ENTITY_TYPE, LFC.id("destroyed_by_leaves"));
     private static volatile Map<Block, Float> plants;
@@ -40,7 +40,7 @@ public final class MovementSlow
                 for (String name : new String[] {"plant/" + entry.getKey(), "plant/" + entry.getKey() + "_plant"})
                 {
                     final Block block = BuiltInRegistries.BLOCK.getOptional(LFC.id(name)).orElse(null);
-                    if (block != null) map.put(block, Mth.lerp(PLANTS, entry.getValue().getAsFloat(), 1f));
+                    if (block != null) map.put(block, entry.getValue().getAsFloat());
                 }
             plants = map;
         }
@@ -51,18 +51,24 @@ public final class MovementSlow
 
     static float factor(BlockState state)
     {
+        return factor(state, TFCConfig.SERVER);
+    }
+
+    private static float factor(BlockState state, net.dries007.tfc.fabric.config.ServerConfig config)
+    {
         final Block block = state.getBlock();
-        if (block instanceof SnowLayerBlock) return SNOW;
-        if (block instanceof Thatch) return state.getFluidState().isEmpty() ? THATCH : 1;
-        if (Wood.isLeaves(state)) return state.getFluidState().isEmpty() ? LEAVES : 1;
+        if (block instanceof SnowLayerBlock) return config.enableSnowSlowEntities.get() ? 0.6f : 1;
+        if (block instanceof Thatch) return state.getFluidState().isEmpty() ? config.thatchMovementMultiplier.get().floatValue() : 1;
+        final float leaves = config.leavesMovementModifier.get().floatValue();
+        if (Wood.isLeaves(state)) return state.getFluidState().isEmpty() ? leaves : 1;
         if (GroundCover.isFallenLeaves(state))
         {
             final int layers = state.getValue(BlockStateProperties.LAYERS);
-            return layers == 1 || !state.getFluidState().isEmpty() ? 1 : layers / 8f * LEAVES;
+            return layers == 1 || !state.getFluidState().isEmpty() ? 1 : layers / 8f * leaves;
         }
         if (state.hasProperty(BerryPlants.LIFE) || block instanceof BerryDead || block instanceof BananaPlants.Dead)
-            return state.hasProperty(BerryPlants.STAGE) ? Mth.lerp((1 + state.getValue(BerryPlants.STAGE)) / 3f, 1f, LEAVES) : LEAVES;
-        return plants().getOrDefault(block, 1f);
+            return state.hasProperty(BerryPlants.STAGE) ? Mth.lerp((1 + state.getValue(BerryPlants.STAGE)) / 3f, 1f, leaves) : leaves;
+        return Mth.lerp(config.plantsMovementModifier.get().floatValue(), plants().getOrDefault(block, 1f), 1f);
     }
 
     public static void apply(LivingEntity entity)
@@ -78,7 +84,7 @@ public final class MovementSlow
             final BlockState state = level.getBlockState(pos);
             if (state.isAir()) continue;
             if (state.getBlock() instanceof SnowLayerBlock && entity.is(IGNORES_SNOW)) return;
-            factor = Math.min(factor, factor(state));
+            factor = Math.min(factor, factor(state, TFCConfig.server(level)));
         }
         if (factor >= 1) return;
         final Vec3 motion = entity.getDeltaMovement();

@@ -72,6 +72,27 @@ public final class GeneratedChunkData
             new ClimateData(c.rainfall(), c.rainfallVariance(), c.baseGroundwater(), c.temperature(), c.forestType()));
     }
 
+    /** The shallow climate payload sent only for fully generated chunks. */
+    static Optional<CompoundTag> watcherClimate(ChunkAccess chunk)
+    {
+        return payload(chunk).flatMap(GeneratedChunkData::watcherPayload);
+    }
+
+    static Optional<CompoundTag> watcherPayload(CompoundTag data)
+    {
+        if (data.getByteOr("status", (byte) 0) != FULL) return Optional.empty();
+        return LegacyClimate.decode(data).map(climate -> {
+                final CompoundTag tag = new CompoundTag();
+                tag.putByte("status", FULL);
+                tag.putByte("forestType", (byte) climate.forestType().ordinal());
+                tag.put("rainfall", climate.rainfall().write());
+                tag.put("rainVariance", climate.rainfallVariance().write());
+                tag.put("baseGroundwater", climate.baseGroundwater().write());
+                tag.put("temperature", climate.temperature().write());
+                return tag;
+            });
+    }
+
     /** Returns the saved pre-carving terrain height used for geological layers. */
     public static OptionalInt surfaceHeight(ChunkAccess chunk, int x, int z)
     {
@@ -100,6 +121,15 @@ public final class GeneratedChunkData
         final CompoundTag data = full(existing != null ? existing : pending != null ? pending : partial(environment), surface, aquifer);
         chunk.setAttached(Attachments.DATA, data);
         chunk.markUnsaved();
+        if (chunk instanceof LevelChunk full && full.getLevel() instanceof ServerLevel server)
+        {
+            // Generation may finish on a worker. Only publish to current watchers on the server thread.
+            server.getServer().execute(() -> {
+                final var pos = full.getPos();
+                if (server.getChunkSource().getChunkNow(pos.x(), pos.z()) == full)
+                    WeatherClientClimate.refreshChunk(server, full);
+            });
+        }
         return decode(data, environment).orElseThrow();
     }
 

@@ -12,6 +12,7 @@ import com.mojang.serialization.JsonOps;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
+import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -25,34 +26,49 @@ import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.component.DyedItemColor;
 
 /** Supported upstream ItemStackProvider forms, retaining modifier order and input count semantics. */
-record RecipeOutput(Optional<ItemStackTemplate> stack, List<RecipeOutput.Modifier> modifiers)
+public record RecipeOutput(Optional<ItemStackTemplate> stack, List<RecipeOutput.Modifier> modifiers)
 {
     private static final Set<String> SIMPLE = Set.of("tfc:copy_input", "tfc:copy_food", "tfc:copy_oldest_food",
         "tfc:copy_heat", "tfc:copy_forging_bonus", "tfc:reset_food", "tfc:empty_bowl", "tfc:crafting_remainder",
-        "tfc:damage_crafting_remainder", "tfc:remove_dye", "tfc:round_creation_date", "tfc:add_powder", "tfc:flower_cutting", "tfc:add_bait_to_rod");
+        "tfc:damage_crafting_remainder", "tfc:remove_dye", "tfc:round_creation_date", "tfc:add_glass", "tfc:add_powder", "tfc:flower_cutting", "tfc:add_bait_to_rod");
     private static final Set<String> TRAITS = Set.of("tfc:add_trait", "tfc:remove_trait");
 
     private static final Codec<JsonElement> JSON = Codec.PASSTHROUGH.xmap(value -> value.convert(JsonOps.INSTANCE).getValue(), value -> new Dynamic<>(JsonOps.INSTANCE, value));
     private static final StreamCodec<io.netty.buffer.ByteBuf, JsonElement> JSON_STREAM = ByteBufCodecs.STRING_UTF8.map(JsonParser::parseString, JsonElement::toString);
 
-    record Modifier(String type, Optional<Identifier> trait, Optional<DyeColor> color, Optional<Float> temperature, Optional<ItemStackTemplate> extra, Optional<Float> chance, Optional<JsonElement> food, Optional<JsonElement> portions)
+    public record Modifier(String type, Optional<Identifier> trait, Optional<DyeColor> color, Optional<Float> temperature, Optional<ItemStackTemplate> extra, Optional<Float> chance, Optional<JsonElement> food, Optional<JsonElement> portions, Optional<JsonElement> data)
     {
-        static final Codec<Modifier> CODEC = RecordCodecBuilder.<Modifier>create(i -> i.group(
-            Codec.STRING.fieldOf("type").forGetter(Modifier::type),
+        private static final MapCodec<Modifier> DATA_CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
             Identifier.CODEC.optionalFieldOf("trait").forGetter(Modifier::trait),
             DyeColor.CODEC.optionalFieldOf("color").forGetter(Modifier::color),
             Codec.FLOAT.optionalFieldOf("temperature").forGetter(Modifier::temperature),
             ItemStackTemplate.CODEC.optionalFieldOf("stack").forGetter(Modifier::extra),
             Codec.FLOAT.optionalFieldOf("chance").forGetter(Modifier::chance),
             JSON.optionalFieldOf("food").forGetter(Modifier::food),
-            JSON.optionalFieldOf("portions").forGetter(Modifier::portions)
-        ).apply(i, Modifier::new)).validate(Modifier::validate);
-        static final StreamCodec<RegistryFriendlyByteBuf, Modifier> STREAM = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, Modifier::type, ByteBufCodecs.optional(Identifier.STREAM_CODEC), Modifier::trait,
+            JSON.optionalFieldOf("portions").forGetter(Modifier::portions),
+            JSON.optionalFieldOf("data").forGetter(Modifier::data)
+        ).apply(i, (trait, color, temperature, extra, chance, food, portions, data) ->
+            new Modifier("", trait, color, temperature, extra, chance, food, portions, data)));
+        private static final StreamCodec<RegistryFriendlyByteBuf, Modifier> DATA_STREAM = StreamCodec.composite(
+            ByteBufCodecs.optional(Identifier.STREAM_CODEC), Modifier::trait,
             ByteBufCodecs.optional(DyeColor.STREAM_CODEC), Modifier::color, ByteBufCodecs.optional(ByteBufCodecs.FLOAT), Modifier::temperature,
-            ByteBufCodecs.optional(ItemStackTemplate.STREAM_CODEC), Modifier::extra,
-            ByteBufCodecs.optional(ByteBufCodecs.FLOAT), Modifier::chance,
-            ByteBufCodecs.optional(JSON_STREAM), Modifier::food, ByteBufCodecs.optional(JSON_STREAM), Modifier::portions, Modifier::new);
+            ByteBufCodecs.optional(ItemStackTemplate.STREAM_CODEC), Modifier::extra, ByteBufCodecs.optional(ByteBufCodecs.FLOAT), Modifier::chance,
+            ByteBufCodecs.optional(JSON_STREAM), Modifier::food, ByteBufCodecs.optional(JSON_STREAM), Modifier::portions,
+            ByteBufCodecs.optional(JSON_STREAM), Modifier::data,
+            (trait, color, temperature, extra, chance, food, portions, data) -> new Modifier("", trait, color, temperature, extra, chance, food, portions, data));
+        static MapCodec<Modifier> codecFor(String type)
+        {
+            return DATA_CODEC.xmap(value -> value.withType(type), value -> value).validate(Modifier::validate);
+        }
+        static StreamCodec<RegistryFriendlyByteBuf, Modifier> streamFor(String type)
+        {
+            return DATA_STREAM.map(value -> value.withType(type), value -> value);
+        }
+        private Modifier withType(String type) { return new Modifier(type, trait, color, temperature, extra, chance, food, portions, data); }
+        public static final Codec<Modifier> CODEC = RecipeModifierTypes.REGISTRY.byNameCodec().dispatch(
+            modifier -> RecipeModifierTypes.type(modifier.type), RecipeModifierTypes.Type::codec);
+        public static final StreamCodec<RegistryFriendlyByteBuf, Modifier> STREAM = ByteBufCodecs.registry(RecipeModifierTypes.KEY).dispatch(
+            modifier -> RecipeModifierTypes.type(modifier.type), RecipeModifierTypes.Type::stream);
 
         JsonObject meal()
         {
@@ -64,14 +80,14 @@ record RecipeOutput(Optional<ItemStackTemplate> stack, List<RecipeOutput.Modifie
         }
         private DataResult<Modifier> validate()
         {
-            boolean ok = food.isEmpty() && portions.isEmpty() && (chance.isEmpty() && (SIMPLE.contains(type) && trait.isEmpty() && color.isEmpty() && temperature.isEmpty() && extra.isEmpty()
+            boolean ok = data.isEmpty() && (food.isEmpty() && portions.isEmpty() && (chance.isEmpty() && (SIMPLE.contains(type) && trait.isEmpty() && color.isEmpty() && temperature.isEmpty() && extra.isEmpty()
                 || TRAITS.contains(type) && trait.isPresent() && color.isEmpty() && temperature.isEmpty() && extra.isEmpty()
                 || type.equals("tfc:dye_leather") && trait.isEmpty() && color.isPresent() && temperature.isEmpty() && extra.isEmpty()
                 || type.equals("tfc:add_heat") && trait.isEmpty() && color.isEmpty() && temperature.filter(Float::isFinite).isPresent() && extra.isEmpty()
                 || type.equals("tfc:extra_products") && trait.isEmpty() && color.isEmpty() && temperature.isEmpty() && extra.isPresent())
                 || type.equals("tfc:chance") && trait.isEmpty() && color.isEmpty() && temperature.isEmpty() && extra.isEmpty() && chance.filter(Float::isFinite).isPresent())
                 || type.equals("tfc:meal") && trait.isEmpty() && color.isEmpty() && temperature.isEmpty() && extra.isEmpty() && chance.isEmpty()
-                    && food.isPresent() && portions.isPresent() && RecipeMeal.supports(meal());
+                    && food.isPresent() && portions.isPresent() && RecipeMeal.supports(meal()));
             return ok ? DataResult.success(this) : DataResult.error(() -> "Unsupported or invalid item stack modifier: " + type);
         }
     }
@@ -80,15 +96,15 @@ record RecipeOutput(Optional<ItemStackTemplate> stack, List<RecipeOutput.Modifie
         ItemStackTemplate.CODEC.optionalFieldOf("stack").forGetter(RecipeOutput::stack),
         Modifier.CODEC.listOf().fieldOf("modifiers").forGetter(RecipeOutput::modifiers)
     ).apply(i, RecipeOutput::new));
-    static final Codec<RecipeOutput> CODEC = Codec.either(ItemStackTemplate.CODEC, OBJECT_CODEC).xmap(
+    public static final Codec<RecipeOutput> CODEC = Codec.either(ItemStackTemplate.CODEC, OBJECT_CODEC).xmap(
         value -> value.map(stack -> new RecipeOutput(Optional.of(stack), List.of()), provider -> provider),
         provider -> provider.modifiers.isEmpty() && provider.stack.isPresent() ? Either.left(provider.stack.get()) : Either.right(provider));
-    static final StreamCodec<RegistryFriendlyByteBuf, RecipeOutput> STREAM = StreamCodec.composite(
+    public static final StreamCodec<RegistryFriendlyByteBuf, RecipeOutput> STREAM = StreamCodec.composite(
         ByteBufCodecs.optional(ItemStackTemplate.STREAM_CODEC), RecipeOutput::stack,
         Modifier.STREAM.apply(ByteBufCodecs.list()), RecipeOutput::modifiers, RecipeOutput::new);
 
-    RecipeOutput { modifiers = List.copyOf(modifiers); }
-    static void register() { RecipeBowl.register(); }
+    public RecipeOutput { modifiers = List.copyOf(modifiers); }
+    static void register() { RecipeModifierTypes.bootstrap(); RecipeBowl.register(); }
 
     static boolean supports(JsonElement value)
     {
@@ -130,7 +146,12 @@ record RecipeOutput(Optional<ItemStackTemplate> stack, List<RecipeOutput.Modifie
                 {
                     if (!modifier.keySet().equals(Set.of("type", "stack")) || !modifier.get("stack").isJsonObject() || !stackForm(modifier.getAsJsonObject("stack"))) return false;
                 }
-                else return false;
+                else
+                {
+                    final var id = Identifier.tryParse(type);
+                    final var registered = id == null ? null : RecipeModifierTypes.REGISTRY.getValue(id);
+                    if (registered == null) return false;
+                }
             }
             return true;
         }
@@ -148,12 +169,11 @@ record RecipeOutput(Optional<ItemStackTemplate> stack, List<RecipeOutput.Modifie
     ItemStack preview() { return stack.map(ItemStackTemplate::create).orElse(ItemStack.EMPTY); }
     boolean producesStack()
     {
-        return stack.isPresent() || !modifiers.isEmpty() && Set.of("tfc:copy_input", "tfc:empty_bowl", "tfc:crafting_remainder", "tfc:remove_dye", "tfc:flower_cutting").contains(modifiers.getFirst().type);
+        return stack.isPresent() || !modifiers.isEmpty() && RecipeModifierTypes.type(modifiers.getFirst().type).producesStack();
     }
     boolean dependsOnInput()
     {
-        return modifiers.stream().anyMatch(modifier -> modifier.type.equals("tfc:copy_input") || modifier.type.equals("tfc:copy_heat")
-            || modifier.type.equals("tfc:empty_bowl") || modifier.type.equals("tfc:remove_dye") || modifier.type.equals("tfc:flower_cutting"));
+        return modifiers.stream().anyMatch(modifier -> RecipeModifierTypes.type(modifier.type).dependsOnInput());
     }
 
     private ItemStack applyInternal(ItemStack source, ServerLevel level, List<ItemStack> all)
@@ -163,8 +183,16 @@ record RecipeOutput(Optional<ItemStackTemplate> stack, List<RecipeOutput.Modifie
         if (!input.isEmpty() && !output.isEmpty()) output.setCount(output.getCount() * input.getCount());
         for (Modifier modifier : modifiers)
         {
-            switch (modifier.type)
-            {
+            if (level == null && Set.of("tfc:copy_food", "tfc:copy_oldest_food", "tfc:reset_food", "tfc:add_trait", "tfc:remove_trait", "tfc:copy_heat", "tfc:add_heat", "tfc:meal").contains(modifier.type)) return ItemStack.EMPTY;
+            output = RecipeModifierTypes.type(modifier.type).applier().apply(modifier, output, input, level, all);
+        }
+        return output;
+    }
+
+    static ItemStack applyBuiltin(Modifier modifier, ItemStack output, ItemStack input, ServerLevel level, List<ItemStack> all)
+    {
+        switch (modifier.type)
+        {
                 case "tfc:copy_input" -> output = input.copy();
                 case "tfc:copy_forging_bonus" -> ForgingBonus.copy(input, output);
                 case "tfc:damage_crafting_remainder" -> output = ForgingBonus.damageCraftingRemainder(input);
@@ -202,6 +230,13 @@ record RecipeOutput(Optional<ItemStackTemplate> stack, List<RecipeOutput.Modifie
                         break;
                     }
                 }
+                case "tfc:add_glass" -> {
+                    if (!output.isEmpty())
+                    {
+                        GlassOperations old = output.getOrDefault(GlassOperations.TYPE, GlassOperations.EMPTY);
+                        output.set(GlassOperations.TYPE, new GlassOperations(old.steps(), input.copy()));
+                    }
+                }
                 case "tfc:add_powder" -> {
                     for (ItemStack ingredient : all)
                     {
@@ -223,7 +258,6 @@ record RecipeOutput(Optional<ItemStackTemplate> stack, List<RecipeOutput.Modifie
                 }
                 case "tfc:extra_products" -> RecipeContext.extraProduct(modifier.extra.orElseThrow().create());
                 default -> throw new IllegalStateException("Unvalidated modifier: " + modifier.type);
-            }
         }
         return output;
     }
