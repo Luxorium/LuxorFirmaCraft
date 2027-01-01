@@ -170,10 +170,19 @@ public final class CalendarSystem
             Snapshot::new);
     }
 
+    private static long pastTicks;
+    /** Runs work that should have happened earlier, such as a barrel finishing while its chunk was unloaded. Server thread only. */
+    static void inPast(long ticks, Runnable action)
+    {
+        final long before = pastTicks;
+        pastTicks = before + Math.max(0, ticks);
+        try { action.run(); }
+        finally { pastTicks = before; }
+    }
     /** Elapsed player time for decay and other timers, independent of calendar resizing. */
     public static long playerTicks(ServerLevel level)
     {
-        return state(level.getServer()).playerTicks;
+        return state(level.getServer()).playerTicks - pastTicks;
     }
 
     private static AttachmentTarget target(MinecraftServer server)

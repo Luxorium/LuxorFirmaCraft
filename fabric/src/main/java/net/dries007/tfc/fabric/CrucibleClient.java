@@ -11,11 +11,29 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.world.item.ItemStack;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+
 final class CrucibleClient extends AbstractContainerScreen<CrucibleMenu>
 {
     private static final Identifier TEXTURE=LFC.id("textures/gui/crucible.png");
     static void register() { Registry.register(BuiltInClientRegistries.MENU_SCREEN,LFC.id("crucible"),(MenuScreens.ScreenConstructor<CrucibleMenu,CrucibleClient>)CrucibleClient::new); }
     private CrucibleClient(CrucibleMenu menu,Inventory inventory,Component title) { super(menu,inventory,title,176,221); inventoryLabelY=128; }
+    private int pourDelay;
+    /** Holding shift over a mold empties it faster. */
+    @Override protected void containerTick()
+    {
+        super.containerTick();
+        if(pourDelay>0) { pourDelay--; return; }
+        final var hovered=getHoveredSlot();
+        final net.minecraft.world.inventory.Slot hoveredSlot=hovered==null ? null : hovered.slot();
+        if(hoveredSlot==null || hoveredSlot.index>=CrucibleData.INPUTS || !InputConstants.isKeyDown(InputConstants.KEY_LSHIFT)) return;
+        final ItemStack stack=hoveredSlot.getItem();
+        if(!(stack.getItem() instanceof MoldItem) && !Casting.isVessel(stack)) return;
+        ClientPlayNetworking.send(new CrucibleMenu.PourFaster(menu.containerId,hoveredSlot.index));
+        pourDelay=10;
+    }
     @Override public void extractBackground(GuiGraphicsExtractor graphics)
     {
         super.extractBackground(graphics);

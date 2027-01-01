@@ -107,7 +107,7 @@ final class AnvilMenu extends AbstractContainerMenu
         if (id >= 0 && id < AnvilStep.VALUES.length) { anvil.work(server, AnvilStep.VALUES[id]); return true; }
         if (id == 10)
         {
-            if (anvil.inventory.getItem(AnvilData.HAMMER).is(AnvilBlock.HAMMER) || player.getMainHandItem().is(AnvilBlock.HAMMER)) anvil.weld(server);
+            if (anvil.inventory.getItem(AnvilData.HAMMER).is(AnvilBlock.HAMMER) || player.getMainHandItem().is(AnvilBlock.HAMMER)) anvil.weld(server, false);
             return true;
         }
         if (id == 8 || id == 9)
@@ -137,7 +137,7 @@ final class AnvilMenu extends AbstractContainerMenu
         {
             AnvilWorking prior = index == AnvilData.MAIN ? stack.get(AnvilWorking.TYPE) : null;
             if (index == AnvilData.MAIN) AnvilWorking.clearIfUnworked(stack);
-            if (!moveItemStackTo(stack, PLAYER_START, slots.size(), true))
+            if (!moveItemStackTo(stack, PLAYER_START, slots.size(), false))
             {
                 if (prior != null) stack.set(AnvilWorking.TYPE, prior);
                 return ItemStack.EMPTY;

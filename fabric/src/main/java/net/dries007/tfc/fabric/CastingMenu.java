@@ -269,7 +269,7 @@ final class CastingMenu extends AbstractContainerMenu
         if (stack.isEmpty()) return ItemStack.EMPTY;
         if (index < size)
         {
-            if (!moveItemStackTo(stack, size, slots.size(), true)) return ItemStack.EMPTY;
+            if (!moveItemStackTo(stack, size, slots.size(), false)) return ItemStack.EMPTY;
         }
         else if (!getSlot(0).mayPlace(stack) || !moveItemStackTo(stack, 0, size, false)) return ItemStack.EMPTY;
         if (stack.isEmpty()) slot.set(ItemStack.EMPTY);

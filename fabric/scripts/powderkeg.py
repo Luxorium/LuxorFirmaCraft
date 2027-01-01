@@ -13,7 +13,7 @@ def generate(output):
     recipe = json.loads((ROOT / 'generated/resources/data/tfc/recipe/crafting/powderkeg.json').read_text())
     recipe['key'] = {k: ('#' + v['tag'] if 'tag' in v else v['item']) for k, v in recipe['key'].items()}
     put(output / 'data/tfc/recipe/crafting/powderkeg.json', recipe)
-    put(output / 'data/tfc/loot_table/blocks/powderkeg.json', {'type':'minecraft:block','pools':[{'rolls':1,'entries':[{'type':'minecraft:item','name':'tfc:powderkeg'}],'conditions':[{'condition':'minecraft:survives_explosion'}]}]})
+    put(output / 'data/tfc/loot_table/blocks/powderkeg.json', {'type':'minecraft:block','pools':[{'rolls':1,'entries':[{'type':'minecraft:item','name':'tfc:powderkeg'}],'condition':{'type':'minecraft:survives_explosion'}}]})
     for rel in ('textures/gui/powderkeg.png', 'textures/block/powder/gunpowder.png'):
         target = output / 'assets/tfc' / rel
         target.parent.mkdir(parents=True, exist_ok=True)

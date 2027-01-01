@@ -35,6 +35,7 @@ abstract class LivestockAnimal extends Animal
     protected String spawnType;
 
     LivestockAnimal(EntityType<? extends Animal> type, Level level) { super(type, level); }
+    abstract String species();
     abstract int adulthoodDays();
     abstract int elderlyUses();
     abstract boolean eatsRotten();
@@ -54,6 +55,48 @@ abstract class LivestockAnimal extends Animal
     void setFamiliarity(float value) { entityData.set(FAMILIARITY, Math.clamp(value, 0f, 1f)); }
     void setBirthTick(long value) { entityData.set(BIRTH, value); }
     void setOldTick(long value) { entityData.set(OLD, value); }
+    boolean readyToMate(long now) { return !isBaby() && !old() && familiarity() >= .3f && !fertilized && !hungry(now) && (mated == Long.MIN_VALUE || now >= mated + DAY); }
+    @Override public boolean canMate(Animal other)
+    {
+        if (!(other instanceof LivestockAnimal mate) || other == this || other.getType() != getType() || mate.male() == male() || !(level() instanceof ServerLevel server)) return false;
+        final long now = CalendarSystem.playerTicks(server); return readyToMate(now) && mate.readyToMate(now);
+    }
+    /** One wild animal in twenty is a recent baby, the others have been adults for up to one more childhood. */
+    static long randomBirth(long now, int adulthoodDays, net.minecraft.util.RandomSource random)
+    {
+        if (random.nextFloat() < .05f) return now - random.nextInt((int) (Math.clamp(adulthoodDays, 1, 10) * DEFAULT_DAY));
+        return now - (adulthoodDays + random.nextInt(Math.max(1, adulthoodDays))) * DEFAULT_DAY;
+    }
+    /** What every newborn gets from its mother. */
+    void bornTo(LivestockAnimal mother, long now)
+    {
+        setMale(mother.random.nextBoolean()); setBirthTick(now); setBaby(true); familiarityTick = now;
+        setFamiliarity(mother.familiarity() < .9f ? mother.familiarity() / 2f : mother.familiarity() * .9f);
+    }
+    @Override protected void registerGoals() {} // The brain owns movement.
+    @Override protected net.minecraft.world.entity.ai.Brain<?> makeBrain(net.minecraft.world.entity.ai.Brain.Packed packed) { return LivestockBrain.make(this, packed); }
+    @SuppressWarnings("unchecked") @Override public net.minecraft.world.entity.ai.Brain<? extends LivestockAnimal> getBrain() { return (net.minecraft.world.entity.ai.Brain<? extends LivestockAnimal>) super.getBrain(); }
+    @Override protected void customServerAiStep(ServerLevel server) { super.customServerAiStep(server); tickBrain(server); }
+    @SuppressWarnings("unchecked") void tickBrain(ServerLevel server)
+    {
+        ((net.minecraft.world.entity.ai.Brain<LivestockAnimal>) getBrain()).tick(server, this); LivestockBrain.update(this);
+    }
+    @Override public boolean hurtServer(ServerLevel server, net.minecraft.world.damagesource.DamageSource source, float amount)
+    {
+        final boolean hurt = super.hurtServer(server, source, amount);
+        if (hurt && source.getEntity() instanceof net.minecraft.world.entity.LivingEntity attacker) LivestockBrain.hurtBy(this, attacker);
+        return hurt;
+    }
+    @Override public float getWalkTargetValue(net.minecraft.core.BlockPos pos, net.minecraft.world.level.LevelReader level)
+    { return level.getBlockState(pos.below()).is(VanillaWildlife.block("bush_plantable_on")) ? 10 : level.getPathfindingCostFromLightLevels(pos); }
+    @Override public net.minecraft.network.chat.Component getTypeName()
+    { return net.minecraft.network.chat.Component.translatable(getType().getDescriptionId() + (male() ? ".male" : ".female")); }
+    @Override public boolean isInWall() { return !level().isClientSide() && super.isInWall(); }
+    @Override protected void pushEntities() { if (!level().isClientSide()) super.pushEntities(); }
+    @Override public boolean isFood(ItemStack stack)
+    { return stack.is(VanillaWildlife.item(species() + "_food")) && (eatsRotten() || !(level() instanceof ServerLevel server) || !Survival.isRotten(server, stack)); }
+    /** Shown when a fed animal is offered more food. */
+    void describe(Player player) {}
     @Override public boolean canAgeUp() { return false; }
     @Override public float getAgeScale() { return isBaby() ? .5f : 1f; }
     @Override public boolean removeWhenFarAway(double distance) { return false; }
@@ -67,7 +110,7 @@ abstract class LivestockAnimal extends Animal
         if (reason != EntitySpawnReason.BREEDING)
         {
             long now = CalendarSystem.playerTicks(world.getLevel());
-            setMale(random.nextBoolean()); setBirthTick(now - (long)(random.nextFloat() * adulthoodDays() * DEFAULT_DAY * 1.4f));
+            setMale(random.nextBoolean()); setBirthTick(randomBirth(now, adulthoodDays(), random)); familiarityTick = now; uses = 0;
             setGeneticSize(4 + random.nextInt(15)); setOldTick(-1); setFamiliarity(0); fertilized = false;
             updateAge(now);
         }
@@ -93,15 +136,15 @@ abstract class LivestockAnimal extends Animal
         }
     }
     boolean hungry(long now) { return fed == Long.MIN_VALUE || now > fed + DAY; }
-    boolean readyToMate(long now) { return !isBaby() && !old() && familiarity() >= .3f && !fertilized && !hungry(now) && (mated == Long.MIN_VALUE || now >= mated + DAY); }
     @Override public InteractionResult mobInteract(Player player, InteractionHand hand)
     {
         ItemStack stack = player.getItemInHand(hand);
         if (!isFood(stack)) return super.mobInteract(player, hand);
-        if (!(level() instanceof ServerLevel server)) return InteractionResult.SUCCESS;
+        if (!(level() instanceof ServerLevel server)) return InteractionResult.CONSUME;
         long now = CalendarSystem.playerTicks(server);
-        if (!hungry(now)) return InteractionResult.FAIL;
-        if (!eatsRotten() && Survival.isRotten(server, stack)) return InteractionResult.FAIL;
+        if (!hungry(now)) { describe(player); return InteractionResult.FAIL; }
+        final var crumbs = new net.minecraft.core.particles.ItemParticleOption(net.minecraft.core.particles.ParticleTypes.ITEM, net.minecraft.world.item.ItemStackTemplate.fromNonEmptyStack(stack));
+        server.sendParticles(crumbs, getX() + .5, getEyeY(), getZ(), 5, 0, 0, 0, .05);
         heal(1); fed = familiarityTick = now;
         if (isBaby() || familiarity() < .35f)
         {
@@ -117,7 +160,7 @@ abstract class LivestockAnimal extends Animal
             stack.shrink(1);
         }
         playSound(net.minecraft.sounds.SoundEvents.PLAYER_BURP, 1f, 1f);
-        return InteractionResult.SUCCESS;
+        return InteractionResult.SUCCESS_SERVER;
     }
     @Override protected void addAdditionalSaveData(ValueOutput out)
     {

@@ -53,6 +53,7 @@ def import_assets(target, blocks, items):
         copy(ASSETS / state, target / state)
         pending.update(re.findall(r'"model"\s*:\s*"tfc:([^"]+)"', (ASSETS / state).read_text()))
 
+    plant_tints = import_module('plant_seasons').item_tints(items)
     for name in sorted(items):
         ref = 'tfc:item/' + name
         if name == 'obsidian_javelin' or name.startswith(('stone/javelin/', 'metal/javelin/')):
@@ -67,8 +68,11 @@ def import_assets(target, blocks, items):
                     'on_true': model(ref + '_damaged'), 'on_false': model(ref + '_healthy')}
         else:
             spec = model(ref)
-            if name in ('kaolin_clay_grass', 'plant/gutweed') or name.startswith(('grass/', 'clay_grass/')):
+            if name == 'kaolin_clay_grass' or name.startswith(('grass/', 'clay_grass/')):
                 spec['tints'] = [{'type': 'minecraft:constant', 'value': -7817936}]
+            elif name in plant_tints or name.startswith('wild_crop/'):
+                kind = plant_tints.get(name, 'grass')
+                spec['tints'] = [{'type': 'tfc:plant', 'kind': kind}] * (2 if kind == 'grass' else 1)
         store(target / 'items' / (name + '.json'), {'model': spec})
 
     store(target / 'models/item/ceramic/jug_filled.json', {
@@ -110,6 +114,8 @@ def import_assets(target, blocks, items):
         if data.get('loader') == 'tfc:trim':
             data = {'parent': 'minecraft:item/generated', 'textures': {'layer0': data['textures']['armor']}}
         if data.get('loader') == 'tfc:leaves':
+            for part in ('dense_leaves', 'sparse_leaves', 'bare', 'blooming'):
+                model(data[part]['parent'])
             data = data['dense_leaves']
         if data.get('loader') == 'tfc:plant':
             data = import_module('plant_seasons').expand_model(name, data, target, pending, store)

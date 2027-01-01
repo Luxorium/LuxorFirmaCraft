@@ -59,7 +59,9 @@ class FirepitData extends BlockEntity implements BellowsConsumer
     Component displayName() { return customName == null ? getBlockState().getBlock().getName() : customName; }
     boolean reserved(int slot) { return FirepitInventory.reserved(unresolvedInventory, slot); }
     int ash() { return ash; }
-    int takeAsh() { int result = ash; ash = 0; setChanged(); return result; }
+    int takeAsh() { int result = ash; ash = 0; setChanged(); if (level instanceof ServerLevel server) net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.getOptional(net.minecraft.resources.Identifier.withDefaultNamespace("block.sand.break")).ifPresent(sound -> sound(server, worldPosition, sound)); return result; }
+    static void sound(ServerLevel level, BlockPos pos, net.minecraft.sounds.SoundEvent sound) { level.playSound(null, pos, sound, SoundSource.BLOCKS, 1f + level.getRandom().nextFloat(), 1f + level.getRandom().nextFloat()); }
+    static void hot(ServerLevel level, BlockPos pos) { net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.getOptional(LFC.id("item.cool")).ifPresent(sound -> sound(level, pos, sound)); }
     boolean addFuel(ItemStack stack, net.minecraft.world.entity.player.Player player)
     {
         if (!stack.is(Firepit.FUEL) || Fuel.get(stack) == null) return false;
@@ -130,22 +132,23 @@ class FirepitData extends BlockEntity implements BellowsConsumer
         setChanged();
     }
 
-    void feed(ItemEntity entity)
+    /** Takes in one piece of fuel, like the original firepit does each second. */
+    boolean feed(ItemEntity entity)
     {
         final ItemStack stack = entity.getItem();
-        if (stack.isEmpty()) return;
+        if (stack.isEmpty()) return false;
         final Fuel fuel = Fuel.get(stack);
-        if (fuel == null || fuel.duration() <= 0 || !stack.is(Firepit.FUEL)) return;
-        int taken = 0;
-        for (int i = 0; i < INPUT && taken < stack.getCount(); i++)
+        if (fuel == null || fuel.duration() <= 0 || !stack.is(Firepit.FUEL)) return false;
+        for (int i = 0; i < INPUT; i++)
         {
             if (!reserved(i) && inventory.getItem(i).isEmpty())
             {
                 inventory.setItem(i, stack.copyWithCount(1));
-                taken++;
+                Firepit.consume(List.of(entity), 1);
+                return true;
             }
         }
-        if (taken > 0) Firepit.consume(List.of(entity), taken);
+        return false;
     }
 
     private boolean hasFuelSpace()
@@ -245,7 +248,7 @@ class FirepitData extends BlockEntity implements BellowsConsumer
             if (pit.hasFuelSpace())
                 for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class,
                     new AABB(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1, pos.getY() + 0.5, pos.getZ() + 1), ItemEntity::isAlive))
-                    pit.feed(item);
+                    if (pit.feed(item)) break;
             if (pit.dirtiness > 0)
             {
                 pit.dirtiness = Math.clamp(pit.dirtiness * 0.99f, 0f, 1f);
@@ -294,7 +297,7 @@ class FirepitData extends BlockEntity implements BellowsConsumer
                     pit.burnTicks = 0;
                     pit.airTicks = 0;
                     pit.dirtiness = 0;
-                    level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 1, 1);
+                    sound(level, pos, SoundEvents.FIRE_EXTINGUISH);
                 }
             }
             if (pit.airTicks > 0) --pit.airTicks;

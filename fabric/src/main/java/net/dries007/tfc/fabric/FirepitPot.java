@@ -66,8 +66,7 @@ class FirepitPot extends Firepit
             level.addParticle(Particles.BUBBLE, pos.getX() + .5 + (random.nextFloat() - .5) * .375,
                 y, pos.getZ() + .5 + (random.nextFloat() - .5) * .375, 0, .05, 0);
         level.addParticle(Particles.STEAM, pos.getX() + .5, y + .175, pos.getZ() + .5, Particles.triangle(random), .5, Particles.triangle(random));
-        if (random.nextInt(8) == 0)
-            level.playLocalSound(pos.getX() + .5, y, pos.getZ() + .5, SoundEvents.WATER_AMBIENT, SoundSource.BLOCKS, .5f, .8f + random.nextFloat() * .4f, false);
+        level.playLocalSound(pos.getX() + .5, y, pos.getZ() + .5, SoundEvents.WATER_AMBIENT, SoundSource.BLOCKS, 1f, .4f + random.nextFloat() * .7f, false);
     }
     @Override protected InteractionResult useItemOn(ItemStack held, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit)
     {
@@ -75,7 +74,7 @@ class FirepitPot extends Firepit
         if (held.is(LFC.item("firestarter")) || held.is(LFC.item("flint_and_pyrite")) || held.is(Items.FLINT_AND_STEEL) || held.is(Items.FIRE_CHARGE))
             return super.useItemOn(held, state, level, pos, player, hand, hit);
         if (level instanceof ServerLevel && pot.serve(player, held)) return InteractionResult.SUCCESS;
-        if (level instanceof ServerLevel && !pot.locked() && FluidStorageUtil.interactWithFluidStorage(pot.fluidStorage(null), player, hand)) return InteractionResult.SUCCESS;
+        if (level instanceof ServerLevel && !pot.cooking() && FluidStorageUtil.interactWithFluidStorage(pot.fluidStorage(null), player, hand)) return InteractionResult.SUCCESS;
         if (held.is(FUEL) && hit.getLocation().y - pos.getY() < .6)
         {
             if (level instanceof ServerLevel && pot.addFuel(held, player)) return InteractionResult.SUCCESS;
@@ -87,7 +86,7 @@ class FirepitPot extends Firepit
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit)
     {
         if (!(level.getBlockEntity(pos) instanceof FirepitPotData pot)) return InteractionResult.PASS;
-        if (player.isShiftKeyDown() && !pot.locked())
+        if (player.isShiftKeyDown() && !pot.cooking())
         {
             if (level instanceof ServerLevel server)
             {
@@ -103,7 +102,7 @@ class FirepitPot extends Firepit
                 {
                     ItemStack ceramic = new ItemStack(LFC.item("ceramic/pot"));
                     if (!player.getInventory().add(ceramic)) player.drop(ceramic, false, net.minecraft.util.Prediction.SERVER_ONLY);
-                    if (state.getValue(LIT)) player.hurtServer(server, server.damageSources().source(POT_DAMAGE), 1f);
+                    if (state.getValue(LIT)) { player.hurtServer(server, server.damageSources().source(POT_DAMAGE), 1f); FirepitData.hot(server, pos); }
                 }
             }
             return InteractionResult.SUCCESS;

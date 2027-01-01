@@ -60,7 +60,7 @@ public final class MovementSlow
             final int layers = state.getValue(BlockStateProperties.LAYERS);
             return layers == 1 || !state.getFluidState().isEmpty() ? 1 : layers / 8f * LEAVES;
         }
-        if (state.hasProperty(BerryPlants.LIFE))
+        if (state.hasProperty(BerryPlants.LIFE) || block instanceof BerryDead || block instanceof BananaPlants.Dead)
             return state.hasProperty(BerryPlants.STAGE) ? Mth.lerp((1 + state.getValue(BerryPlants.STAGE)) / 3f, 1f, LEAVES) : LEAVES;
         return plants().getOrDefault(block, 1f);
     }

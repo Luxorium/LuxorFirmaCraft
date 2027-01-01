@@ -31,8 +31,27 @@ def port_sizes(upstream, target):
     manager = manager.replace('Helpers.identifier(', 'LFC.id(')
     manager = re.sub(r'^import net\.minecraft\.world\.item\.(?:AnimalArmorItem|ArmorItem|TieredItem);\n', '', manager, flags=re.M)
     manager = manager.replace('import java.util.List;', 'import java.util.List;\nimport net.minecraft.core.component.DataComponents;')
-    manager = manager.replace('item instanceof TieredItem', 'stack.has(DataComponents.TOOL)')
-    manager = manager.replace('item instanceof ArmorItem || item instanceof AnimalArmorItem', 'stack.has(DataComponents.EQUIPPABLE)')
+    manager = manager.replace('item instanceof TieredItem', 'isTieredTool(stack, item)')
+    manager = manager.replace('item instanceof ArmorItem || item instanceof AnimalArmorItem', 'isArmor(stack, item)')
+    # Items carry components in place of these classes. Shears, the mace and the trident were never tiered,
+    # and pumpkins, heads, carpets, saddles, harnesses and the elytra can be worn without being armor.
+    manager = manager.rstrip()
+    assert manager.endswith('}')
+    manager = manager[:-1] + '''
+    private static boolean isTieredTool(ItemStack stack, Item item)
+    {
+        return stack.has(DataComponents.TOOL) && !(item instanceof net.minecraft.world.item.ShearsItem || item instanceof net.minecraft.world.item.MaceItem
+            || item instanceof net.minecraft.world.item.TridentItem);
+    }
+
+    private static boolean isArmor(ItemStack stack, Item item)
+    {
+        return stack.has(DataComponents.EQUIPPABLE) && !(item instanceof BlockItem) && !stack.is(net.minecraft.world.item.Items.ELYTRA)
+            && !stack.is(net.minecraft.world.item.Items.SADDLE) && !stack.is(net.minecraft.tags.ItemTags.HARNESSES)
+            && !(item instanceof net.minecraft.world.item.ShieldItem);
+    }
+}
+'''
     for method in ('Weight', 'Size'):
         manager = manager.replace(f'Helpers.translateEnum(size.get{method}(stack))',
                                   f'Component.translatable("tfc.enum.{method.lower()}." + size.get{method}(stack).name)')

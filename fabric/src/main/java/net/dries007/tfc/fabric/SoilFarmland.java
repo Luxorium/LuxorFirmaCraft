@@ -5,9 +5,7 @@ import net.dries007.tfc.fabric.util.data.Fertilizer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -28,7 +26,6 @@ import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.piston.MovingPistonBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -36,14 +33,10 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public final class SoilFarmland extends BaseEntityBlock
 {
     private static final VoxelShape SHAPE = box(0, 0, 0, 16, 15, 16);
-    private static final TagKey<net.minecraft.world.level.material.Fluid> HYDRATING = TagKey.create(Registries.FLUID, LFC.id("hydrating"));
     private static final TagKey<Block> VERY_RICH = TagKey.create(Registries.BLOCK, LFC.id("very_rich_farmland"));
     private static final TagKey<Block> RICH = TagKey.create(Registries.BLOCK, LFC.id("rich_farmland"));
     private static final TagKey<Block> POOR = TagKey.create(Registries.BLOCK, LFC.id("poor_farmland"));
     private static final TagKey<Block> VERY_POOR = TagKey.create(Registries.BLOCK, LFC.id("very_poor_farmland"));
-    private static final TagKey<Block> MORE = TagKey.create(Registries.BLOCK, LFC.id("increases_soil_hydration"));
-    private static final TagKey<Block> LESS = TagKey.create(Registries.BLOCK, LFC.id("decreases_soil_hydration"));
-    private static final TagKey<net.minecraft.world.item.Item> HOE = TagKey.create(Registries.ITEM, net.minecraft.resources.Identifier.fromNamespaceAndPath("c", "tools/hoe"));
     private final Block dirt;
 
     SoilFarmland(Properties properties, Block dirt) { super(properties); this.dirt = dirt; }
@@ -71,27 +64,8 @@ public final class SoilFarmland extends BaseEntityBlock
 
     public static int hydration(ServerLevel level, BlockPos pos)
     {
-        if (fresh(level.getFluidState(pos.above()))) return 100;
         final var climate = Geology.climateAt(level, pos.getX(), pos.getZ());
-        final float fraction = CalendarSystem.now(level).fractionOfYear() + 0.75f;
-        final float rain = climate.rainfall() + climate.rainfallVariance() * climate.rainfall()
-            * (Math.abs(4f * fraction + 1f - 4f * Mth.floor(fraction + 0.75f)) - 1f);
-        final int rainHydration = Math.clamp((int) (rain / 10f), 0, 60);
-        boolean nearWater = false;
-        final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        search: for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) for (int y = -1; y <= 0; y++)
-        {
-            if (Math.max(Math.abs(x), Math.abs(z)) - 2 * y >= 5) continue;
-            cursor.setWithOffset(pos, x, y, z);
-            if (level.isLoaded(cursor) && fresh(level.getFluidState(cursor))) { nearWater = true; break search; }
-        }
-        final BlockState below = level.getBlockState(pos.below());
-        final float multiplier = below.is(MORE) ? 2f : below.is(LESS) ? 0.5f : 1f;
-        return Math.clamp((int) ((rainHydration + (nearWater ? 40 : 0)) * multiplier), 0, 100);
-    }
-    private static boolean fresh(FluidState state)
-    {
-        return state.is(HYDRATING);
+        return SoilHydration.of(level, pos, SoilHydration.rain(SurvivalClimate.seasonalRainfall(climate.rainfall(), climate.rainfallVariance(), CalendarSystem.now(level).fractionOfYear())));
     }
 
     static float fertilityBonus(BlockState state)
@@ -116,7 +90,7 @@ public final class SoilFarmland extends BaseEntityBlock
             for (int i = 0; i < amounts.length; i++) if (amounts[i] > 0 && data.nutrient(nutrients[i]) < 1)
                 next = Math.min(next, Mth.ceil((1 - data.nutrient(nutrients[i])) / (amounts[i] * bonus)));
             if (next == Integer.MAX_VALUE) return InteractionResult.PASS;
-            final int count = player.isShiftKeyDown() ? (player.isCreative() ? Math.min(next, 99) : Math.min(next, stack.getCount())) : 1;
+            final int count = player.isShiftKeyDown() ? (player.isCreative() ? 99 : Math.min(next, stack.getCount())) : 1;
             if (level instanceof ServerLevel server)
             {
                 Particles.nutrients(server, pos.above(), amounts[0], amounts[1], amounts[2]);
@@ -129,12 +103,6 @@ public final class SoilFarmland extends BaseEntityBlock
                 stack.consume(count, player);
                 TFCSounds.FERTILIZER_USE.play(level, pos);
             }
-            return InteractionResult.SUCCESS;
-        }
-        if (stack.is(ItemTags.HOES) || stack.is(HOE))
-        {
-            if (level instanceof ServerLevel server) player.sendOverlayMessage(Component.translatable("tfc.tooltip.farmland.hydration_simple", hydration(server, pos)).append(" · ")
-                .append(Component.translatable("tfc.tooltip.farmland.nutrients", String.format("%.2f", data.nutrient(SoilFarmlandData.Nutrient.NITROGEN) * 100), String.format("%.2f", data.nutrient(SoilFarmlandData.Nutrient.PHOSPHORUS) * 100), String.format("%.2f", data.nutrient(SoilFarmlandData.Nutrient.POTASSIUM) * 100))));
             return InteractionResult.SUCCESS;
         }
         return InteractionResult.PASS;

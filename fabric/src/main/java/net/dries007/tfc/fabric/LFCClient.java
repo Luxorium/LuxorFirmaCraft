@@ -82,6 +82,8 @@ public final class LFCClient implements ClientModInitializer
         MetalClient.register();
         CastingClient.register();
         MoldTableClient.register();
+        GlassPourClient.register();
+        DeviceContentsClient.register();
         JugConfigClient.register();
         HeatConfigClient.register();
         FirepitClient.register();

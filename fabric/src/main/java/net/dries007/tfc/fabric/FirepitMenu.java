@@ -115,15 +115,11 @@ final class FirepitMenu extends AbstractContainerMenu
         final ItemStack copy = stack.copy();
         if (index < SIZE)
         {
-            if (!moveItemStackTo(stack, SIZE, slots.size(), true)) return ItemStack.EMPTY;
+            if (!moveItemStackTo(stack, SIZE, slots.size(), false)) return ItemStack.EMPTY;
         }
         else if (getSlot(3).mayPlace(stack))
         {
             if (!moveItemStackTo(stack, 3, INPUT, false)) return ItemStack.EMPTY;
-        }
-        else if ((Casting.isVessel(stack) || stack.getItem() instanceof MoldItem) && !Casting.canFire(stack))
-        {
-            if (!moveItemStackTo(stack, FIRST_OUTPUT, SIZE, false)) return ItemStack.EMPTY;
         }
         else if (!getSlot(INPUT).mayPlace(stack) || !moveItemStackTo(stack, INPUT, FIRST_OUTPUT, false)) return ItemStack.EMPTY;
         if (stack.isEmpty()) slot.set(ItemStack.EMPTY);

@@ -110,7 +110,8 @@ final class PeatGrass extends Block
     {
         final BlockState above = level.getBlockState(pos.above());
         if (above.is(BlockTags.SNOW)) return true;
-        return above.getFluidState().getAmount() != 8 && above.getLightDampening() < 15;
+        return above.getFluidState().getAmount() != 8
+            && net.minecraft.world.level.lighting.LightEngine.getLightDampeningInto(level.getBlockState(pos), above, Direction.UP, above.getLightDampening()) < 15;
     }
 
     @Override

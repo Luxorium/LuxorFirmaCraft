@@ -82,6 +82,7 @@ final class GlassBowl extends BaseEntityBlock
         Block wooden = LFC.blockOnly("wooden_bowl", p -> new GlassBowl(p, true));
         Block ceramic = LFC.block("ceramic/bowl", p -> new GlassBowl(p, false));
         type = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, LFC.id("bowl"), FabricBlockEntityTypeBuilder.create(Data::new, wooden, ceramic).build());
+        net.fabricmc.fabric.api.transfer.v1.item.ItemStorage.SIDED.registerForBlockEntity(Data::storage, type);
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             ItemStack held = player.getItemInHand(hand);
             if (!held.is(Items.BOWL) || player.isShiftKeyDown() || hit.getDirection() != Direction.UP) return InteractionResult.PASS;
@@ -125,7 +126,7 @@ final class GlassBowl extends BaseEntityBlock
             {
                 held.set(GlassOperations.TYPE, glass.append(LFC.id(operation))); current.shrink(1); data.setChanged();
                 player.getCooldowns().addCooldown(held, 10);
-                level.playSound(null, pos, SoundEvents.BRUSH_SAND, SoundSource.BLOCKS, 1f, 1f);
+                DeviceSounds.vanilla(level, pos, "block.sand.place");
             }
             return InteractionResult.SUCCESS;
         }
@@ -139,7 +140,7 @@ final class GlassBowl extends BaseEntityBlock
                 Survival.applyTrait(server, salted, LFC.id("salted"));
                 current.shrink(count); data.setChanged();
                 if (!player.getInventory().add(salted)) player.drop(salted, false, net.minecraft.util.Prediction.SERVER_ONLY);
-                level.playSound(null, pos, SoundEvents.BRUSH_SAND, SoundSource.BLOCKS, 1f, 1f);
+                DeviceSounds.vanilla(level, pos, "block.sand.place");
             }
             return InteractionResult.SUCCESS;
         }
@@ -149,8 +150,8 @@ final class GlassBowl extends BaseEntityBlock
         if (!level.isClientSide())
         {
             if (current.isEmpty()) data.items.set(0, held.copyWithCount(move)); else current.grow(move);
-            if (!player.isCreative()) held.shrink(move);
-            data.setChanged(); level.playSound(null, pos, SoundEvents.BRUSH_SAND, SoundSource.BLOCKS, 1f, 1f);
+            held.shrink(move);
+            data.setChanged(); DeviceSounds.vanilla(level, pos, "block.sand.place");
         }
         return InteractionResult.SUCCESS;
     }
@@ -161,7 +162,7 @@ final class GlassBowl extends BaseEntityBlock
         {
             ItemStack extracted = data.items.getFirst().split(player.isShiftKeyDown() ? 16 : 1);
             if (!player.getInventory().add(extracted)) player.drop(extracted, false, net.minecraft.util.Prediction.SERVER_ONLY);
-            data.setChanged(); l.playSound(null, p, SoundEvents.BRUSH_SAND, SoundSource.BLOCKS, 1f, 1f);
+            data.setChanged(); DeviceSounds.vanilla(l, p, "block.sand.place");
         }
         return InteractionResult.SUCCESS;
     }
@@ -182,6 +183,20 @@ final class GlassBowl extends BaseEntityBlock
         }
         @Override public void setChanged() { super.setChanged(); needsVisual = true; }
         Data(BlockPos p, BlockState s) { super(type, p, s); }
+        /** Powder goes in from above and comes out of every other side. */
+        net.fabricmc.fabric.api.transfer.v1.storage.Storage<net.fabricmc.fabric.api.transfer.v1.item.ItemVariant> storage(Direction side)
+        {
+            if (unresolved != null || !(level instanceof ServerLevel)) return null;
+            return new net.fabricmc.fabric.api.transfer.v1.item.base.SingleStackStorage()
+            {
+                @Override protected ItemStack getStack() { return items.getFirst(); }
+                @Override protected void setStack(ItemStack stack) { items.set(0, stack); }
+                @Override protected int getCapacity(net.fabricmc.fabric.api.transfer.v1.item.ItemVariant variant) { return Math.min(16, super.getCapacity(variant)); }
+                @Override protected boolean canInsert(net.fabricmc.fabric.api.transfer.v1.item.ItemVariant variant) { return (side == null || side == Direction.UP) && variant.toStack().is(POWDERS); }
+                @Override protected boolean canExtract(net.fabricmc.fabric.api.transfer.v1.item.ItemVariant variant) { return side != Direction.UP; }
+                @Override protected void onFinalCommit() { Data.this.setChanged(); }
+            };
+        }
         @Override protected void loadAdditional(ValueInput in)
         {
             super.loadAdditional(in);

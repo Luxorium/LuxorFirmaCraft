@@ -33,6 +33,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.Fluid;
@@ -62,6 +63,21 @@ final class BarrelData extends BlockEntity implements MenuProvider
     };
 
     BarrelData(BlockPos pos, BlockState state) { super(Barrel.type, pos, state); }
+    /** What players see inside. They are told when it changes. */
+    private Object shown;
+    private void show(ServerLevel level)
+    {
+        final Object now = List.of(tank.variant, tank.amount / PER_MB, inventory.getItem(2).getItem());
+        if (now.equals(shown)) return;
+        shown = now;
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+    }
+    @Override public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket() { return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this); }
+    @Override public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries)
+    {
+        return saveCustomOnly(registries);
+    }
+
     boolean sealed() { return getBlockState().getValue(Barrel.SEALED); }
     boolean canInteract() { return !invalidFluid && unresolved.isEmpty() && unresolvedExcess.isEmpty() && pendingItem == null; }
     static boolean validItem(int slot, ItemStack stack)
@@ -102,9 +118,10 @@ final class BarrelData extends BlockEntity implements MenuProvider
             data.inventory.setItem(2, data.excess.remove(0));
             data.setChanged();
         }
-        if (!data.sealed() && data.canInteract() && data.excess.isEmpty())
+        if (data.canInteract() && !data.sealed() && !data.excess.isEmpty() && server.getGameTime() % 5 == 0) BarrelFluidSlots.transfer(data);
+        if (data.canInteract() && data.excess.isEmpty())
         {
-            if (!BarrelMixSlots.mix(data, 2) && !BarrelMixSlots.mix(data, 0) && server.getGameTime() % 5 == 0)
+            if (!BarrelMixSlots.mix(data, 2) && !BarrelMixSlots.mix(data, 0) && !data.sealed() && server.getGameTime() % 5 == 0)
                 BarrelFluidSlots.transfer(data);
             final BarrelRecipes.Recipe instant = BarrelRecipes.findInstant(data.inventory.getItem(2), data.tank.variant, data.tank.amount, server);
             if (instant != null && data.applyRecipe(instant, server))
@@ -113,6 +130,7 @@ final class BarrelData extends BlockEntity implements MenuProvider
                 data.setChanged();
             }
         }
+        if (!data.sealed() && data.canInteract() && state.getValue(Barrel.FACING) == Direction.UP && server.getGameTime() % 20 == 0) data.gather(server, pos);
         if (!data.sealed() && data.canInteract() && state.getValue(Barrel.FACING) == Direction.UP
             && server.getGameTime() % 4 == 0 && server.isRainingAt(pos.above()))
         {
@@ -125,6 +143,32 @@ final class BarrelData extends BlockEntity implements MenuProvider
             data.pour(server, pos, state.getValue(Barrel.FACING));
         if (data.sealed() && data.canInteract()) data.treat(server);
         data.lastUpdateTick = CalendarSystem.playerTicks(server);
+        data.show(server);
+    }
+
+    /** Items dropped into an open upright barrel go into its item slot, one at a time, until one does not fit. */
+    private void gather(ServerLevel server, BlockPos pos)
+    {
+        for (var entity : server.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+            new net.minecraft.world.phys.AABB(.25, .0625, .25, .75, .9375, .75).move(pos), net.minecraft.world.entity.Entity::isAlive))
+        {
+            final ItemStack found = entity.getItem().copy();
+            if (found.isEmpty() || !validItem(2, found)) continue;
+            final ItemStack held = inventory.getItem(2);
+            if (!held.isEmpty() && !ItemStack.isSameItemSameComponents(held, found)) return;
+            final int moved = Math.min(found.getCount(), found.getMaxStackSize() - held.getCount());
+            if (moved <= 0) return;
+            inventory.setItem(2, found.copyWithCount(held.getCount() + moved));
+            found.shrink(moved);
+            if (!found.isEmpty()) { entity.setItem(found); return; }
+            entity.discard();
+        }
+    }
+
+    /** Waiting overflow items keep every sealed recipe from starting. */
+    private BarrelRecipes.Recipe findSealed(ServerLevel server)
+    {
+        return excess.isEmpty() ? BarrelRecipes.find(inventory.getItem(2), tank.variant, tank.amount, server) : null;
     }
 
     private void pour(ServerLevel server, BlockPos pos, Direction facing)
@@ -157,7 +201,7 @@ final class BarrelData extends BlockEntity implements MenuProvider
         if (!(level instanceof ServerLevel server)) return;
         (sealed ? TFCSounds.CLOSE_BARREL : TFCSounds.OPEN_BARREL).play(server, worldPosition);
         final BarrelRecipes.Recipe existing = activeRecipe == null
-            ? BarrelRecipes.find(inventory.getItem(2), tank.variant, tank.amount, server)
+            ? findSealed(server)
             : BarrelRecipes.findById(activeRecipe);
         sealedTick = sealed ? CalendarSystem.playerTicks(server) : 0;
         if (sealed)
@@ -167,7 +211,7 @@ final class BarrelData extends BlockEntity implements MenuProvider
                 final ItemStack stack = inventory.removeItemNoUpdate(slot);
                 if (!stack.isEmpty()) net.minecraft.world.level.block.Block.popResource(server, worldPosition, stack);
             }
-            final BarrelRecipes.Recipe recipe = BarrelRecipes.find(inventory.getItem(2), tank.variant, tank.amount, server);
+            final BarrelRecipes.Recipe recipe = findSealed(server);
             recipeTick = recipe == null ? -1 : sealedTick;
             activeRecipe = recipe == null ? null : recipe.id();
             if (recipe != null && recipe.onSeal() != null) applyModifier(recipe.onSeal(), server);
@@ -208,7 +252,7 @@ final class BarrelData extends BlockEntity implements MenuProvider
     {
         if (!sealed() || !canInteract() || !(level instanceof ServerLevel server) || recipeTick < 0) return 0;
         BarrelRecipes.Recipe recipe = BarrelRecipes.findById(activeRecipe);
-        if (recipe == null) recipe = BarrelRecipes.find(inventory.getItem(2), tank.variant, tank.amount, server);
+        if (recipe == null) recipe = findSealed(server);
         if (recipe == null || recipe.duration() <= 0) return 0;
         long remaining = Math.clamp((long) recipe.duration() - (CalendarSystem.playerTicks(server) - recipeTick), 0L, (long) recipe.duration());
         return (int) ((remaining * 15 + recipe.duration() - 1) / recipe.duration());
@@ -219,7 +263,7 @@ final class BarrelData extends BlockEntity implements MenuProvider
         BarrelRecipes.Recipe recipe = BarrelRecipes.findById(activeRecipe);
         if (recipe == null || (recipe.onSeal() == null && !recipe.matches(inventory.getItem(2), tank.variant, tank.amount, server)))
         {
-            recipe = BarrelRecipes.find(inventory.getItem(2), tank.variant, tank.amount, server);
+            recipe = findSealed(server);
             if (recipe == null) return;
             if (activeRecipe != null && !activeRecipe.equals(recipe.id())) recipeTick = CalendarSystem.playerTicks(server);
             activeRecipe = recipe.id();
@@ -229,10 +273,17 @@ final class BarrelData extends BlockEntity implements MenuProvider
         if (recipeTick < 0) { recipeTick = now; setChanged(); return; }
         if (now - recipeTick <= recipe.duration()) return;
         final long completed = recipeTick + recipe.duration();
+        final BarrelRecipes.Recipe finished = recipe;
+        // A recipe that ended while the barrel was unloaded dates its food to that moment.
+        CalendarSystem.inPast(now - completed <= 1 ? 0 : now - completed, () -> finish(finished, completed, server));
+    }
+
+    private void finish(BarrelRecipes.Recipe recipe, long completed, ServerLevel server)
+    {
         if (recipe.matches(inventory.getItem(2), tank.variant, tank.amount, server) && applyRecipe(recipe, server))
         {
             playRecipeSound(server, recipe, false);
-            final BarrelRecipes.Recipe next = BarrelRecipes.find(inventory.getItem(2), tank.variant, tank.amount, server);
+            final BarrelRecipes.Recipe next = findSealed(server);
             recipeTick = next == null ? -1 : completed;
             activeRecipe = next == null ? null : next.id();
             if (next != null && next.onSeal() != null) applyModifier(next.onSeal(), server);
@@ -243,8 +294,7 @@ final class BarrelData extends BlockEntity implements MenuProvider
     void playRecipeSound(ServerLevel server, BarrelRecipes.Recipe recipe, boolean cooldown)
     {
         if (cooldown && recipeSoundCooldown > 0) return;
-        BuiltInRegistries.SOUND_EVENT.getOptional(recipe.sound()).ifPresent(sound ->
-            server.playSound(null, worldPosition, sound, net.minecraft.sounds.SoundSource.BLOCKS, 1f, 1f));
+        DeviceSounds.play(server, worldPosition, recipe.sound());
         if (cooldown)
         {
             recipeSoundCooldown = 5;
@@ -345,7 +395,7 @@ final class BarrelData extends BlockEntity implements MenuProvider
         {
             final var item = ItemStackWithSlot.CODEC.parse(ops, raw).result();
             if (item.isPresent() && item.get().isValidInContainer(3) && inventory.getItem(item.get().slot()).isEmpty())
-                inventory.setItem(item.get().slot(), item.get().stack());
+                inventory.getItems().set(item.get().slot(), item.get().stack()); // Not setItem, which trims older, larger stacks
             else unresolved.add(raw.copy());
         }
         final List<CompoundTag> extra = new ArrayList<>();

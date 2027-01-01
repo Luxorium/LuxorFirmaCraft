@@ -78,7 +78,7 @@ final class PowderKeg extends BaseEntityBlock implements net.dries007.tfc.fabric
     private static InteractionResult interact(BlockState state,Level level,BlockPos pos,Player player,ItemStack held) {
         if(!(level instanceof ServerLevel server) || !(level.getBlockEntity(pos) instanceof PowderKegData data)) return InteractionResult.SUCCESS;
         if(!data.ready()) {player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("This powderkeg contains unsupported saved data"));return InteractionResult.CONSUME;}
-        if(held.isEmpty() && player.isShiftKeyDown()) {if(state.getValue(LIT)) data.setLit(server,false,player); else data.seal(server,!state.getValue(SEALED));}
+        if(held.isEmpty() && player.isShiftKeyDown()) {if(state.getValue(LIT)) data.setLit(server,false,player); else {data.seal(server,!state.getValue(SEALED));state.getSounds(level).placeSound().ifPresent(sound->level.playSound(null,pos,sound.value(),net.minecraft.sounds.SoundSource.BLOCKS,1,1));}}
         else if(player instanceof net.minecraft.server.level.ServerPlayer sp) PowderKegMenu.open(sp,data);
         return InteractionResult.SUCCESS;
     }

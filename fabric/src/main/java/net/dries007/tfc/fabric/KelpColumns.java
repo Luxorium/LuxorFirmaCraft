@@ -103,6 +103,7 @@ final class KelpColumns
         }
         Block body() { return LFC.block("plant/" + name + "_plant"); }
         Block head() { return LFC.block("plant/" + name); }
+        @Override protected ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean data) { return new ItemStack(head()); }
         @Override protected FluidState getFluidState(BlockState state) { return state.getValue(FLUID).state(); }
         @Override public boolean canPlaceLiquid(LivingEntity entity, BlockGetter level, BlockPos pos, BlockState state, FluidState fluid) { return false; }
         @Override public boolean placeLiquid(LevelAccessor level, BlockPos pos, BlockState state, FluidState fluid) { return false; }

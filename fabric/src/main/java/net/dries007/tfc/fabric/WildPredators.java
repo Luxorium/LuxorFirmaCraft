@@ -63,6 +63,7 @@ class WildPredators extends AgeableMob
     final AnimationState sleepingAnimation=new AnimationState(),attackingAnimation=new AnimationState();
     BlockPos home;
     int wakeTicks,passiveTicks,huntedTicks;
+    private int stuckTicks;
     private String spawnType;
     static void register()
     {
@@ -95,6 +96,17 @@ class WildPredators extends AgeableMob
     @Override protected void defineSynchedData(SynchedEntityData.Builder b){super.defineSynchedData(b);b.define(MALE,true);b.define(SLEEPING,false);b.define(CLIMBING,false);}
     @Override public boolean isSleeping(){return entityData.get(SLEEPING);}
     void sleeping(boolean value){entityData.set(SLEEPING,value);if(value)getNavigation().stop();}
+    boolean followsPack(){return false;}
+    /** Settles somewhere else after straying out of its territory, or when its den is in water. */
+    void findNewHome()
+    {
+        final double distance=blockPosition().distSqr(home());
+        if(distance<=10000 && !(distance<9 && isInWater()))return;
+        final var found=net.minecraft.world.entity.ai.util.LandRandomPos.getPos(this,10,5);
+        if(found!=null){home=BlockPos.containing(found);getNavigation().moveTo(found.x,found.y,found.z,1);}
+    }
+    @Override public float getWalkTargetValue(BlockPos pos,net.minecraft.world.level.LevelReader level){return level.getBlockState(pos.below()).is(VanillaWildlife.block("bush_plantable_on"))?10:level.getPathfindingCostFromLightLevels(pos)-.5f;}
+    @Override protected void onOffspringSpawnedFromEgg(Player player,Mob offspring){super.onOffspringSpawnedFromEgg(player,offspring);if(offspring instanceof WildPredators cub)cub.home=home();}
     BlockPos home(){if(home==null)home=blockPosition().immutable();return home;}
     @Override public boolean canAgeUp(){return false;}
     @Override public boolean removeWhenFarAway(double distance){return false;}
@@ -136,10 +148,14 @@ class WildPredators extends AgeableMob
             setAggressive(getTarget()!=null);
             if(tickCount%20==0)
             {
-                boolean rest=restHours(), disturbed=isInWater() || blockPosition().distSqr(home())>25 || !level().getEntitiesOfClass(LivingEntity.class,getBoundingBox().inflate(.1),e->e!=this&&e.isAlive()).isEmpty();
+                boolean rest=restHours(), disturbed=isInWater() || blockPosition().distSqr(home())>25 || !level().getEntitiesOfClass(LivingEntity.class,getBoundingBox(),e->e!=this&&e.isAlive()&&!e.isSpectator()&&canAttack(e)).isEmpty();
                 if(isSleeping() && (!rest || disturbed || getTarget()!=null)) {sleeping(false);if(disturbed)wakeTicks=100;}
                 if(rest && !isSleeping() && !disturbed && wakeTicks==0 && getTarget()==null && blockPosition().distSqr(home())<25)sleeping(true);
-                if(rest && blockPosition().distSqr(home())>10000)home=blockPosition().immutable();
+                if(getTarget()==null && (rest||followsPack()))findNewHome();
+                // Give up on something that could not be reached for ten seconds.
+                final var path=getNavigation().getPath();
+                stuckTicks=getTarget()!=null && path!=null && !path.canReach()?stuckTicks+20:0;
+                if(stuckTicks>200){setTarget(null);stuckTicks=0;}
             }
         }
     }
@@ -158,7 +174,18 @@ class WildPredators extends AgeableMob
     @Override public void handleEntityEvent(byte id){if(id==4){attackingAnimation.start(tickCount);playSound(sound("attack"),1,getVoicePitch());}super.handleEntityEvent(id);}
     @Override protected void registerGoals()
     {
-        goalSelector.addGoal(0,new FloatGoal(this));
+        goalSelector.addGoal(0,new FloatGoal(this)
+        {
+            /** Swimming predators push towards what they hunt. */
+            @Override public void tick()
+            {
+                if(getRandom().nextFloat()>=.8f)return;
+                getJumpControl().jump();
+                final LivingEntity target=getTarget();if(target==null)return;
+                final var away=target.position().subtract(position());
+                if(away.lengthSqr()>9 && target.getY()-3<=getY()){final var push=away.normalize().scale(.25);setDeltaMovement(getDeltaMovement().add(push.x,.1,push.z));}
+            }
+        });
         goalSelector.addGoal(1,new AvoidEntityGoal<>(this,LivingEntity.class,16,1.2,1.2,e->getHealth()<5 && e==getLastHurtByMob()));
         goalSelector.addGoal(2,new FollowAdult());
         goalSelector.addGoal(3,new BearAttack());
@@ -170,7 +197,8 @@ class WildPredators extends AgeableMob
         targetSelector.addGoal(2,new NearestAttackableTargetGoal<>(this,Player.class,10,true,false,(prey,server)->canHunt()));
         targetSelector.addGoal(3,new NearestAttackableTargetGoal<>(this,LivingEntity.class,10,true,false,(prey,server)->canHunt()&&!prey.isInWater()&&prey.getType().builtInRegistryHolder().is(PREY)));
     }
-    boolean canHunt(){return !isBaby()&&!isSleeping()&&passiveTicks<=0&&huntedTicks<=0;}
+    /** While it should be asleep, a predator only hunts if something woke it. */
+    boolean canHunt(){return !isBaby()&&(!restHours()||wakeTicks>0)&&!isSleeping()&&passiveTicks<=0&&huntedTicks<=0;}
     String soundName(){return feline()?(species().equals("panther")?"cougar":species()):"bear";}
     SoundEvent sound(String event){return BuiltInRegistries.SOUND_EVENT.getValue(LFC.id("entity."+soundName()+"."+event));}
     @Override protected SoundEvent getAmbientSound(){return sound(isSleeping()?"sleep":"ambient");}
@@ -187,7 +215,7 @@ class WildPredators extends AgeableMob
     final class ReturnHome extends Goal
     {
         ReturnHome(){setFlags(EnumSet.of(Flag.MOVE));}
-        @Override public boolean canUse(){return getTarget()==null&&!isSleeping()&&blockPosition().distSqr(home())>25 && restHours();}
+        @Override public boolean canUse(){return getTarget()==null&&!isSleeping()&&blockPosition().distSqr(home())>25 && (restHours()||passiveTicks>0);}
         @Override public void start(){getNavigation().moveTo(home().getX()+.5,home().getY(),home().getZ()+.5,1.2);}
         @Override public boolean canContinueToUse(){return !isSleeping()&&getTarget()==null&&!getNavigation().isDone()&&blockPosition().distSqr(home())>25;}
         @Override public void stop(){getNavigation().stop();}

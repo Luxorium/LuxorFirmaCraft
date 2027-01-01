@@ -3,6 +3,7 @@
   "package": "net.dries007.tfc.fabric.mixin",
   "compatibilityLevel": "JAVA_25",
   "mixins": [
+    "FoodCreationMixin",
     "KnappingJavelinMixin",
     "EntityMovementMixin",
     "WeatherDarknessMixin",
@@ -20,6 +21,8 @@
     "RulesProjectileMixin",
     "RulesTadpoleMixin",
     "RulesVineMixin",
+    "EnderChestLoadMixin",
+    "RulesBambooMixin",
     "RulesPistonMixin",
     "CarverTrigonometryMixin",
     "FrogAiAccess",
@@ -60,6 +63,11 @@
     "WeatherSnowPlacementMixin",
     "WeatherPileBreakMixin",
     "WeatherPoiStorageAccessor",
+    "CamelAccessor",
+    "LeafPathMixin",
+    "FlowingFluidAccess",
+    "EntityWaterMixin",
+    "FluidMixingMixin",
     "WeatherPoiTypesAccessor",
     "SurvivalPrecipitationMixin",
     "SurvivalPlayerMixin",
@@ -72,6 +80,7 @@
     "PhysicalResistanceMixin"
   ],
   "client": [
+    "client.BiomeColorsAccessor",
     "client.BlockAnimationMixin",
     "client.ItemBarMixin",
     "client.WeatherSplashMixin",

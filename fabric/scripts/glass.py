@@ -85,16 +85,9 @@ def generate(output):
     for name in poured | {'wooden_bowl', 'ceramic/bowl'}:
         path = Path('data/tfc/loot_table/blocks') / (name + '.json')
         write(output / path, loot_node(read(SRC / 'main/resources' / path)))
-    # Upstream uses a block-entity renderer for the hot glow; vanilla models preserve the hot shape.
-    write(output / 'assets/tfc/models/block/glass_basin.json', {
-        'parent': 'minecraft:block/block', 'textures': {'all': 'tfc:block/glass/1', 'particle': '#all'},
-        'elements': [{'from': [0, 0, 0], 'to': [16, 1, 16], 'faces': {
-            side: {'texture': '#all'} for side in ('north', 'south', 'east', 'west', 'up', 'down')}}]})
-    for flat, lower, upper in (('false', [4, 0, 4], [12, 8, 12]), ('true', [0, 0, 0], [16, 1, 16])):
-        write(output / ('assets/tfc/models/block/hot_poured_glass_' + flat + '.json'), {
-            'parent': 'minecraft:block/block', 'textures': {'all': 'tfc:block/glass/1', 'particle': '#all'},
-            'elements': [{'from': lower, 'to': upper, 'faces': {
-                side: {'texture': '#all'} for side in ('north', 'south', 'east', 'west', 'up', 'down')}}]})
+    # Hot glass is drawn by its renderer. The models only give the particle texture.
+    for name in ('glass_basin', 'hot_poured_glass'):
+        write(output / f'assets/tfc/models/block/{name}.json', read(ASSETS / f'models/block/{name}.json'))
     return blocks, ITEMS | poured
 
 
@@ -102,8 +95,7 @@ def finish(output):
     """Use blockstate variants for the newly flattened hot glass."""
     output = Path(output)
     write(output / 'assets/tfc/blockstates/hot_poured_glass.json', {'variants': {
-        'flat=false': {'model': 'tfc:block/hot_poured_glass_false'},
-        'flat=true': {'model': 'tfc:block/hot_poured_glass_true'}}})
+        '': {'model': 'tfc:block/hot_poured_glass'}}})
     powders = ('charcoal', 'coke', 'flux', 'kaolinite', 'lime', 'salt', 'soda_ash', 'wood_ash',
                'native_copper', 'native_gold', 'hematite', 'native_silver', 'cassiterite', 'bismuthinite', 'garnierite',
                'malachite', 'magnetite', 'limonite', 'sphalerite', 'tetrahedrite', 'graphite', 'saltpeter', 'sulfur', 'sylvite',

@@ -20,7 +20,7 @@ final class BarrelFluidSlots
             private final int slot;
             Slot(int slot) { this.slot = slot; }
             @Override protected ItemStack getStack() { return barrel.inventory.getItem(slot); }
-            @Override protected void setStack(ItemStack value) { barrel.inventory.setItem(slot, value); }
+            @Override protected void setStack(ItemStack value) { barrel.inventory.getItems().set(slot, value); barrel.inventory.setChanged(); }
         }
         // A single-slot context has nowhere to put the transformed item when the input
         // is stacked. Work on one temporary item, then move the result atomically.

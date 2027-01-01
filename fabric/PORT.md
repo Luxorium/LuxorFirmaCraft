@@ -1,6 +1,6 @@
 # LuxorFirmaCraft · Fabric 26.4.1
 
-The Fabric port is based on TerraFirmaCraft 1.21.x at ac809dfdb. It needs JDK 25, Python 3.10 or newer, Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.1. Run `./gradlew jar` from the Fabric directory. Build output is under `build/libs`. The original root build targets NeoForge.
+The Fabric port is based on TerraFirmaCraft 1.21.x at 897b733a4. It needs JDK 25, Python 3.10 or newer, Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.1. Run `./gradlew jar` from the Fabric directory. Build output is under `build/libs`. The original root build targets NeoForge.
 
 ## Source and data
 
@@ -11,29 +11,24 @@ The source of truth is the original `../src` tree. Keep the `tfc` namespace. Nev
 - Generated terrain, features and carvers run through the port's own code, so their upstream datapack entries are not registered. Add-ons that edit them need changes.
 - Use fresh worlds for play. The 1.21.1 importer is experimental and can lose unsupported data. Never open an original save with this build.
 
-## Alpha 7.3 changes
+## Alpha 7.4 changes
 
-TFC water now works with shaders on any Iris shader pack, with no special pack or edits.
+Devices, survival, the world and animals were compared with TFC line by line and corrected.
 
-- Packs treat river, salt and spring water as water. TFC leaves, plants, soils, molten metal and torches get the effects of their vanilla counterparts. If a pack lists a TFC block itself, its choice wins.
-- Different kinds of water join without a step or wall between them, with or without Sodium.
+- Items stack by TFC weight. Ingots and logs stack to 16, most blocks to 32. Larger stacks in older worlds stay.
+- Open barrels, crucibles, forges, lobster traps and poured glass show their contents.
+- Leaves and distant water have their colors back. Sea animals no longer die after spawning.
+- Molten metal sets fires, charcoal piles merge and bamboo grows slowly. Zombies no longer carry vanilla spears.
 
-[Alpha 7.2](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.2) stopped a crash when a wolf or penguin came near a player.
-
-[Alpha 7.1](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.1) added optional [JEI](https://modrinth.com/mod/jei) support.
-
-- JEI shows TFC's crafting recipes and 25 device categories. It also needs Mezz Config.
-- Clicking the arrow in a device screen opens its recipes. The + button moves ingredients in. On a server, + needs JEI there too.
-- The mod sends TFC's recipes to players when they join, because Minecraft 26.4 no longer does.
-
-[Alpha 7](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7) finished the 156 items that Alpha 6 had only started.
+[7.3](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.3) made TFC water work with any shader pack. [7.2](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.2) fixed a crash near wolves and penguins. [7.1](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.1) added optional [JEI](https://modrinth.com/mod/jei), which needs Mezz Config. The + button needs JEI on the server too.
 
 Known differences:
 
 - The soundtrack stays out until its composer permits it. TFC's disc recipes are absent, and vanilla disc and jukebox recipes are untouched.
 - Vanilla recipes added after 1.21.1 are off when they belong to a family TFC disables, such as copper tools.
 - `enableForcedTFCGameRules` is off by default. Glow arrows are also tagged as arrows. Two advancements use corrected icons, because upstream's icons fail to load.
-- Some screens, block outlines, the world settings screen, EMI and Jade support are planned for Alpha 8.
+- All logs in a firepit show one burn stage. Wolves do not howl, because 26.4 has no such sound.
+- Dispenser behaviors, some screens, block outlines, the world settings screen, EMI and Jade support are planned for Alpha 8.
 
 ## Release stages
 

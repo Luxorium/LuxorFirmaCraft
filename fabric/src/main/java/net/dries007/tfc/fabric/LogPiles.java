@@ -86,9 +86,14 @@ final class LogPiles
         {
             ItemStack one=held.copyWithCount(1); data.insert(one,false); if(!player.isCreative()) held.shrink(1);
             data.lastClick=CalendarSystem.playerTicks(server); data.placement=true; data.setChanged();
-            level.playSound(null,target,SoundEvents.ITEM_FRAME_ADD_ITEM,SoundSource.BLOCKS,1f,1f);
+            placeSound((ServerLevel)level,target);
         }
         return InteractionResult.SUCCESS;
+    }
+    private static void placeSound(ServerLevel level,BlockPos pos)
+    {
+        final var sounds=pile.defaultBlockState().getSounds(level);
+        sounds.placeSound().ifPresent(sound->level.playSound(null,pos,sound.value(),SoundSource.BLOCKS,(sounds.volume()+1)/2,sounds.pitch()*.8f));
     }
     private static void insertUp(ServerLevel level,BlockPos pos,ItemStack held,boolean all,Player player)
     {
@@ -104,7 +109,7 @@ final class LogPiles
                 if(!level.setBlockAndUpdate(cursor,pile.defaultBlockState().setValue(HORIZONTAL_AXIS,below.getValue(HORIZONTAL_AXIS)))) return;
             }
             if(!(level.getBlockEntity(cursor) instanceof LogPileData data) || !data.ready()) return;
-            boolean moved=data.insert(source,all); if(moved) level.playSound(null,cursor,SoundEvents.ITEM_FRAME_ADD_ITEM,SoundSource.BLOCKS,1f,1f);
+            boolean moved=data.insert(source,all); if(moved) placeSound((ServerLevel)level,cursor);
             if(moved && !all || !all && !source.isEmpty() && data.count()<16) return;
         }
     }

@@ -59,6 +59,7 @@ final class AnvilBlock extends BaseEntityBlock
         for (String name : METALS) blocks.add(LFC.block("metal/anvil/" + name, p -> new AnvilBlock(p, tier(name), false)));
         TYPE = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, LFC.id("anvil"),
             FabricBlockEntityTypeBuilder.create(AnvilData::new, blocks.toArray(Block[]::new)).build());
+        net.fabricmc.fabric.api.transfer.v1.item.ItemStorage.SIDED.registerForBlockEntity(AnvilData::itemStorage, TYPE);
         AnvilMenu.register();
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             ItemStack tool = player.getItemInHand(hand);
@@ -137,7 +138,7 @@ final class AnvilBlock extends BaseEntityBlock
                     return InteractionResult.SUCCESS;
                 }
         }
-        else if (held.is(HAMMER)) return anvil.weld(server) ? InteractionResult.SUCCESS : InteractionResult.PASS;
+        else if (held.is(HAMMER)) return anvil.weld(server, true) == InteractionResult.PASS ? InteractionResult.PASS : InteractionResult.SUCCESS;
         else if (anvil.insertHeld(player, hand)) return InteractionResult.SUCCESS;
         return InteractionResult.PASS;
     }

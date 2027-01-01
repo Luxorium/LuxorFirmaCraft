@@ -97,6 +97,7 @@ final class PackPredator extends WildPredators
         super.readAdditionalSaveData(in); respect(in.getIntOr("respect", 0)); familiarity(in.getFloatOr("familiarity", 0)); nextFeed = in.getLongOr("nextFeed", Long.MIN_VALUE);
     }
 
+    @Override boolean followsPack() { return alpha() == this; }
     /** Only the alpha picks a quarry. The others join it. */
     @Override boolean canHunt() { return alpha() == this && super.canHunt(); }
     @Override protected void registerGoals()
@@ -120,11 +121,6 @@ final class PackPredator extends WildPredators
             home = leader.home();
             if (leader.passiveTicks > 0 && getTarget() != null) { setTarget(null); passiveTicks = Math.max(passiveTicks, 200); }
             else if (getTarget() == null && leader.getTarget() != null && leader.getTarget().isAlive() && super.canHunt()) setTarget(leader.getTarget());
-        }
-        else if (tickCount % 20 == 0 && (blockPosition().distSqr(home()) > 10000 || isInWater() && blockPosition().distSqr(home()) < 9))
-        {
-            var found = net.minecraft.world.entity.ai.util.LandRandomPos.getPos(this, 10, 5);
-            if (found != null) { home = net.minecraft.core.BlockPos.containing(found); getNavigation().moveTo(found.x, found.y, found.z, 1); }
         }
         final long time = Math.floorMod(server.getOverworldClockTime(), 24000);
         if (!howled && howls() && time > 18000 && time < 19000 && random.nextInt(10) == 0)

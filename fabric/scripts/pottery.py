@@ -58,8 +58,9 @@ def generate(output):
         copy(f'blockstates/{name}.json')
         drop = {'type': 'minecraft:item', 'name': 'tfc:' + name}
         if name.endswith('_kaolin_clay'):
-            drop.update(name='tfc:kaolin_clay', modifier=[{
-                'type': 'minecraft:set_count', 'count': {'type': 'minecraft:uniform', 'min': 1, 'max': 3}
+            original = read(SRC / f"main/resources/data/tfc/loot_table/blocks/{name}.json")['pools'][0]['entries'][0]
+            drop.update(name=original['name'], modifier=[{
+                'type': 'minecraft:set_count', 'count': original['functions'][0]['count']
             }])
         write(data / f'loot_table/blocks/{name}.json', {
             'type': 'minecraft:block', 'random_sequence': 'tfc:blocks/' + name,

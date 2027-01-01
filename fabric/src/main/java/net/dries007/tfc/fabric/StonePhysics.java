@@ -49,7 +49,7 @@ final class StonePhysics
         return level.hasChunksAt(pos.getX()-radius,pos.getZ()-radius,pos.getX()+radius,pos.getZ()+radius);
     }
 
-    static boolean isSupported(ServerLevel level, BlockPos pos)
+    static boolean isSupported(net.minecraft.world.level.Level level, BlockPos pos)
     {
         final Support.SupportRange range = Support.getSupportCheckRange();
         for (BlockPos candidate : BlockPos.betweenClosed(pos.offset(-range.horizontal(), -range.up(), -range.horizontal()),
@@ -65,6 +65,14 @@ final class StonePhysics
         return false;
     }
 
+    /** Rock that would fall if something nearby shook it loose. The support check costs the most, so it goes last. */
+    static boolean unstable(net.minecraft.world.level.Level level, BlockPos pos)
+    {
+        final BlockState state = level.getBlockState(pos), below = level.getBlockState(pos.below());
+        return state.is(START) && (StoneFalling.canFallThrough(level, pos.below(), below, Direction.DOWN, state)
+            || !below.isCollisionShapeFullBlock(level, pos.below()) || below.is(NOT_SOLID)) && !isSupported(level, pos);
+    }
+
     static boolean tryTrigger(ServerLevel level, BlockPos origin)
     {
         if (!StoneConfig.get().collapsing()) return false;
@@ -78,9 +86,7 @@ final class StonePhysics
         for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-rx, -ry, -rz), origin.offset(rx, ry, rz)))
         {
             if (pos.equals(origin) || !level.isInsideBuildHeight(pos.below())) continue;
-            final BlockState state = level.getBlockState(pos), below = level.getBlockState(pos.below());
-            if (state.is(START) && (StoneFalling.canFallThrough(level, pos.below(), below, Direction.DOWN, state)
-                || !below.isCollisionShapeFullBlock(level, pos.below()) || below.is(NOT_SOLID)) && !isSupported(level, pos))
+            if (unstable(level, pos))
             {
                 if (real) { start(level, pos.immutable()); return true; }
                 fakeStarts.add(pos.immutable());

@@ -142,21 +142,19 @@ public final class RiverWater
             return vector.normalize();
         }
 
-        @Override
-        protected FluidState getNewLiquid(ServerLevel level, BlockPos pos, BlockState block)
-        {
-            final FluidState next = super.getNewLiquid(level, pos, block);
-            if (!next.isSource() || next.getType() != this) return next;
-            final Flow flow = Flow.lerp(adjacent(level, pos, Direction.NORTH), adjacent(level, pos, Direction.EAST),
-                adjacent(level, pos, Direction.WEST), adjacent(level, pos, Direction.SOUTH), 0.5f, 0.5f);
-            return flow == Flow.NONE ? Fluids.WATER.getSource() : next.setValue(FLOW, flow);
-        }
-
         private static Flow adjacent(BlockGetter level, BlockPos pos, Direction direction)
         {
             final FluidState state = level.getFluidState(pos.relative(direction));
             return state.hasProperty(FLOW) ? state.getValue(FLOW) : Flow.NONE;
         }
+    }
+
+    /** A new source between river water flows along with its neighbors, or is plain water if they stand still. */
+    static FluidState source(BlockGetter level, BlockPos pos)
+    {
+        final Flow flow = Flow.lerp(RiverFluid.adjacent(level, pos, Direction.NORTH), RiverFluid.adjacent(level, pos, Direction.EAST),
+            RiverFluid.adjacent(level, pos, Direction.WEST), RiverFluid.adjacent(level, pos, Direction.SOUTH), 0.5f, 0.5f);
+        return flow == Flow.NONE ? Fluids.WATER.getSource() : RIVER.defaultFluidState().setValue(FLOW, flow);
     }
 
     private static final class SaltFluid extends WaterFluid

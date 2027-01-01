@@ -53,7 +53,7 @@ final class AquaticReef extends Block implements LiquidBlockContainer, BucketPic
     AquaticReef(Properties properties) { this(properties,false); }
     AquaticReef(Properties properties,boolean anemone)
     {
-        super(properties.noCollision().noOcclusion().strength(0).sound(BlockSoundSets.BASALT).pushReaction(PushReaction.POPPED).randomTicks());
+        super(properties.noCollision().noOcclusion().replaceable().strength(0).sound(BlockSoundSets.BASALT).pushReaction(PushReaction.POPPED).randomTicks());
         this.anemone=anemone;
         BlockState state = defaultBlockState().setValue(OPEN, false).setValue(FLUID, GroundFluidBlock.Content.EMPTY);
         for (Direction direction : Direction.values()) state = state.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(direction), false);
@@ -88,9 +88,9 @@ final class AquaticReef extends Block implements LiquidBlockContainer, BucketPic
     @Override public BlockState getStateForPlacement(BlockPlaceContext context)
     {
         final BlockPos pos = context.getClickedPos();
-        final GroundFluidBlock.Content content = GroundFluidBlock.Content.of(context.getLevel().getFluidState(pos));
-        if (content == null || content.fresh()) return null;
-        BlockState state = defaultBlockState().setValue(FLUID, content).setValue(OPEN, content != GroundFluidBlock.Content.EMPTY);
+        GroundFluidBlock.Content content = GroundFluidBlock.Content.of(context.getLevel().getFluidState(pos));
+        if (content == null || content.fresh()) content = GroundFluidBlock.Content.EMPTY;
+        BlockState state = defaultBlockState().setValue(FLUID, content).setValue(OPEN, content == GroundFluidBlock.Content.SALT_WATER);
         for (Direction direction : Direction.values()) state = state.setValue(PipeBlock.PROPERTY_BY_DIRECTION.get(direction), supports(context.getLevel(), pos, direction));
         return hasFace(state) ? state : null;
     }
@@ -141,7 +141,7 @@ final class AquaticReef extends Block implements LiquidBlockContainer, BucketPic
         if (!canPlaceLiquid(null, level, pos, state, fluid)) return false;
         if (!level.isClientSide())
         {
-            level.setBlock(pos, state.setValue(FLUID, GroundFluidBlock.Content.of(fluid)).setValue(OPEN, true), UPDATE_ALL);
+            level.setBlock(pos, state.setValue(FLUID, GroundFluidBlock.Content.of(fluid)), UPDATE_ALL);
             level.scheduleTick(pos, fluid.getType(), fluid.getType().getTickDelay(level));
         }
         return true;
@@ -150,7 +150,7 @@ final class AquaticReef extends Block implements LiquidBlockContainer, BucketPic
     {
         final GroundFluidBlock.Content content = state.getValue(FLUID);
         if (content == GroundFluidBlock.Content.EMPTY) return ItemStack.EMPTY;
-        level.setBlock(pos, state.setValue(FLUID, GroundFluidBlock.Content.EMPTY).setValue(OPEN, false), UPDATE_ALL);
+        level.setBlock(pos, state.setValue(FLUID, GroundFluidBlock.Content.EMPTY), UPDATE_ALL);
         return content.bucket();
     }
     @Override public Optional<SoundEvent> getPickupSound() { return Optional.empty(); }
@@ -173,12 +173,12 @@ final class AquaticReef extends Block implements LiquidBlockContainer, BucketPic
         if (!level.isClientSide() && state.getValue(OPEN))
         {
             level.setBlock(pos, state.setValue(OPEN, false), UPDATE_ALL);
-            level.scheduleTick(pos, this, level.getRandom().nextInt(121) + 40);
+            level.scheduleTick(pos, this, level.getRandom().nextInt(120) + 40);
         }
     }
     @Override protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
     {
-        if (state.getValue(FLUID) == GroundFluidBlock.Content.EMPTY) return;
+        if (state.getValue(FLUID) != GroundFluidBlock.Content.SALT_WATER) return;
         if (level.getEntitiesOfClass(LivingEntity.class, new AABB(pos)).isEmpty()) level.setBlock(pos, state.setValue(OPEN, true), UPDATE_ALL);
         else level.scheduleTick(pos, this, 160);
     }

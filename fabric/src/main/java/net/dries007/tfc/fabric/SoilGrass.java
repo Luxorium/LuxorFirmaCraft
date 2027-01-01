@@ -124,7 +124,8 @@ final class SoilGrass extends StoneSlide
     {
         final BlockState above = level.getBlockState(pos.above());
         if (above.is(BlockTags.SNOW)) return true;
-        return above.getFluidState().getAmount() != 8 && above.getLightDampening() < 15;
+        return above.getFluidState().getAmount() != 8
+            && net.minecraft.world.level.lighting.LightEngine.getLightDampeningInto(level.getBlockState(pos), above, Direction.UP, above.getLightDampening()) < 15;
     }
 
     @Override
@@ -152,7 +153,7 @@ final class SoilGrass extends StoneSlide
     @Override
     protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit)
     {
-        return variant == null ? InteractionResult.TRY_WITH_EMPTY_HAND : SoilDirt.transform(stack, level, pos, player, hand, hit, variant);
+        return variant == null ? InteractionResult.TRY_WITH_EMPTY_HAND : SoilDirt.transform(stack, level, pos, player, hand, hit, variant, false);
     }
 
     private BlockState transform(BlockState state, java.util.function.UnaryOperator<Direction> transform)

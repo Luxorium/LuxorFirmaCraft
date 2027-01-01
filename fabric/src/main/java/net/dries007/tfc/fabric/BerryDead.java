@@ -31,7 +31,7 @@ class BerryDead extends Block implements EntityBlock, LiquidBlockContainer, Buck
     final boolean cane;
     BerryDead(Properties properties, boolean cane)
     {
-        super(properties.noCollision().noOcclusion().strength(0.6f).sound(BlockSoundSets.GRASS).randomTicks());
+        super(properties.noCollision().noOcclusion().strength(0.6f).sound(BlockSoundSets.SWEET_BERRY_BUSH).randomTicks());
         this.cane = cane;
         BlockState initial = defaultBlockState().setValue(BerryPlants.STAGE, 0);
         registerDefaultState(cane ? initial.setValue(BerryPlants.FACING, Direction.NORTH) : initial.setValue(BerryWater.FRESH, BerryWater.Content.EMPTY));
@@ -68,7 +68,7 @@ class BerryDead extends Block implements EntityBlock, LiquidBlockContainer, Buck
     }
     @Override protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
     {
-        if (random.nextInt(15) != 0 || level.getBlockState(pos.above()).getBlock() instanceof BerryPlants.Bush || level.getBlockState(pos.above()).getBlock() instanceof BerryDead) return;
+        if (random.nextInt(15) != 0 || level.getBlockState(pos.above()).is(BerryPlants.SPREADING_BUSHES)) return;
         if (level.getBlockEntity(pos) instanceof BerryTickCounter data && CalendarSystem.playerTicks(level) - data.lastTick() > 80L * 24_000L) level.destroyBlock(pos, true);
     }
     @Override public boolean canPlaceLiquid(LivingEntity entity, BlockGetter level, BlockPos pos, BlockState state, FluidState fluid)

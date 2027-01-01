@@ -70,7 +70,7 @@ final class PetClient
         @Override public void extractRenderState(PetAnimal animal,DogState state,float partial)
         {
             super.extractRenderState(animal,state,partial);state.sleeping=animal.sleeping();state.isSitting=animal.sitting()||state.sleeping;state.collarColor=animal.ownerId()!=null?animal.collar():null;
-            state.tailAngle=animal.sleeping()?0:(float)Math.PI/5;state.headRollAngle=0;state.wetShade=1;
+            state.tailAngle=animal.sleeping()?0:(float)Math.PI/5;state.headRollAngle=animal.headRoll(partial);state.wetShade=1;
         }
         @Override public Identifier getTextureLocation(DogState state){return Identifier.withDefaultNamespace("textures/entity/wolf/wolf_tame.png");}
         @Override protected void scale(DogState state,PoseStack pose){if(state.isBaby)pose.scale(1f/1.8f,1f/1.8f,1f/1.8f);}

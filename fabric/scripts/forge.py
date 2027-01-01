@@ -36,12 +36,15 @@ def generate(output):
                             tag['values'].append({'id': value, 'required': False})
         write(output / f'data/tfc/tags/{kind}/{name}.json', tag)
     write(output / 'data/tfc/loot_table/blocks/charcoal_pile.json', {
-        'type': 'minecraft:block', 'pools': [{'rolls': 1, 'entries': [{'type': 'minecraft:item', 'name': 'minecraft:charcoal'}]}]})
+        'type': 'minecraft:block', 'pools': [{'rolls': 1, 'entries': [{'type': 'minecraft:item', 'name': 'minecraft:charcoal', 'modifier': [
+            {'type': 'minecraft:set_count', 'count': layers,
+             'condition': {'type': 'minecraft:match_block', 'blocks': 'tfc:charcoal_pile', 'state': {'layers': str(layers)}}} for layers in range(2, 9)]}],
+            'condition': {'type': 'minecraft:survives_explosion'}}]})
     write(output / 'assets/tfc/items/charcoal_forge_recovery.json', {'model': {'type': 'minecraft:model', 'model': 'minecraft:item/paper'}})
     write(output / 'assets/tfc/items/bloom_recovery.json', {'model': {'type': 'minecraft:model', 'model': 'minecraft:item/paper'}})
     write(output / 'data/tfc/loot_table/blocks/bloomery.json', {
         'type': 'minecraft:block', 'pools': [{'rolls': 1, 'entries': [{'type': 'minecraft:item', 'name': 'tfc:bloomery'}],
-                                             'conditions': [{'condition': 'minecraft:survives_explosion'}]}]})
+                                             'condition': {'type': 'minecraft:survives_explosion'}}]})
     for path in (DATA / 'recipe/bloomery').glob('*.json'):
         write(output / 'data/tfc/recipe/bloomery' / path.name, json.loads(path.read_text()))
     crafting = json.loads((DATA / 'recipe/crafting/bloomery.json').read_text())
@@ -56,8 +59,9 @@ def generate(output):
             recipe['ingredients'] = [convert(value) for value in recipe['ingredients']]
         write(output / f'data/tfc/recipe/crafting/{name}.json', recipe)
     for name in ('fire_bricks', 'reinforced_fire_bricks'):
-        loot = ROOT / f'main/resources/data/tfc/loot_table/blocks/{name}.json'
-        write(output / f'data/tfc/loot_table/blocks/{name}.json', json.loads(loot.read_text()))
+        write(output / f'data/tfc/loot_table/blocks/{name}.json', {
+            'type': 'minecraft:block', 'pools': [{'rolls': 1, 'entries': [{'type': 'minecraft:item', 'name': 'tfc:' + name}],
+                                                 'condition': {'type': 'minecraft:survives_explosion'}}]})
     pickaxe_path = output / 'data/minecraft/tags/block/mineable/pickaxe.json'
     pickaxe = json.loads(pickaxe_path.read_text()) if pickaxe_path.exists() else {'values': []}
     for name in ('fire_bricks', 'reinforced_fire_bricks', 'bloomery', 'bloom'):

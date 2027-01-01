@@ -88,7 +88,7 @@ final class FirepitPotMenu extends AbstractContainerMenu
         Slot slot = getSlot(index); ItemStack stack = slot.getItem();
         if (stack.isEmpty() || !slot.mayPickup(player)) return ItemStack.EMPTY;
         ItemStack original = stack.copy();
-        if (index < 9) { if (!moveItemStackTo(stack, 9, slots.size(), true)) return ItemStack.EMPTY; }
+        if (index < 9) { if (!moveItemStackTo(stack, 9, slots.size(), false)) return ItemStack.EMPTY; }
         else if (getSlot(0).mayPlace(stack)) { if (!moveItemStackTo(stack, 0, 4, false)) return ItemStack.EMPTY; }
         else if (!getSlot(4).mayPlace(stack) || !moveItemStackTo(stack, 4, 9, false)) return ItemStack.EMPTY;
         if (stack.isEmpty()) slot.set(ItemStack.EMPTY); else slot.setChanged();

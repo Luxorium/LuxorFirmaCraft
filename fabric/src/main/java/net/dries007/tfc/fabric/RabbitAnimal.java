@@ -78,10 +78,9 @@ final class RabbitAnimal extends Rabbit
     @Override protected void registerGoals()
     {
         super.registerGoals();
-        goalSelector.removeAllGoals(goal -> goal instanceof BreedGoal || goal instanceof TemptGoal || goal instanceof AvoidEntityGoal<?> || goal instanceof MoveToBlockGoal);
-        goalSelector.addGoal(2, new Mate());
+        goalSelector.removeAllGoals(goal -> goal instanceof TemptGoal || goal instanceof AvoidEntityGoal<?> || goal instanceof MoveToBlockGoal);
         goalSelector.addGoal(3, new TemptGoal(this, 1.25, this::isFood, false));
-        goalSelector.addGoal(4, VanillaWildlife.avoidPredators(this, 2.2, 2.2));
+        goalSelector.addGoal(4, new WaryGoal<>(this, net.minecraft.world.entity.PathfinderMob.class, 8, 2.2, 2.2, e -> e.getType().builtInRegistryHolder().is(VanillaWildlife.LAND_PREDATORS)));
         goalSelector.addGoal(5, new RaidGarden());
     }
     @Override protected float getJumpPower() { return .42f * getBlockJumpFactor() + getJumpBoostPower(); }
@@ -103,7 +102,7 @@ final class RabbitAnimal extends Rabbit
         if (reason != EntitySpawnReason.BREEDING)
         {
             long now = CalendarSystem.playerTicks(level.getLevel());
-            male(random.nextBoolean()); birth = now - (long) (random.nextFloat() * ADULT_DAYS * LivestockAnimal.DEFAULT_DAY * 1.4f);
+            male(random.nextBoolean()); birth = LivestockAnimal.randomBirth(now, ADULT_DAYS, random); familiarityTick = now;
             size(4 + random.nextInt(15)); oldTick = -1; familiarity(0); fertilized = false; variant(localVariant(level)); updateAge(now);
         }
         pregnant = -1; return result;
@@ -124,7 +123,7 @@ final class RabbitAnimal extends Rabbit
         entityData.set(OLD, oldTick != -1 && now > oldTick);
     }
     boolean hungry(long now) { return fed == Long.MIN_VALUE || now > fed + LivestockAnimal.DAY; }
-    boolean ready(long now) { return !isBaby() && !old() && familiarity() >= .3f && !fertilized && !hungry(now) && (mated == Long.MIN_VALUE || now >= mated + LivestockAnimal.DAY); }
+    boolean ready(long now) { return !isBaby() && !old() && familiarity() >= .3f && !fertilized && pregnant <= 0 && !hungry(now) && (mated == Long.MIN_VALUE || now >= mated + LivestockAnimal.DAY); }
     @Override public boolean canMate(Animal animal)
     {
         if (!(animal instanceof RabbitAnimal other) || other == this || other.male() == male() || !(level() instanceof ServerLevel server)) return false;
@@ -139,6 +138,8 @@ final class RabbitAnimal extends Rabbit
         super.tick();
         if (!(level() instanceof ServerLevel server) || tickCount % 20 != 0) return;
         long now = CalendarSystem.playerTicks(server); updateAge(now);
+        if (male() && ready(now)) for (RabbitAnimal female : level().getEntitiesOfClass(RabbitAnimal.class, getBoundingBox().inflate(8)))
+            if (!female.male() && !female.isInLove() && female.ready(now)) { female.setInLove(null); setInLove(null); break; }
         if (familiarity() > 0 && familiarity() < .3f && familiarityTick != Long.MIN_VALUE && familiarityTick != -1 && now > familiarityTick + 2 * LivestockAnimal.DAY)
         {
             long days = (now - familiarityTick - LivestockAnimal.DAY) / LivestockAnimal.DAY; familiarity(familiarity() - .02f * days); familiarityTick += days * LivestockAnimal.DAY;
@@ -167,7 +168,7 @@ final class RabbitAnimal extends Rabbit
     private RabbitAnimal createBaby(ServerLevel server)
     {
         RabbitAnimal child = TYPE.create(server, EntitySpawnReason.BREEDING); if (child == null) return null;
-        child.male(random.nextBoolean()); child.birth = CalendarSystem.playerTicks(server); child.setBaby(true);
+        child.male(random.nextBoolean()); child.birth = child.familiarityTick = CalendarSystem.playerTicks(server); child.setBaby(true);
         child.familiarity(familiarity() < .9f ? familiarity() / 2 : familiarity() * .9f);
         if (genes != null) child.size(genes.getBooleanOr("runt", false) ? 1 : (int) Math.floor(genes.getIntOr("size", 16) / 2.0 + random.nextInt(7) - 3));
         if (genes != null && genes.contains("variant2") && random.nextInt(10) != 0) child.variant(Variant.byId(genes.getIntOr(random.nextBoolean() ? "variant1" : "variant2", 0)));
@@ -178,7 +179,11 @@ final class RabbitAnimal extends Rabbit
     {
         ItemStack stack = player.getItemInHand(hand); if (!isFood(stack)) return super.mobInteract(player, hand);
         if (!(level() instanceof ServerLevel server)) return InteractionResult.SUCCESS;
-        long now = CalendarSystem.playerTicks(server); if (!hungry(now)) return InteractionResult.FAIL;
+        long now = CalendarSystem.playerTicks(server); if (!hungry(now))
+        {
+            if (fertilized && !male()) player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.tooltip.animal.pregnant", getName()));
+            return InteractionResult.FAIL;
+        }
         heal(1); fed = familiarityTick = now;
         if (isBaby() || familiarity() < .35f)
         {
@@ -201,25 +206,6 @@ final class RabbitAnimal extends Rabbit
         fed = in.getLongOr("lastFedTick", Long.MIN_VALUE); mated = in.getLongOr("lastMateTick", Long.MIN_VALUE); pregnant = in.getLongOr("pregnant", -1); moreCarrots = in.getIntOr("TFCMoreCarrotTicks", 0);
         genes = in.read("genes", CompoundTag.CODEC).orElse(null); spawnType = in.getString("neoforge:spawn_type").orElse(null);
         if (level() instanceof ServerLevel server) updateAge(CalendarSystem.playerTicks(server));
-    }
-    private final class Mate extends Goal
-    {
-        private RabbitAnimal mate; private int time;
-        Mate() { setFlags(java.util.EnumSet.of(Flag.MOVE, Flag.LOOK)); }
-        @Override public boolean canUse()
-        {
-            if (!male() || tickCount % 20 != 0 || !(level() instanceof ServerLevel server) || !ready(CalendarSystem.playerTicks(server))) return false;
-            mate = level().getEntitiesOfClass(RabbitAnimal.class, getBoundingBox().inflate(8), RabbitAnimal.this::canMate).stream().min(Comparator.comparingDouble(RabbitAnimal.this::distanceToSqr)).orElse(null);
-            return mate != null;
-        }
-        @Override public boolean canContinueToUse() { return mate != null && mate.isAlive() && !mate.fertilized && time < 110; }
-        @Override public void start() { time = 0; }
-        @Override public void tick()
-        {
-            time++; getLookControl().setLookAt(mate); getNavigation().moveTo(mate, .8);
-            if (time >= 60 && distanceToSqr(mate) < 9 && level() instanceof ServerLevel server) { mate.getBreedOffspring(server, RabbitAnimal.this); mate.mated = mated = CalendarSystem.playerTicks(server); mate = null; }
-        }
-        @Override public void stop() { mate = null; getNavigation().stop(); }
     }
     final class RaidGarden extends MoveToBlockGoal
     {

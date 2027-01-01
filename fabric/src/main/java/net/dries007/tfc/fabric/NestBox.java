@@ -60,6 +60,7 @@ final class NestBox extends BaseEntityBlock
         NestEgg.register();
         Block block=LFC.block("nest_box",NestBox::new);
         type=Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,LFC.id("nest_box"),FabricBlockEntityTypeBuilder.create(Data::new,block).build());
+        LivestockBrain.registerNest(block);
         ItemStorage.SIDED.registerForBlockEntity(Data::storage,type);
         FlammableBlockRegistry.getDefaultInstance().add(block,30,60);
         NestMenu.register();
@@ -93,7 +94,7 @@ final class NestBox extends BaseEntityBlock
 
     static final class Data extends BlockEntity
     {
-        private boolean loading, warnedHatchFailure;
+        private boolean loading, warnedHatchFailure, listed;
         private CompoundTag unresolved;
         final SimpleContainer inventory=new SimpleContainer(4) {
             @Override public int getMaxStackSize() { return 1; }
@@ -117,6 +118,7 @@ final class NestBox extends BaseEntityBlock
         static void tick(Level world,BlockPos pos,BlockState state,Data nest)
         {
             if (!(world instanceof ServerLevel level) || level.getGameTime()%30!=0 || nest.unresolved!=null) return;
+            if (!nest.listed) { nest.listed=true; LivestockBrain.listNest(level,pos); }
             if (Seat.sitting(level,pos) instanceof Poultry bird) bird.nesting(level,pos,nest);
             hatch(level,pos,nest);
         }

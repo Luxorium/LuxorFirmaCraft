@@ -21,7 +21,7 @@ final class BarrelMixSlots
             private final int index;
             Slot(int index) { this.index = index; }
             @Override protected ItemStack getStack() { return barrel.inventory.getItem(index); }
-            @Override protected void setStack(ItemStack value) { barrel.inventory.setItem(index, value); }
+            @Override protected void setStack(ItemStack value) { barrel.inventory.getItems().set(index, value); barrel.inventory.setChanged(); }
         }
         final class One extends SingleStackStorage
         {

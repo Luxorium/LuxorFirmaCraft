@@ -123,7 +123,15 @@ final class FirepitPotData extends FirepitData
         return true;
     }
     boolean locked() { return hasOutput() || preBoilingTicks >= 100 && (recipe == null || grillTemperature() > recipe.temperature()); }
-    boolean canRemovePot() { return canInteract() && !locked() && tank.amount == 0 && !hasOutput(); }
+    /** Hot enough for the recipe inside. Until it cools down, the pot can not be picked up or emptied by hand. */
+    boolean cooking()
+    {
+        if (hasOutput()) return false;
+        final FirepitPotRecipes.Recipe r = level instanceof ServerLevel server ? current(server) : recipe;
+        return r != null && grillTemperature() > r.temperature();
+    }
+    /** Anything left in the pot is lost when it is picked up. */
+    boolean canRemovePot() { return canInteract() && !cooking(); }
     SingleSlotStorage<FluidVariant> fluidStorage(Direction side)
     {
         final boolean insert = side == null || side == Direction.UP;
@@ -348,7 +356,8 @@ final class FirepitPotData extends FirepitData
     @Override public void preRemoveSideEffects(BlockPos pos, BlockState state)
     {
         super.preRemoveSideEffects(pos, state);
-        if (!(level instanceof ServerLevel server) || rawFluid.isEmpty() && !hasOutput()) return;
+        // The contents spill when the pot breaks, but data which could not be read is kept.
+        if (!(level instanceof ServerLevel server) || !invalidFluid && unresolvedOutput == null) return;
         CompoundTag data = new CompoundTag(); if (!rawFluid.isEmpty()) data.put("pot_fluid", rawFluid.copy());
         CompoundTag output = outputTag(server.registryAccess()); if (!output.isEmpty()) data.put("output", output);
         ItemStack recovery = new ItemStack(LFC.item(state.getBlock() instanceof FirepitStovePot ? "stove_pot" : "pot"));

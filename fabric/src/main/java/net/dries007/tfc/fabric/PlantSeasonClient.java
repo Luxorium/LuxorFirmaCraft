@@ -64,6 +64,7 @@ final class PlantSeasonClient
             return id.getNamespace().equals("tfc") && id.getPath().startsWith("plant/") ? new Root(original) : original;
         }));
         ClientTickEvents.END_CLIENT_TICK.register(PlantSeasonClient::tick);
+        TreeSeasonClient.register();
         PlantTintClient.register();
     }
     private static boolean seasonal(Identifier id)

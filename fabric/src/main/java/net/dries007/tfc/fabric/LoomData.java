@@ -77,7 +77,6 @@ class LoomData extends BlockEntity
             if (recipe == null) return InteractionResult.PASS;
             slots.set(0, held.consumeAndReturn(1, player));
             progress = 0; pending = false; lastTexture = recipe.texture().toString(); sync();
-            player.sendOverlayMessage(Component.literal("Loom: 1 / " + recipe.count() + " materials"));
             return InteractionResult.SUCCESS;
         }
         LoomRecipes.Recipe recipe = LoomRecipes.find(input, level);
@@ -85,7 +84,6 @@ class LoomData extends BlockEntity
         if (!held.isEmpty() && ItemStack.isSameItemSameComponents(held, input) && input.getCount() < recipe.count())
         {
             ItemStack added = held.consumeAndReturn(1, player); input.grow(added.getCount()); sync();
-            player.sendOverlayMessage(Component.literal("Loom: " + input.getCount() + " / " + recipe.count() + " materials"));
             return InteractionResult.SUCCESS;
         }
         if (!canPushManually() || !held.isEmpty() || input.getCount() != recipe.count() || pending || progress >= recipe.steps()) return InteractionResult.PASS;
@@ -94,7 +92,6 @@ class LoomData extends BlockEntity
         lastPushed = level.getGameTime(); pending = true; sync();
         level.playSound(null, worldPosition, TFCSounds.LOOM_WEAVE.get(), SoundSource.BLOCKS, 1f,
             1f + (level.getRandom().nextFloat() - level.getRandom().nextFloat()) / 16f);
-        player.sendOverlayMessage(Component.literal("Loom: " + (progress + 1) + " / " + recipe.steps() + " passes"));
         return InteractionResult.SUCCESS;
     }
 

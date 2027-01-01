@@ -80,7 +80,8 @@ def reports(items, history, evidence):
     writer.writerow(['ref', 'target', 'status', 'priority', 'domain', 'area', 'action', 'source', 'last review', 'evidence'])
     groups = {'implemented': 'Baseline', 'partial': 'Alpha 7', 'open': 'Alpha 8'}
     for key, row in items.items():
-        writer.writerow([key, groups[history['6'][key]], state[key], row['priority'], row['domain'], row['area'],
+        target = 'Alpha 7.4' if evidence.get(key, ('',))[0] == '7.4' and state[key] == 'implemented' else groups[history['6'][key]]
+        writer.writerow([key, target, state[key], row['priority'], row['domain'], row['area'],
                          row['change'], row['source_url'], *evidence.get(key, ('6', 'No credit assigned'))])
     lines = [f'# LuxorFirmaCraft · {score} checklist coverage', '',
              f'Alpha {version} {phase} · **{done} implemented** · **{partial} partial** · **{opened} open**',
@@ -94,6 +95,9 @@ def reports(items, history, evidence):
                                         (8, 'open', 410, 'implement the remaining Alpha 6 findings')]:
         left = len(outstanding(history, version, baseline))
         lines.append(f'- **Alpha {phase}** · {total-left}/{total} · {goal}.')
+        if phase == 7:
+            matched = sum(number == '7.4' and state[key] == 'implemented' for key, (number, _) in evidence.items())
+            lines.append(f'- **Alpha 7.4** · {matched} Alpha 8 findings finished early by matching devices, survival, the world and animals to TFC.')
     lines += ['- **Beta** · Compare worlds at identical seeds, coordinates and settings. Play through progression. Check save and reload, dedicated servers, multiplayer, performance and Vulkan compatibility.',
               '- **Release candidate** · Verify the exact proposed build, fix blockers and repeat the affected checks.',
               '- **1.0.0** · Ship the complete Fabric port with verified behavior, attribution, source and checksums.',

@@ -69,9 +69,9 @@ final class FirepitPotRenderer implements BlockEntityRenderer<FirepitPotData, Fi
         state.height = kind == 3 ? (7f + 3f * Math.clamp(data.visualServings(), 0, 4) / 4f) / 16f : .625f;
         state.surfaceColor = kind == 3 ? 0xffffffff : kind == 2 ? 0xffa64214 : fluidColor(data);
     }
-    private static int fluidColor(FirepitPotData data)
+    private static int fluidColor(FirepitPotData data) { return fluidColor(data.visualFluid(), data); }
+    static int fluidColor(FluidVariant fluid, net.minecraft.world.level.block.entity.BlockEntity data)
     {
-        FluidVariant fluid = data.visualFluid();
         if (fluid.isBlank()) return 0xffffffff;
         if (fluid.isOf(Fluids.WATER) && data.getLevel() instanceof BlockAndTintGetter view)
             return 0xff000000 | BiomeColors.getAverageWaterColor(view, data.getBlockPos());

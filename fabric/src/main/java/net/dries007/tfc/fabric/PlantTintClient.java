@@ -6,16 +6,24 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.minecraft.client.color.block.BlockTintSource;
 import net.minecraft.client.color.block.BlockTintSources;
+import net.minecraft.client.color.item.ItemTintSource;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -38,10 +46,15 @@ final class PlantTintClient
         }
         @Override public int colorInWorld(BlockState state,BlockAndTintGetter level,BlockPos pos)
         {
+            if(kind==Kind.WATER) return FALLBACK_WATER.colorInWorld(state,level,pos);
             PlantSeasonClient.mark(pos);
             Palettes p=palettes; PlantSeasonClient.Frame frame=PlantSeasonClient.frame();
             if(p==null || frame==null)
-                return (kind==Kind.WATER ? FALLBACK_WATER : kind==Kind.FOLIAGE || kind==Kind.SEASONAL ? FALLBACK_FOLIAGE : FALLBACK_GRASS).colorInWorld(state,level,pos);
+                return (kind==Kind.FOLIAGE || kind==Kind.SEASONAL ? FALLBACK_FOLIAGE : FALLBACK_GRASS).colorInWorld(state,level,pos);
+            return climate(pos,p,frame);
+        }
+        int climate(BlockPos pos,Palettes p,PlantSeasonClient.Frame frame)
+        {
             var chunk=frame.level().getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);
             LegacyClimate local=WeatherClientClimate.localClimate(chunk);
             float annual=frame.temperature(), temperature=frame.instantTemperature(), rain=frame.rainfall(), variance=frame.variance(), water=rain;
@@ -56,6 +69,32 @@ final class PlantTintClient
             return map(pick(p,kind),temperature,water);
         }
     }
+    /** All water, in every mod which asks for its biome color, is colored by the climate at sea level, as in TFC. */
+    private static final Tint WATER=new Tint(Kind.WATER);
+    private static int water(net.minecraft.world.level.biome.Biome biome,double x,double z)
+    {
+        final Palettes p=palettes; final PlantSeasonClient.Frame frame=PlantSeasonClient.frame();
+        if(p==null || frame==null) return biome.getWaterColor();
+        final BlockPos pos=BlockPos.containing(x,net.dries007.tfc.fabric.world.biome.BiomeNoise.SEA_LEVEL_Y,z);
+        PlantSeasonClient.mark(pos);
+        return WATER.climate(pos,p,frame);
+    }
+    /** Snow covered krummholz keeps the plain snow color. */
+    private record Snowy(BlockTintSource tint) implements BlockTintSource
+    {
+        @Override public int color(BlockState state) { return state.getValue(Krummholz.SNOWY) ? -1 : tint.color(state); }
+        @Override public int colorInWorld(BlockState state,BlockAndTintGetter level,BlockPos pos)
+        { return state.getValue(Krummholz.SNOWY) ? -1 : tint.colorInWorld(state,level,pos); }
+        @Override public java.util.Set<net.minecraft.world.level.block.state.properties.Property<?>> relevantProperties() { return java.util.Set.of(Krummholz.SNOWY); }
+    }
+    /** Items have no climate, so they use the color of a mild one. */
+    private record ItemTint(String kind) implements ItemTintSource
+    {
+        static final MapCodec<ItemTint> CODEC=Codec.STRING.fieldOf("kind").xmap(ItemTint::new,ItemTint::kind);
+        @Override public int calculate(ItemStack stack,ClientLevel level,LivingEntity entity)
+        { final Palettes p=palettes; return p==null ? -1 : 0xff000000|map(kind.equals("foliage") ? p.foliage() : p.grass(),10f,250f); }
+        @Override public MapCodec<ItemTint> type() { return CODEC; }
+    }
     /** The color of the sky or fog by the temperature and groundwater here, or 0 when the climate has not arrived. */
     static int air(net.minecraft.world.level.Level level,Kind kind,BlockPos pos)
     {
@@ -69,6 +108,7 @@ final class PlantTintClient
     }
     static void register()
     {
+        net.dries007.tfc.fabric.mixin.client.BiomeColorsAccessor.lfc$setWaterColor(PlantTintClient::water);
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
             @Override public net.minecraft.resources.Identifier getFabricId() { return LFC.id("plant_colormaps"); }
             @Override public void onResourceManagerReload(ResourceManager manager)
@@ -90,11 +130,19 @@ final class PlantTintClient
             Block block=BuiltInRegistries.BLOCK.getOptional(LFC.id("plant/potted/"+name)).orElse(null);
             if(block!=null) blocks.get(Kind.GRASS).add(block);
         }
-        for(String name:new String[]{"pine","spruce","white_cedar","douglas_fir","aspen"})
+        TreeSeasonClient.TREES.forEach((name,tree)->{
+            final BlockTintSource seasonal=new Tint(Kind.SEASONAL,tree.autumnIndex());
+            BlockColorRegistry.register(List.of(tree.conifer() ? new Tint(Kind.FOLIAGE) : seasonal),LFC.block("wood/leaves/"+name));
+            BlockColorRegistry.register(List.of(tree.conifer() ? BlockTintSources.constant(0xffcf7d13) : seasonal),LFC.block("wood/fallen_leaves/"+name));
+            BuiltInRegistries.BLOCK.getOptional(LFC.id("plant/potted/"+name+"_krummholz")).ifPresent(block->BlockColorRegistry.register(List.of(seasonal),block));
+            BuiltInRegistries.BLOCK.getOptional(LFC.id("plant/"+name+"_krummholz")).ifPresent(block->BlockColorRegistry.register(List.of(new Snowy(seasonal)),block));
+        });
+        for(Block block:BuiltInRegistries.BLOCK)
         {
-            Block block=BuiltInRegistries.BLOCK.getOptional(LFC.id("plant/potted/"+name+"_krummholz")).orElse(null);
-            if(block!=null) BlockColorRegistry.register(List.of(new Tint(Kind.SEASONAL,name.equals("aspen")?250:0)),block);
+            final var id=BuiltInRegistries.BLOCK.getKey(block);
+            if(id.getNamespace().equals("tfc") && id.getPath().startsWith("wild_crop/")) blocks.get(Kind.GRASS).add(block);
         }
+        Registry.register(BuiltInClientRegistries.ITEM_TINT_SOURCE_TYPE,LFC.id("plant"),ItemTint.CODEC);
         blocks.forEach((kind,items)->{
             if(items.isEmpty()) return;
             final BlockTintSource tint=new Tint(kind);
@@ -118,7 +166,7 @@ final class PlantTintClient
         int y=255-Math.clamp((int)(groundwater*255f/500f),0,255);
         return palette[x|(y<<8)];
     }
-    private static int hash(long salt,BlockPos p)
+    static int hash(long salt,BlockPos p)
     { long h=salt ^ ((long)p.getX()*501125321L) ^ ((long)p.getY()*1136930381L) ^ p.getZ(); return (int)(h*0x27d4eb2dL); }
     private static int green(Palettes p,float water)
     { int y=255-Math.clamp((int)(water*255f/500f),0,255); return p.foliage()[127|(y<<8)]; }

@@ -56,12 +56,34 @@ final class CrucibleData extends BlockEntity
     private List<CompoundTag> unresolved=List.of();
     private CompoundTag unresolvedAlloy, pendingItem;
     private float temperature, target;
-    private int stability, pourCooldown;
+    private int stability, pourCooldown, fastPourSlot, fastPourTicks;
+    private static final int POUR_RATE=4, FAST_POUR_RATE=1;
     private long lastTick=-1;
+    private String shownMetal="unknown";
+
+    /** What players see inside. They are told when it changes. */
+    private Object shown;
+    private void show(ServerLevel level)
+    {
+        final Object now = List.of(alloy.amount(), shownMetal);
+        if (now.equals(shown)) return;
+        shown = now;
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+    }
+    @Override public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket() { return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this); }
+    @Override public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries)
+    {
+        final CompoundTag tag=saveCustomOnly(registries);
+        tag.putString("shown_metal",shownMetal);
+        return tag;
+    }
+    String shownMetal() { return shownMetal; }
 
     static void registerComponent() { Registry.register(BuiltInRegistries.DATA_COMPONENT_TYPE,LFC.id("crucible"),CONTENTS); }
     CrucibleData(BlockPos pos, BlockState state) { super(Crucible.type,pos,state); }
     float temperature() { return temperature; }
+    /** Pours from this slot quickly for a short while. Sent while shift is held over a mold. */
+    void pourFaster(int slot) { if(slot>=0 && slot<INPUTS) { fastPourSlot=slot; fastPourTicks=20; } }
     void coolInstantly() { temperature=0; target=0; setChanged(); }
     boolean ready() { return unresolved.isEmpty() && unresolvedAlloy==null && pendingItem==null; }
     boolean reserved(int slot) { return FirepitInventory.reserved(unresolved,slot); }
@@ -89,14 +111,27 @@ final class CrucibleData extends BlockEntity
         if (data.target>0 && data.stability==0) data.target=HeatCapability.adjustTempTowards(data.target,0f);
         if (data.ready())
         {
-            for(int slot=0;slot<INPUTS;slot++) data.heatSlot(level,slot,now);
+            // Every mold pours at once, and the last one to pour sets the delay.
+            final boolean pour=data.pourCooldown<=0;
+            for(int slot=0;slot<INPUTS;slot++)
+            {
+                data.heatSlot(level,slot,now);
+                if(!pour || !data.drainMold(level,slot)) continue;
+                final boolean fast=data.fastPourTicks>=0 && data.fastPourSlot==slot;
+                if(fast) data.fastPourTicks--;
+                data.pourCooldown=fast ? FAST_POUR_RATE : POUR_RATE;
+            }
             if(data.pourCooldown>0) data.pourCooldown--;
-            else for(int slot=0;slot<INPUTS;slot++) if(data.drainMold(level,slot)) { data.pourCooldown=3; break; }
             data.fillMold(level);
         }
         data.meters.set(0,(int)data.temperature); data.meters.set(1,data.alloy.amount());
         data.meters.set(2,data.alloy.amount()==0 ? 0 : 1+METAL_NAMES.indexOf(data.alloy.result(level)));
         data.setChanged();
+        if(level.getGameTime()%4==0)
+        {
+            data.shownMetal=data.alloy.amount()==0 ? "unknown" : data.alloy.result(level);
+            data.show(level);
+        }
     }
     private void heatSlot(ServerLevel level,int slot,long now)
     {
@@ -131,13 +166,14 @@ final class CrucibleData extends BlockEntity
             int amount=output.amount();
             if(recipe.useDurability() && input.isDamageableItem() && input.getMaxDamage()>0)
                 amount=(int)(amount*(1f-(float)input.getDamageValue()/input.getMaxDamage()));
-            if(amount<0 || amount>CAPACITY-alloy.amount() || !Metals.exists(metal)) return;
-            if(amount>0 && alloy.fill(metal,amount,CAPACITY)!=amount) return;
+            if(amount<0 || !Metals.exists(metal)) return;
+            // Metal that does not fit is lost.
+            alloy.fill(metal,amount,CAPACITY);
         }
         if(!result.isEmpty())
         {
             if(output.chance()<1 && level.getRandom().nextFloat()>=output.chance()) result=ItemStack.EMPTY;
-            else { if(output.copyFood()) result=Survival.copyAge(level,input,result); HeatComponent.setTemperature(result,level,current); }
+            else { if(output.copyFood()) result=Survival.copyAge(level,input,result); result=Survival.applyTrait(level,result,LFC.id("burnt_to_a_crisp")); HeatComponent.setTemperature(result,level,current); }
         }
         inventory.setItem(slot,result);
     }
@@ -216,7 +252,7 @@ final class CrucibleData extends BlockEntity
             content.put("fluid",unresolvedAlloy!=null ? unresolvedAlloy.copy() : alloyTag());
         }
         builder.set(CONTENTS,content);
-        builder.set(HeatComponent.TYPE,new HeatComponent(2f,temperature,level instanceof ServerLevel server ? CalendarSystem.playerTicks(server) : level.getGameTime()));
+        builder.set(HeatComponent.TYPE,new HeatComponent(2f+(alloy.amount()==0 ? 0f : Metals.specificHeat(alloy.result(level))*alloy.amount()),temperature,level instanceof ServerLevel server ? CalendarSystem.playerTicks(server) : level.getGameTime()));
     }
     @Override public void preRemoveSideEffects(BlockPos pos,BlockState state)
     {
@@ -246,6 +282,7 @@ final class CrucibleData extends BlockEntity
         pendingItem=in.read("pending_crucible",CompoundTag.CODEC).orElse(null);
         temperature=Math.max(0,in.getFloatOr("temperature",0)); target=Math.max(0,in.getFloatOr("targetTemperature",0));
         stability=Math.clamp(in.getIntOr("targetTemperatureStabilityTicks",0),0,5); lastTick=in.getLongOr("lastUpdateTick",-1);
+        shownMetal=in.getStringOr("shown_metal","unknown");
     }
     boolean validInput(ItemStack stack)
     {

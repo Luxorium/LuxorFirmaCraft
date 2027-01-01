@@ -44,7 +44,7 @@ final class MarineAnimalsClient
     {final AnimationState attack=new AnimationState();boolean aggressive;}
     static final class OrcaRenderer extends MobRenderer<MarineAnimals.MarineDolphin,OrcaState,MarineOrcaModel>
     {
-        OrcaRenderer(EntityRendererProvider.Context ctx){super(ctx,new MarineOrcaModel(MarineOrcaModel.createBodyLayer().bakeRoot()),.6f);}
+        OrcaRenderer(EntityRendererProvider.Context ctx){super(ctx,new MarineOrcaModel(MarineOrcaModel.createBodyLayer().bakeRoot()),.3f);}
         @Override public OrcaState createRenderState(){return new OrcaState();}
         @Override public void extractRenderState(MarineAnimals.MarineDolphin mob,OrcaState state,float partial)
         {super.extractRenderState(mob,state,partial);state.attack.copyFrom(mob.attacking);state.aggressive=mob.isAggressive();}
@@ -54,7 +54,7 @@ final class MarineAnimalsClient
     {final AnimationState swimming=new AnimationState(),idle=new AnimationState();boolean algae;}
     static final class ManateeRenderer extends MobRenderer<MarineAnimals.Manatee,State,MarineManateeModel>
     {
-        ManateeRenderer(EntityRendererProvider.Context ctx){super(ctx,new MarineManateeModel(MarineManateeModel.createBodyLayer().bakeRoot()),.6f);}
+        ManateeRenderer(EntityRendererProvider.Context ctx){super(ctx,new MarineManateeModel(MarineManateeModel.createBodyLayer().bakeRoot()),.3f);}
         @Override public State createRenderState(){return new State();}
         @Override public void extractRenderState(MarineAnimals.Manatee mob,State state,float partial)
         {super.extractRenderState(mob,state,partial);state.swimming.copyFrom(mob.swimming);state.idle.copyFrom(mob.idle);state.algae=mob.hasAlgae();}

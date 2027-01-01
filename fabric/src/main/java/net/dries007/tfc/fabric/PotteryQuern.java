@@ -58,7 +58,10 @@ final class PotteryQuern extends BaseEntityBlock
 {
     private static final VoxelShape BASE = box(0, 0, 0, 16, 10, 16);
     private static final BooleanProperty HAS_HANDSTONE = BooleanProperty.create("has_handstone");
-    private static final VoxelShape LOADED = Shapes.or(BASE, box(3, 10, 3, 13, 13.76, 13));
+    private static final VoxelShape STONE_SHAPE = box(3, 10, 3, 13, 13.76, 13), HANDLE = box(4.34, 13.76, 4.34, 5.36, 16.24, 5.36), GRAIN = box(6, 13.76, 6, 10, 16.24, 10);
+    private static final VoxelShape COLLISION = Shapes.or(BASE, STONE_SHAPE);
+    private static final VoxelShape LOADED = Shapes.join(Shapes.or(COLLISION, HANDLE), GRAIN, net.minecraft.world.phys.shapes.BooleanOp.ONLY_FIRST);
+    private enum Part { HANDLE, GRAIN, STONE, BASE }
     private static final int MANUAL_TICKS = 90;
     private static final TagKey<Item> HANDSTONES = TagKey.create(Registries.ITEM, LFC.id("quern_handstones"));
     private static BlockEntityType<QuernEntity> type;
@@ -70,6 +73,7 @@ final class PotteryQuern extends BaseEntityBlock
         final Block quern = LFC.block("quern", PotteryQuern::new);
         type = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, LFC.id("quern"),
             FabricBlockEntityTypeBuilder.create(QuernEntity::new, quern).build());
+        net.fabricmc.fabric.api.transfer.v1.item.ItemStorage.SIDED.registerForBlockEntity(QuernEntity::storage, type);
     }
 
     private PotteryQuern(Properties properties)
@@ -91,6 +95,43 @@ final class PotteryQuern extends BaseEntityBlock
     }
 
     @Override
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
+    {
+        return state.getValue(HAS_HANDSTONE) ? COLLISION : BASE;
+    }
+
+    /** A turning stone turns whatever stands on it. */
+    @Override
+    protected void entityInside(BlockState state, Level level, BlockPos pos, net.minecraft.world.entity.Entity entity,
+        net.minecraft.world.entity.InsideBlockEffectApplier effects, boolean moving)
+    {
+        if (!(level.getBlockEntity(pos) instanceof QuernEntity quern)) return;
+        final float speed = quern.turning();
+        if (speed == 0 || !STONE_SHAPE.bounds().inflate(0.01).move(pos).contains(entity.position()) || BASE.bounds().inflate(0.01).move(pos).contains(entity.position())) return;
+        turn(level, entity, STONE_SHAPE.bounds().getCenter().add(pos.getX(), pos.getY(), pos.getZ()), (float) Math.toDegrees(speed));
+    }
+    private static void turn(Level level, net.minecraft.world.entity.Entity entity, net.minecraft.world.phys.Vec3 center, float degrees)
+    {
+        if (!entity.onGround() || entity.getDeltaMovement().y > 0) return;
+        final float facing = (entity.getYHeadRot() + degrees) % 360f;
+        entity.setYRot(facing);
+        if (level.isClientSide() && entity instanceof Player)
+        {
+            final var offset = entity.position().subtract(center).normalize();
+            entity.setDeltaMovement(entity.getDeltaMovement().add(new net.minecraft.world.phys.Vec3(-offset.z, 0, offset.x).scale(degrees / 48)));
+            entity.syncVelocity = true;
+        }
+        else if (entity instanceof net.minecraft.world.entity.LivingEntity living)
+        {
+            entity.setYHeadRot(facing);
+            entity.setYBodyRot(facing);
+            entity.setOnGround(false);
+            living.setNoActionTime(20);
+            living.syncVelocity = true;
+        }
+    }
+
+    @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state)
     {
         return new QuernEntity(pos, state);
@@ -109,26 +150,38 @@ final class PotteryQuern extends BaseEntityBlock
         return super.getDrops(state, loot);
     }
 
-    @Override
-    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit)
+    /** Each part of the quern does its own job: turn the handle, fill the hole, fit the stone, or take the result from the base. */
+    private static Part part(QuernEntity quern, BlockPos pos, ItemStack held, BlockHitResult result)
     {
-        if (stack.isEmpty()) return InteractionResult.TRY_WITH_EMPTY_HAND;
-        if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof QuernEntity quern)
+        final var hit = result.getLocation();
+        final boolean stone = !quern.slots.get(QuernEntity.STONE).isEmpty(), grinding = quern.remaining > 0;
+        if (stone)
         {
-            if (!stack.is(HANDSTONES) && !Pottery.canGrind(server, stack)) return InteractionResult.PASS;
-            quern.insert(player, stack);
+            if (!grinding && HANDLE.bounds().inflate(0.01).move(pos).contains(hit)) return Part.HANDLE;
+            if (!grinding && !held.isEmpty() || !quern.slots.get(QuernEntity.INPUT).isEmpty() && GRAIN.bounds().inflate(0.01).move(pos).contains(hit)) return Part.GRAIN;
         }
-        return InteractionResult.SUCCESS;
+        return (stone || held.is(HANDSTONES)) && STONE_SHAPE.bounds().inflate(0.01).move(pos).contains(hit) ? Part.STONE : Part.BASE;
     }
 
     @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit)
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit)
     {
-        if (level instanceof ServerLevel server && level.getBlockEntity(pos) instanceof QuernEntity quern)
+        if (!(level.getBlockEntity(pos) instanceof QuernEntity quern)) return InteractionResult.PASS;
+        quern.mechanicalLoad();
+        if (quern.unresolved != null)
         {
-            quern.operate(server, player);
+            if (!level.isClientSide()) player.sendOverlayMessage(Component.literal("This quern contains unsupported saved data"));
+            return InteractionResult.FAIL;
         }
-        return InteractionResult.SUCCESS;
+        if (quern.remaining > 0) return quern.take(player, QuernEntity.OUTPUT);
+        return switch (part(quern, pos, stack, hit))
+        {
+            case HANDLE -> quern.turnHandle();
+            case GRAIN -> stack.isEmpty() ? quern.take(player, QuernEntity.INPUT) : quern.insert(player, hand, stack, QuernEntity.INPUT);
+            case STONE -> !player.isShiftKeyDown() && !stack.is(HANDSTONES) ? quern.turnHandle()
+                : stack.isEmpty() ? quern.take(player, QuernEntity.STONE) : quern.insert(player, hand, stack, QuernEntity.STONE);
+            case BASE -> quern.take(player, QuernEntity.OUTPUT);
+        };
     }
 
     static final class QuernEntity extends BlockEntity implements MechanicalPart
@@ -198,45 +251,52 @@ final class PotteryQuern extends BaseEntityBlock
             if (changed || speed != 0f && visualTick % 10 == 0) syncClient();
         }
 
-        private void insert(Player player, ItemStack stack)
+        float turning()
         {
-            if (unresolved != null) { player.sendOverlayMessage(Component.literal("This quern contains unsupported saved data")); return; }
-            if (remaining > 0 || level instanceof ServerLevel server && rotation(server) != null) return;
-            final int slot = stack.is(HANDSTONES) ? STONE : INPUT;
-            final ItemStack current = slots.get(slot);
-            if (!current.isEmpty() && (slot == STONE || !ItemStack.isSameItemSameComponents(current, stack))) return;
-            final int limit = slot == STONE ? 1 : Math.min(stack.getMaxStackSize(), 64);
-            final int amount = Math.min(stack.getCount(), limit - current.getCount());
-            if (amount <= 0) return;
-            final ItemStack added = stack.consumeAndReturn(amount, player);
-            if (current.isEmpty()) slots.set(slot, added);
-            else current.grow(added.getCount());
-            if (slot == STONE) updateStone();
-            syncClient();
-            player.sendOverlayMessage(Component.literal(slot == STONE ? "Handstone fitted" : "Use an empty hand to grind"));
+            return visualNetwork && !slots.get(STONE).isEmpty() ? Math.abs(visualSpeed) : remaining > 0 ? (float) (Math.PI * 2d / MANUAL_TICKS) : 0;
         }
 
-        private void operate(ServerLevel server, Player player)
+        private InteractionResult insert(Player player, InteractionHand hand, ItemStack stack, int slot)
         {
-            if (unresolved != null) { player.sendOverlayMessage(Component.literal("This quern contains unsupported saved data")); return; }
-            if (remaining > 0 || rotation(server) != null) return;
-            if (!slots.get(OUTPUT).isEmpty())
-            {
-                take(player, OUTPUT);
-            }
-            else if (player.isShiftKeyDown())
-            {
-                take(player, INPUT);
-                take(player, STONE);
-            }
-            else if (!slots.get(STONE).isEmpty() && !slots.get(INPUT).isEmpty())
-            {
-                startGrinding(server);
-            }
-            else
-            {
-                player.sendOverlayMessage(Component.literal(slots.get(STONE).isEmpty() ? "Fit a handstone first" : "Add an ingredient or sneak-use to remove the handstone"));
-            }
+            if (!(level instanceof ServerLevel)) return InteractionResult.SUCCESS;
+            final ItemStack current = slots.get(slot);
+            final int limit = slot == STONE ? 1 : Math.min(stack.getMaxStackSize(), 64);
+            final int amount = Math.min(stack.getCount(), limit - current.getCount());
+            if (amount <= 0 || slot == STONE && !stack.is(HANDSTONES) || !current.isEmpty() && !ItemStack.isSameItemSameComponents(current, stack)) return InteractionResult.SUCCESS;
+            final ItemStack added = stack.split(amount);
+            player.setItemInHand(hand, stack);
+            if (current.isEmpty()) slots.set(slot, added);
+            else current.grow(amount);
+            if (slot == STONE) updateStone();
+            syncClient();
+            return InteractionResult.SUCCESS;
+        }
+
+        private InteractionResult turnHandle()
+        {
+            if (slots.get(STONE).isEmpty() || slots.get(INPUT).isEmpty()) return InteractionResult.FAIL;
+            if (!(level instanceof ServerLevel server)) return InteractionResult.SUCCESS;
+            return rotation(server) == null && startGrinding(server) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+        }
+
+        /** Hoppers fill the grain and the stone from the sides, and take the result from below. */
+        net.fabricmc.fabric.api.transfer.v1.storage.Storage<net.fabricmc.fabric.api.transfer.v1.item.ItemVariant> storage(Direction side)
+        {
+            if (unresolved != null || side == Direction.UP || !(level instanceof ServerLevel)) return null;
+            final boolean in = side != Direction.DOWN, out = side == null || side == Direction.DOWN;
+            final var parts = new java.util.ArrayList<net.fabricmc.fabric.api.transfer.v1.item.base.SingleStackStorage>();
+            for (int index : in ? out ? new int[] {STONE, INPUT, OUTPUT} : new int[] {STONE, INPUT} : new int[] {OUTPUT})
+                parts.add(new net.fabricmc.fabric.api.transfer.v1.item.base.SingleStackStorage()
+                {
+                    @Override protected ItemStack getStack() { return slots.get(index); }
+                    @Override protected void setStack(ItemStack stack) { slots.set(index, stack); }
+                    @Override protected int getCapacity(net.fabricmc.fabric.api.transfer.v1.item.ItemVariant variant) { return index == STONE ? 1 : super.getCapacity(variant); }
+                    @Override protected boolean canInsert(net.fabricmc.fabric.api.transfer.v1.item.ItemVariant variant)
+                    { return in && index != OUTPUT && (index == STONE ? variant.toStack().is(HANDSTONES) : true); }
+                    @Override protected boolean canExtract(net.fabricmc.fabric.api.transfer.v1.item.ItemVariant variant) { return out && index == OUTPUT || side == null; }
+                    @Override protected void onFinalCommit() { if (index == STONE) updateStone(); syncClient(); }
+                });
+            return new net.fabricmc.fabric.api.transfer.v1.storage.base.CombinedStorage<>(parts);
         }
 
         private net.dries007.tfc.fabric.rotation.Rotation rotation(ServerLevel server)
@@ -257,12 +317,18 @@ final class PotteryQuern extends BaseEntityBlock
             return true;
         }
 
-        private void take(Player player, int slot)
+        private InteractionResult take(Player player, int slot)
         {
-            if (slots.get(slot).isEmpty()) return;
+            if (slots.get(slot).isEmpty()) return InteractionResult.PASS;
+            if (!(level instanceof ServerLevel)) return InteractionResult.SUCCESS;
             player.getInventory().placeItemBackInInventory(ContainerHelper.takeItem(slots, slot), Prediction.SERVER_ONLY);
-            if (slot == STONE) updateStone();
+            if (slot == STONE)
+            {
+                updateStone();
+                take(player, INPUT);
+            }
             syncClient();
+            return InteractionResult.SUCCESS;
         }
 
         private void updateStone()
@@ -273,6 +339,14 @@ final class PotteryQuern extends BaseEntityBlock
                 BlockState updated = current.setValue(HAS_HANDSTONE, !slots.get(STONE).isEmpty());
                 if (current != updated) level.setBlockAndUpdate(worldPosition, updated);
             }
+        }
+
+        private static void particles(ServerLevel level, BlockPos pos, ItemStack item, int count)
+        {
+            if (item.isEmpty()) return;
+            final var random = level.getRandom();
+            level.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, item.getItem()), pos.getX() + 0.5, pos.getY() + 0.875, pos.getZ() + 0.5, count,
+                (random.nextFloat() - random.nextFloat() * 0.5) / 2, random.nextDouble() / 4, (random.nextFloat() - random.nextFloat() * 0.5) / 2, 0.15);
         }
 
         private static void tick(Level level, BlockPos pos, BlockState state, QuernEntity quern)
@@ -288,17 +362,12 @@ final class PotteryQuern extends BaseEntityBlock
             }
             final ItemStack input = quern.slots.get(INPUT);
             final ItemStack stone = quern.slots.get(STONE);
-            if (level.getGameTime() % 3 == 0 && !input.isEmpty())
-            {
-                server.sendParticles(new ItemParticleOption(ParticleTypes.ITEM, input.getItem()),
-                    pos.getX() + 0.5, pos.getY() + 0.81, pos.getZ() + 0.5, 2, 0.2, 0.04, 0.2, 0.04);
-            }
+            if (!input.isEmpty()) particles(server, pos, input, 1);
             quern.remaining -= rotation == null ? 1f : rotation.positiveSpeed() * (MANUAL_TICKS / ((float) Math.PI * 2f));
             quern.setChanged();
             if (quern.remaining > 0) return;
             quern.remaining = 0;
-            if (input.isEmpty() || !stone.is(HANDSTONES)) return;
-            final ItemStack result = Pottery.grind(server, input);
+            final ItemStack result = input.isEmpty() ? ItemStack.EMPTY : Pottery.grind(server, input);
             if (!result.isEmpty())
             {
                 final ItemStack existing = quern.slots.get(OUTPUT);
@@ -312,9 +381,16 @@ final class PotteryQuern extends BaseEntityBlock
                 else Block.popResource(server, pos, result);
                 input.shrink(1);
             }
-            stone.hurtAndBreak(1, server, null, broken -> server.playSound(null, pos, SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 1f, 1f));
-            if (stone.isEmpty()) quern.updateStone();
-            server.playSound(null, pos, SoundEvents.ARMOR_STAND_FALL, SoundSource.BLOCKS, 0.8f, 1f);
+            DeviceSounds.play(server, pos, SoundEvents.ARMOR_STAND_FALL);
+            final ItemStack worn = stone.copy();
+            stone.hurtAndBreak(1, server, null, broken -> {});
+            if (stone.isEmpty())
+            {
+                DeviceSounds.vanilla(server, pos, "block.stone.break");
+                DeviceSounds.vanilla(server, pos, "entity.item.break");
+                particles(server, pos, worn, 15);
+                quern.updateStone();
+            }
             if (rotation != null) quern.startGrinding(server);
             quern.updateVisual(server, quern.rotation(server));
             quern.syncClient();

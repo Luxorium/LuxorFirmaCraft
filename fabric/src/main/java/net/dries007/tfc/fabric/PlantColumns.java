@@ -18,9 +18,9 @@ import net.minecraft.world.level.material.PushReaction;
 /** Source upward-growing fern, cycad, and reed columns. */
 final class PlantColumns
 {
-    private static Block.Properties properties(Block.Properties p, boolean solid)
+    static Block.Properties properties(Block.Properties p, boolean solid)
     {
-        p.noOcclusion().strength(0).randomTicks().sound(BlockSoundSets.WEEPING_VINES).pushReaction(PushReaction.POPPED);
+        p.mapColor(net.minecraft.world.level.material.MapColor.PLANT).dynamicShape().offsetType(net.minecraft.world.level.block.state.BlockBehaviour.OffsetType.XZ).noOcclusion().strength(0).randomTicks().sound(BlockSoundSets.WEEPING_VINES).pushReaction(PushReaction.POPPED);
         return solid ? p : p.noCollision();
     }
     private static boolean supported(LevelReader level, BlockPos pos, Block head, Block body)

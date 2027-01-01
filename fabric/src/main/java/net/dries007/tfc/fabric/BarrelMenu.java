@@ -94,7 +94,7 @@ final class BarrelMenu extends AbstractContainerMenu
         final ItemStack original = stack.copy();
         if (index < 3)
         {
-            if (!moveItemStackTo(stack, 3, slots.size(), true)) return ItemStack.EMPTY;
+            if (!moveItemStackTo(stack, 3, slots.size(), false)) return ItemStack.EMPTY;
         }
         else if (getSlot(0).mayPlace(stack))
         {

@@ -105,8 +105,8 @@ record Vegetation(String group) implements Feature
             .sound(BlockSoundSets.MANGROVE_ROOTS).noOcclusion().ignitedByLava()));
         for (String soil : List.of("entisol", "aridisol", "oxisol", "fluvisol", "andisol", "podzol", "alfisol", "mollisol"))
         {
-            LFC.block("rooted_dirt/" + soil, p -> new net.minecraft.world.level.block.Block(p.mapColor(MapColor.DIRT)
-                .strength(2f).sound(BlockSoundSets.ROOTED_DIRT)));
+            LFC.block("rooted_dirt/" + soil, p -> new SoilDirt.Rooted(p.mapColor(MapColor.DIRT)
+                .strength(2f).sound(BlockSoundSets.ROOTED_DIRT), soil));
             LFC.block("muddy_roots/" + soil, p -> new RotatedPillarBlock(p.mapColor(MapColor.DIRT)
                 .strength(4f).sound(BlockSoundSets.MUDDY_MANGROVE_ROOTS)));
         }
@@ -114,9 +114,9 @@ record Vegetation(String group) implements Feature
             final String path = entry.getKey(), kind = entry.getValue().getAsString();
             final var block = switch (kind)
             {
-                case "SHORT_GRASS" -> LFC.block(path, WildPlant.Grass::new);
-                case "BEACH_GRASS" -> LFC.block(path, WildPlant.BeachGrass::new);
-                case "TALL_GRASS" -> LFC.block(path, WildPlant.TallGrass::new);
+                case "SHORT_GRASS" -> LFC.block(path, p -> new WildPlant.Grass(xz(p)));
+                case "BEACH_GRASS" -> LFC.block(path, p -> new WildPlant.BeachGrass(xz(p)));
+                case "TALL_GRASS" -> LFC.block(path, p -> new WildPlant.TallGrass(xz(p)));
                 case "FLOWERBED" -> LFC.block(path, WildPlant.Flowerbed::new);
                 case "CREEPING" -> LFC.block(path, WildPlant.Creeping::new);
                 case "CREEPING_STONE" -> LFC.block(path, p -> new WildPlant.Creeping(p, true));
@@ -126,7 +126,7 @@ record Vegetation(String group) implements Feature
                 case "PASSABLE_CACTUS" -> LFC.block(path, p -> new PlantExtras.Cactus(p, false));
                 case "CACTUSBED" -> LFC.block(path, PlantExtras.CactusBed::new);
                 case "EPIPHYTE" -> LFC.block(path, PlantExtras.WallPlant::new);
-                case "PERCHED_EPIPHYTE" -> LFC.block(path, PlantExtras.Perched::new);
+                case "PERCHED_EPIPHYTE" -> LFC.block(path, p -> new PlantExtras.Perched(xz(p)));
                 case "TWISTING_SOLID_TOP" -> LFC.block(path, p -> new PlantColumns.Head(p, path.substring(6), true, 2, 5));
                 case "TWISTING_SOLID" -> LFC.blockOnly(path, p -> new PlantColumns.Body(p, path.substring(6).replaceFirst("_plant$", ""), true));
                 case "TWISTING_TOP", "TWISTING_TOP_SHORT" -> LFC.block(path, p -> new PlantColumns.Head(p, path.substring(6), false, kind.equals("TWISTING_TOP") ? 4 : 2, kind.equals("TWISTING_TOP") ? 8 : 4));
@@ -139,10 +139,13 @@ record Vegetation(String group) implements Feature
                 case "VINE" -> LFC.block(path, PlantVines::new);
                 case "WEEPING_TOP" -> LFC.block(path, p -> new PlantExtras.VineHead(p, path.substring(6)));
                 case "WEEPING" -> LFC.blockOnly(path, p -> new PlantExtras.VineBody(p, path.substring(6).replaceFirst("_plant$", "")));
-                case "DRY", "DEAD_BUSH" -> LFC.block(path, WildPlant.Dry::new);
-                default -> LFC.block(path, p -> new WildPlant(p.replaceable(), null));
+                case "DRY", "DEAD_BUSH" -> LFC.block(path, p -> new WildPlant.Dry(xz(p)));
+                default -> LFC.block(path, p -> new WildPlant(xz(p).replaceable(), null));
             };
-            FlammableBlockRegistry.getDefaultInstance().add(block, 30, 60);
+            // Golden bamboo copies vanilla's properties in TFC and does not catch fire itself.
+            if (!kind.startsWith("BAMBOO")) FlammableBlockRegistry.getDefaultInstance().add(block, 30, 60);
+            if (kind.endsWith("CACTUS") || kind.equals("BRANCHING_CACTUS_TOP"))
+                net.fabricmc.fabric.api.registry.LandPathTypeRegistry.register(block, net.minecraft.world.level.pathfinder.PathType.DAMAGING, null);
         });
         PlantPots.register();
         ForestTrees.load(data);
@@ -173,6 +176,9 @@ record Vegetation(String group) implements Feature
         Registry.register(BuiltInRegistries.FEATURE_TYPE, LFC.id("vegetation"), CODEC);
     }
 
+    /** TFC shifts these plants sideways a little so that they do not stand in a grid. */
+    static net.minecraft.world.level.block.state.BlockBehaviour.Properties xz(net.minecraft.world.level.block.state.BlockBehaviour.Properties p)
+    { return p.offsetType(net.minecraft.world.level.block.state.BlockBehaviour.OffsetType.XZ); }
     @Override public MapCodec<Vegetation> codec() { return CODEC; }
 
     static final class Site

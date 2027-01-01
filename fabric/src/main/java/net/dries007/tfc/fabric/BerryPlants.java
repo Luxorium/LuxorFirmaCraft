@@ -49,6 +49,7 @@ final class BerryPlants
     static final List<String> SPREADING = List.of("blackberry", "blueberry", "elderberry", "raspberry");
     static final List<String> TREES = List.of("cherry", "green_apple", "lemon", "olive", "orange", "peach", "plum", "red_apple");
     static final List<String> STATIONARY = List.of("snowberry", "bunchberry", "gooseberry", "cloudberry", "strawberry", "wintergreen_berry", "cranberry");
+    private static final net.minecraft.tags.TagKey<Block> THORNY = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK, LFC.id("thorny_bushes"));
     private static final net.minecraft.tags.TagKey<Block> BUSH_GROUND = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK, LFC.id("bush_plantable_on"));
     static final net.minecraft.tags.TagKey<Block> SPREADING_BUSHES = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK, LFC.id("spreading_bushes"));
     static final IntegerProperty STAGE = IntegerProperty.create("stage", 0, 2);
@@ -89,6 +90,8 @@ final class BerryPlants
         BerryTickCounter.support(deadBush);
         BerryTickCounter.support(deadCane);
         BerryTickCounter.register();
+        for (String thorny : List.of("raspberry", "blackberry"))
+            net.fabricmc.fabric.api.registry.LandPathTypeRegistry.register(LFC.block("plant/" + thorny + "_bush"), net.minecraft.world.level.pathfinder.PathType.DAMAGING, null);
         berryType = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, LFC.id("berry_bush"),
             FabricBlockEntityTypeBuilder.create((pos, state) -> new BerryData(berryType, pos, state), berries.toArray(Block[]::new)).build());
         branchType = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE, LFC.id("tick_counting_branch"),
@@ -131,7 +134,7 @@ final class BerryPlants
     static boolean isBush(String name) { return SPREADING.contains(name) || STATIONARY.contains(name); }
     static boolean isTree(String name) { return TREES.contains(name) || name.equals("banana"); }
 
-    private static Life season(String name, CalendarDate date, BlockPos pos)
+    static Life season(String name, CalendarDate date, BlockPos pos)
     {
         final int month = date.localMonth(pos.getZ()).getValue() - 1;
         return switch (months(name).charAt(month)) { case 'h' -> Life.HEALTHY; case 'f' -> Life.FLOWERING; case 'r' -> Life.FRUITING; default -> Life.DORMANT; };
@@ -197,7 +200,7 @@ final class BerryPlants
         {
             player.getInventory().placeItemBackInInventory(new ItemStack(LFC.item("food/" + name)), net.minecraft.util.Prediction.SERVER_ONLY);
             picked(server, pos, state);
-            level.playSound(null, pos, SoundEvents.SWEET_BERRY_BUSH_PICK_BERRIES, SoundSource.PLAYERS, 1, 1);
+            level.playSound(null, pos, SoundEvents.SWEET_BERRY_BUSH_PICK_BERRIES, SoundSource.PLAYERS, 1, server.getRandom().nextFloat() + 1f);
         }
         return InteractionResult.SUCCESS;
     }
@@ -213,7 +216,7 @@ final class BerryPlants
         final boolean cane;
         Bush(Properties properties, String name, boolean cane)
         {
-            super(properties.noCollision().noOcclusion().strength(0.2f).sound(BlockSoundSets.GRASS).randomTicks());
+            super(properties.noCollision().noOcclusion().mapColor(net.minecraft.world.level.material.MapColor.PLANT).strength(0.6f).sound(BlockSoundSets.SWEET_BERRY_BUSH).randomTicks());
             this.name = name; this.cane = cane;
             BlockState initial = defaultBlockState().setValue(LIFE, Life.HEALTHY).setValue(STAGE, 0);
             registerDefaultState(cane ? initial.setValue(FACING, Direction.NORTH) : initial);
@@ -259,9 +262,17 @@ final class BerryPlants
         }
         @Override public BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext context)
         {
-            if (STATIONARY.contains(name) && context.getLevel() instanceof ServerLevel server)
+            if (context.getLevel() instanceof ServerLevel server)
                 return defaultBlockState().setValue(LIFE, season(name, server, context.getClickedPos()) == Life.DORMANT ? Life.DORMANT : Life.HEALTHY);
             return defaultBlockState();
+        }
+        @Override public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData)
+        { return cane ? new ItemStack(LFC.block("plant/" + name + "_bush")) : super.getCloneItemStack(level, pos, state, includeData); }
+        @Override protected void entityInside(BlockState state, Level level, BlockPos pos, net.minecraft.world.entity.Entity entity,
+            net.minecraft.world.entity.InsideBlockEffectApplier effects, boolean inside)
+        {
+            if (level instanceof ServerLevel server && state.is(THORNY) && !(entity instanceof net.minecraft.world.entity.item.ItemEntity))
+                entity.hurtServer(server, server.damageSources().sweetBerryBush(), 0.5f);
         }
         @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) { return pick(state, level, pos, player, name); }
         @Override protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) { return pick(state, level, pos, player, name); }
@@ -279,7 +290,6 @@ final class BerryPlants
                 BlockState dead = LFC.block(cane ? "plant/dead_cane" : "plant/dead_berry_bush").defaultBlockState().setValue(STAGE, state.getValue(STAGE));
                 if (cane) dead = dead.setValue(FACING, state.getValue(FACING));
                 level.setBlockAndUpdate(pos, dead);
-                if (level.getBlockEntity(pos) instanceof BerryTickCounter counter) counter.reset(level);
                 return;
             }
             if (this instanceof CranberryBush && state.getValue(CranberryBush.FLUID) == GroundFluidBlock.Content.EMPTY)
@@ -330,7 +340,7 @@ final class BerryPlants
                 {
                     int maxHeight = switch (name) { case "blackberry" -> 4; case "blueberry" -> 2; default -> 3; };
                     int height = 1;
-                    while (height < maxHeight && level.getBlockState(pos.below(height)).getBlock() instanceof Bush) height++;
+                    while (height < maxHeight && level.getBlockState(pos.below(height)).is(SPREADING_BUSHES)) height++;
                     BlockPos above = pos.above();
                     if (height < maxHeight && level.isEmptyBlock(above))
                     {
@@ -353,13 +363,13 @@ final class BerryPlants
                 {
                     for (int tries = 0; tries < 3; tries++)
                     {
-                        BlockPos target = pos.offset(random.nextInt(3) - random.nextInt(3), random.nextInt(2) - random.nextInt(2), random.nextInt(3) - random.nextInt(3));
+                        BlockPos target = pos.offset(random.nextInt(3) - random.nextInt(3), 0, random.nextInt(3) - random.nextInt(3));
                         BlockState childState = defaultBlockState().setValue(LIFE, Life.HEALTHY);
                         if (this instanceof CranberryBush)
                         {
                             final BlockState current=level.getBlockState(target);
                             final var fluid=GroundFluidBlock.Content.of(current.getFluidState());
-                            if (fluid==null || (fluid!=GroundFluidBlock.Content.EMPTY && !fluid.fresh()) || !ForestTrees.worldgenReplaceable(current)) continue;
+                            if (fluid==null || (fluid!=GroundFluidBlock.Content.EMPTY && !fluid.fresh()) || !current.isAir() && !current.is(current.getFluidState().createLegacyBlock().getBlock())) continue;
                             childState=childState.setValue(CranberryBush.FLUID,fluid);
                         }
                         else if (!level.isEmptyBlock(target)) continue;

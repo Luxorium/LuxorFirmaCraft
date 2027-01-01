@@ -6,6 +6,8 @@
 
 package net.dries007.tfc.fabric;
 
+import java.util.List;
+import net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry;
 import net.fabricmc.fabric.api.client.render.fluid.v1.FluidRenderingRegistry;
 import net.minecraft.client.color.block.BlockTintSources;
 import net.minecraft.client.renderer.block.FluidModel;
@@ -21,6 +23,8 @@ public final class RiverColors
         FluidRenderingRegistry.register(RiverWater.RIVER, water);
         FluidRenderingRegistry.register(RiverWater.SALT, water);
         FluidRenderingRegistry.register(RiverWater.FLOWING_SALT, water);
+        // Distant Horizons and other mods look up the color of the block instead of the fluid, as vanilla water has both.
+        BlockColorRegistry.register(List.of(BlockTintSources.water()), RiverWater.RIVER_BLOCK, RiverWater.SALT_BLOCK);
     }
 
     private static Material material(String name)

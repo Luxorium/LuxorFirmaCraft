@@ -4,6 +4,7 @@ package net.dries007.tfc.fabric;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -18,6 +19,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.pathfinder.PathComputationType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -69,7 +71,23 @@ final class ForgePile extends Block
     }
     @Override protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
         Direction direction, BlockPos neighborPos, BlockState neighbor, RandomSource random)
-    { return direction == Direction.DOWN && !state.canSurvive(level, pos) ? Blocks.AIR.defaultBlockState() : state; }
+    {
+        // A pile on top of a smaller one falls into it
+        if (direction == Direction.DOWN && level instanceof ServerLevel server && neighbor.getBlock() instanceof ForgePile && server.getBlockState(neighborPos) == neighbor)
+        {
+            final int here = state.getValue(LAYERS), under = neighbor.getValue(LAYERS);
+            if (under < 8)
+            {
+                server.setBlock(neighborPos, neighbor.setValue(LAYERS, Math.min(8, here + under)), UPDATE_ALL);
+                if (here + under > 8) return state.setValue(LAYERS, here + under - 8);
+                server.destroyBlock(pos, false);
+                return Blocks.AIR.defaultBlockState();
+            }
+        }
+        return direction == Direction.DOWN && !state.canSurvive(level, pos) ? Blocks.AIR.defaultBlockState() : state;
+    }
+    @Override public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state, boolean includeData) { return new ItemStack(Items.CHARCOAL); }
+    @Override protected boolean isPathfindable(BlockState state, PathComputationType type) { return type == PathComputationType.LAND && state.getValue(LAYERS) < 5; }
     @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
     { return box(0, 0, 0, 16, state.getValue(LAYERS) * 2, 16); }
     @Override protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)

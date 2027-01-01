@@ -58,6 +58,12 @@ final class WoodToolRack extends Block implements EntityBlock, WoodWater
     @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state) { return new WoodStorageData(type,pos,state); }
     @Override public BlockState getStateForPlacement(BlockPlaceContext context)
     {
+        if(!context.replacingClickedOnBlock())
+        {
+            // A rack does not go on the front of the same kind of rack
+            BlockState attached=context.getLevel().getBlockState(context.getClickedPos().relative(context.getClickedFace().getOpposite()));
+            if(attached.is(this) && attached.getValue(FACING)==context.getClickedFace()) return null;
+        }
         for(Direction direction:context.getNearestLookingDirections()) if(direction.getAxis().isHorizontal())
         {
             BlockState state=defaultBlockState().setValue(FACING,direction.getOpposite()).setValue(FLUID,WoodWater.of(context.getLevel().getFluidState(context.getClickedPos())));
@@ -90,7 +96,7 @@ final class WoodToolRack extends Block implements EntityBlock, WoodWater
         boolean insert=held.is(TOOLS); ItemStack old=data.items.get(slot);
         if(!insert && old.isEmpty()) return InteractionResult.PASS;
         if (insert) TFCSounds.TOOL_RACK_PLACE.play(level, pos);
-        data.items.set(slot,insert ? held.consumeAndReturn(1,player) : ItemStack.EMPTY);
+        data.items.set(slot,insert ? held.split(1) : ItemStack.EMPTY);
         if(!old.isEmpty()) player.getInventory().placeItemBackInInventory(old,Prediction.SERVER_ONLY);
         data.changed(); return InteractionResult.SUCCESS;
     }

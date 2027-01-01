@@ -88,7 +88,7 @@ final class MarineVegetation
 
     private abstract static class SaltPlant extends Block implements LiquidBlockContainer, BucketPickup
     {
-        SaltPlant(Properties p) { super(p.mapColor(MapColor.PLANT).strength(0).sound(BlockSoundSets.GRASS).noCollision().noOcclusion().pushReaction(PushReaction.POPPED).randomTicks()); }
+        SaltPlant(Properties p) { super(p.mapColor(MapColor.PLANT).strength(1).sound(BlockSoundSets.WET_GRASS).noCollision().noOcclusion().pushReaction(PushReaction.POPPED).randomTicks()); }
         @Override protected FluidState getFluidState(BlockState state) { return state.getValue(SALT).state(); }
         @Override public boolean canPlaceLiquid(LivingEntity e, BlockGetter l, BlockPos p, BlockState s, FluidState fluid)
         { return s.getValue(SALT) == GroundFluidBlock.Content.EMPTY && fluid.isSource() && fluid.getType() == RiverWater.SALT; }

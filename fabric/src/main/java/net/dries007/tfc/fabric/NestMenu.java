@@ -54,7 +54,7 @@ final class NestMenu extends AbstractContainerMenu
         if (!stillValid(player) || index<0 || index>=slots.size()) return ItemStack.EMPTY;
         Slot slot=getSlot(index); ItemStack stack=slot.getItem(); if (stack.isEmpty()) return ItemStack.EMPTY;
         ItemStack original=stack.copy();
-        if (index<4) { if (!moveItemStackTo(stack,4,slots.size(),true)) return ItemStack.EMPTY; }
+        if (index<4) { if (!moveItemStackTo(stack,4,slots.size(),false)) return ItemStack.EMPTY; }
         else
         {
             // Vanilla stops after the first empty slot. A nest has four single-item

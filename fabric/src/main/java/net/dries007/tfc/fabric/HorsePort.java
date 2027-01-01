@@ -37,11 +37,16 @@ final class HorsePort extends Horse implements EquineMount {
     @Override public EquineData tfcAnimal(){return data;}
     @Override public void syncTraits(){entityData.set(SEX,data.male);entityData.set(FAMILIARITY,data.familiarity);}
     @Override public void onSyncedDataUpdated(net.minecraft.network.syncher.EntityDataAccessor<?> key){super.onSyncedDataUpdated(key);if(data!=null){if(key.equals(SEX))data.male=entityData.get(SEX);else if(key.equals(FAMILIARITY))data.familiarity=entityData.get(FAMILIARITY);}}
+    /** Trust makes an animal tame here, not staying on its back. */
+    @Override public boolean isTamed(){return data==null?super.isTamed():data.familiarity>.15f;}
+    @Override public float getWalkTargetValue(net.minecraft.core.BlockPos pos,net.minecraft.world.level.LevelReader level){return level.getBlockState(pos.below()).is(VanillaWildlife.block("bush_plantable_on"))?10:level.getPathfindingCostFromLightLevels(pos);}
+    @Override public boolean isInWall(){return !level().isClientSide()&&super.isInWall();}
+    @Override protected void pushEntities(){if(!level().isClientSide())super.pushEntities();}
     @Override public boolean canAgeUp(){return false;}
     @Override public boolean removeWhenFarAway(double distance){return false;}
     @Override protected void registerGoals(){
         super.registerGoals();goalSelector.removeAllGoals(goal->goal instanceof net.minecraft.world.entity.ai.goal.TemptGoal);
-        goalSelector.addGoal(3,new net.minecraft.world.entity.ai.goal.TemptGoal(this,1.25,this::isFood,false));
+        goalSelector.addGoal(3,new net.minecraft.world.entity.ai.goal.TemptGoal(this,1.25,stack->data.tempting(stack),false));
         var predators=TagKey.create(Registries.ENTITY_TYPE,LFC.id("land_predators"));
         goalSelector.addGoal(5,new net.minecraft.world.entity.ai.goal.AvoidEntityGoal<>(this,net.minecraft.world.entity.PathfinderMob.class,8f,1.6,1.4,e->e.getType().builtInRegistryHolder().is(predators)));
     }

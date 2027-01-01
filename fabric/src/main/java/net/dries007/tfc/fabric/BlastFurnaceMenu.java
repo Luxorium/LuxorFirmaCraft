@@ -45,7 +45,7 @@ final class BlastFurnaceMenu extends AbstractContainerMenu
     {
         if(!stillValid(p) || index<0 || index>=slots.size()) return ItemStack.EMPTY;
         Slot slot=getSlot(index); ItemStack stack=slot.getItem(); if(stack.isEmpty()) return ItemStack.EMPTY; ItemStack copy=stack.copy();
-        if(index==0 ? !moveItemStackTo(stack,1,slots.size(),true) : !getSlot(0).mayPlace(stack) || !moveItemStackTo(stack,0,1,false)) return ItemStack.EMPTY;
+        if(index==0 ? !moveItemStackTo(stack,1,slots.size(),false) : !getSlot(0).mayPlace(stack) || !moveItemStackTo(stack,0,1,false)) return ItemStack.EMPTY;
         if(stack.isEmpty()) slot.set(ItemStack.EMPTY); else slot.setChanged(); slot.onTake(p,stack); return copy;
     }
 }

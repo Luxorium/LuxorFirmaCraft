@@ -78,24 +78,28 @@ final class PetAnimal extends LivestockAnimal implements OwnableEntity
         }
     }
     PetAnimal(EntityType<? extends PetAnimal> type,Level level) { super(type,level); getNavigation().setCanFloat(true); }
-    String species() { return BuiltInRegistries.ENTITY_TYPE.getKey(getType()).getPath(); }
+    @Override String species() { return BuiltInRegistries.ENTITY_TYPE.getKey(getType()).getPath(); }
     @Override public net.minecraft.world.entity.SpawnGroupData finalizeSpawn(net.minecraft.world.level.ServerLevelAccessor world, net.minecraft.world.DifficultyInstance difficulty, EntitySpawnReason reason, net.minecraft.world.entity.SpawnGroupData group)
     {
         var result=super.finalizeSpawn(world,difficulty,reason,group);
         if(species().equals("cat") && reason!=EntitySpawnReason.BREEDING)
         {
-            String[] defaults={"tabby","black","red","siamese","british_shorthair","calico","persian","ragdoll","white","jellie"};
-            var id=net.minecraft.resources.Identifier.withDefaultNamespace(defaults[random.nextInt(defaults.length)]);
+            // Every kind of cat can appear under a full moon, and the black one lives in swamp huts.
+            final boolean hut=world.getLevel().structureManager().getStructureWithPieceAt(blockPosition(),net.minecraft.tags.StructureTags.CATS_SPAWN_AS_BLACK)!=null;
+            String[] defaults={"tabby","black","red","siamese","british_shorthair","calico","persian","ragdoll","white","jellie","all_black"};
+            var id=net.minecraft.resources.Identifier.withDefaultNamespace(hut?"all_black":defaults[random.nextInt(defaults.length-(fullMoon(world.getLevel())?0:1))]);
+            if(hut)setPersistenceRequired();
             world.getLevel().registryAccess().lookupOrThrow(Registries.CAT_VARIANT).get(ResourceKey.create(Registries.CAT_VARIANT,id))
                 .ifPresent(holder->entityData.set(VARIANT,id.toString()));
         }
         return result;
     }
+    private static boolean fullMoon(ServerLevel level) { return Math.floorMod(Math.floorDiv(CalendarSystem.now(level).ticks(),CalendarDate.DAY),8)==0; }
     @Override int adulthoodDays() { return 50; }
     @Override int elderlyUses() { return 60; }
     @Override boolean eatsRotten() { return species().equals("dog"); }
-    @Override public boolean isFood(ItemStack stack) { return stack.is(TagKey.create(Registries.ITEM,LFC.id(species()+"_food"))); }
-    @Override protected void registerGoals() {} // Brain activities own movement and combat.
+    @Override boolean readyToMate(long now) { return pregnant<=0 && super.readyToMate(now); }
+    @Override void describe(Player player) { if(fertilized&&!male())player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.tooltip.animal.pregnant",getName())); }
     @Override protected Brain<?> makeBrain(Brain.Packed packed) { return PetBrain.make(this,packed); }
     @SuppressWarnings("unchecked") @Override public Brain<PetAnimal> getBrain() { return (Brain<PetAnimal>)super.getBrain(); }
     @Override protected void defineSynchedData(SynchedEntityData.Builder b)
@@ -107,9 +111,13 @@ final class PetAnimal extends LivestockAnimal implements OwnableEntity
     boolean sitting() { return (entityData.get(FLAGS)&4)!=0; }
     boolean sleeping() { return (entityData.get(FLAGS)&1)!=0; }
     @Override public boolean isSleeping() { return sleeping(); }
+    private float interest,oldInterest;
+    /** A sitting dog tilts its head at its owner. */
+    float headRoll(float partial) { return net.minecraft.util.Mth.lerp(partial,oldInterest,interest)*.15f*(float)Math.PI; }
     @Override public void tick()
     {
         super.tick();
+        if(level().isClientSide()) { oldInterest=interest;interest+=.4f*(((entityData.get(FLAGS)&8)!=0?1:0)-interest); }
         if (level().isClientSide() && isSleeping() && getRandom().nextInt(10)==0) level().addParticle(Particles.SLEEP,getX(),getY()+getEyeHeight(),getZ(),.01,.05,.01);
     }
     void flags(int mask,boolean value) { byte flags=entityData.get(FLAGS);entityData.set(FLAGS,(byte)(value?flags|mask:flags&~mask)); }
@@ -124,7 +132,7 @@ final class PetAnimal extends LivestockAnimal implements OwnableEntity
     }
     Optional<? extends LivingEntity> attackTarget()
     {
-        if(getHealth()<5 || isOnFire())return Optional.empty();
+        if(frightened())return Optional.empty();
         if(getOwner() instanceof ServerPlayer owner)
         {
             LivingEntity target=owner.getLastHurtByMob();
@@ -132,13 +140,23 @@ final class PetAnimal extends LivestockAnimal implements OwnableEntity
             target=owner.getLastHurtMob();
             if(target!=null&&canAttack(target)&&owner.tickCount<owner.getLastHurtMobTimestamp()+120)return Optional.of(target);
         }
-        return getBrain().getMemory(MemoryModuleType.HURT_BY_ENTITY).filter(this::canAttack);
+        return getBrain().getMemory(MemoryModuleType.HURT_BY_ENTITY);
     }
+    /** At home only pests and attackers are fought. */
+    Optional<? extends LivingEntity> unwantedTarget()
+    {
+        if(frightened())return Optional.empty();
+        final var attacker=getBrain().getMemory(MemoryModuleType.HURT_BY_ENTITY);
+        return attacker.isPresent()?attacker:getBrain().getMemory(MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES).flatMap(near->near.findClosest(e->e instanceof PestAnimal));
+    }
+    boolean frightened() { return getHealth()<5||isOnFire(); }
+    void refresh() { refresh=true; }
     void receiveCommand(ServerPlayer player,Command requested)
     {
         if(!isOwnedBy(player)) { player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.pet.not_owner"));return; }
         if(requested==Command.SIT && (getHealth()<5 || species().equals("cat")&&random.nextFloat()<.1f))
         { player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.pet.will_not_listen"));return; }
+        if(species().equals("cat"))SoundEvents.CAT_SOUNDS.get(CatSoundVariants.SoundSet.CLASSIC).adultSounds().purreowSound().ifPresent(sound->playSound(sound.value(),getSoundVolume(),getVoicePitch()));
         flags(1,false); flags(4,requested==Command.SIT);
         if(requested==Command.HOME)
         { getBrain().setMemory(MemoryModuleType.HOME,GlobalPos.of(level().dimension(),player.blockPosition())); requested=Command.RELAX; }
@@ -146,35 +164,33 @@ final class PetAnimal extends LivestockAnimal implements OwnableEntity
         else getBrain().eraseMemory(PetBrain.SIT_TIME);
         command=requested; refresh=true;
     }
-    @Override protected void customServerAiStep(ServerLevel server)
+    @Override void tickBrain(ServerLevel server)
     {
-        super.customServerAiStep(server); Brain<PetAnimal> brain=getBrain();
+        Brain<PetAnimal> brain=getBrain();
         if(refresh)
         {
-            var activity=switch(command){case SIT -> PetBrain.SIT;case FOLLOW -> PetBrain.FOLLOW;case HUNT -> PetBrain.HUNT;default -> brain.hasMemoryValue(MemoryModuleType.HOME)?PetBrain.HOME:net.minecraft.world.entity.schedule.Activity.IDLE;};
-            brain.setActiveActivityIfPossible(activity);refresh=false;
+            brain.setActiveActivityIfPossible(switch(command){case SIT -> PetBrain.SIT;case FOLLOW -> PetBrain.FOLLOW;case HUNT -> PetBrain.HUNT;default -> PetBrain.HOME;});
+            refresh=false;
         }
-        if(brain.hasMemoryValue(MemoryModuleType.ATTACK_TARGET))brain.setActiveActivityIfPossible(net.minecraft.world.entity.schedule.Activity.FIGHT);
-        else if(brain.isActive(net.minecraft.world.entity.schedule.Activity.FIGHT))refresh=true;
         brain.tick(server,this);
-        if(tickCount%20==0)
-        {
-            long now=CalendarSystem.playerTicks(server);
-            if(sitting() && (getHealth()<5 || isOnFire() || brain.hasMemoryValue(MemoryModuleType.HURT_BY_ENTITY) || brain.getMemory(PetBrain.SIT_TIME).filter(time->now>time+2000).isPresent()))
-            { flags(4,false);command=Command.RELAX;refresh=true; }
-            if(brain.isActive(PetBrain.HOME))
-            {
-                if(brain.getMemory(MemoryModuleType.LAST_SLEPT).filter(time->now>time+12000).isPresent())brain.setActiveActivityIfPossible(net.minecraft.world.entity.schedule.Activity.REST);
-                else if(!brain.hasMemoryValue(MemoryModuleType.LAST_SLEPT))brain.setMemory(MemoryModuleType.LAST_SLEPT,0L);
-            }
-            if(sleeping() && (getHealth()<5 || isOnFire() || brain.hasMemoryValue(MemoryModuleType.HURT_BY_ENTITY) || brain.getMemory(MemoryModuleType.LAST_SLEPT).filter(time->now>time+2000).isPresent()))
-            { flags(1,false);command=Command.RELAX;refresh=true; }
-            if((command==Command.FOLLOW||command==Command.HUNT) && getOwner()==null) { command=Command.RELAX;refresh=true; }
-            if(!male() && pregnant>0 && fertilized && CalendarSystem.now(server).totalDays()>=pregnant+19) birth(server);
-            if(male() && tickCount%200==0 && readyToMate(now))
-                server.getEntitiesOfClass(PetAnimal.class,getBoundingBox().inflate(8),p->p.getType()==getType()&&!p.male()&&p.readyToMate(now)&&p.pregnant<=0)
-                    .stream().min(java.util.Comparator.comparingDouble(this::distanceToSqr)).ifPresent(mate->{ if(distanceToSqr(mate)<9) {mate.getBreedOffspring(server,this);mate.mated=mated=now;} else getNavigation().moveTo(mate,1); });
-        }
+        PetBrain.update(this,server,tickCount%20==0);
+        if(tickCount%20==0 && !male() && pregnant>0 && fertilized && CalendarSystem.now(server).totalDays()>=pregnant+19) birth(server);
+    }
+    void relax(boolean home)
+    {
+        flags(4,false);flags(1,false);command=Command.RELAX;
+        getBrain().setActiveActivityIfPossible(home?PetBrain.HOME:net.minecraft.world.entity.schedule.Activity.IDLE);
+    }
+    void startFleeing(LivingEntity from)
+    {
+        if(sitting())command=Command.RELAX;
+        flags(4,false);flags(1,false);LivestockBrain.flee(this,from);
+    }
+    @Override public void die(DamageSource source)
+    {
+        final var message=getCombatTracker().getDeathMessage();
+        super.die(source);
+        if(dead && level() instanceof ServerLevel server && getOwner() instanceof ServerPlayer owner && server.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.SHOW_DEATH_MESSAGES))owner.sendSystemMessage(message);
     }
     @Override public AgeableMob getBreedOffspring(ServerLevel server,AgeableMob other)
     {
@@ -193,7 +209,7 @@ final class PetAnimal extends LivestockAnimal implements OwnableEntity
     private PetAnimal baby(ServerLevel server)
     {
         PetAnimal baby=TYPES.get(species()).create(server,EntitySpawnReason.BREEDING); if(baby==null)return null;
-        baby.setMale(random.nextBoolean());baby.setBirthTick(CalendarSystem.playerTicks(server));baby.setBaby(true);baby.setFamiliarity(familiarity()<.9f?familiarity()/2:familiarity()*.9f);
+        baby.bornTo(this,CalendarSystem.playerTicks(server));
         if(genes!=null)
         {
             baby.setGeneticSize(genes.getBooleanOr("runt",false)?1:(int)Math.floor(genes.getIntOr("size",16)/2.0+random.nextInt(7)-3));
@@ -214,8 +230,9 @@ final class PetAnimal extends LivestockAnimal implements OwnableEntity
         if(color!=null && color!=collar()) { if(level() instanceof ServerLevel){entityData.set(COLOR,color.getId());if(!player.getAbilities().instabuild)held.shrink(1);}return InteractionResult.SUCCESS; }
         if(held.isEmpty()&&player.isShiftKeyDown()&&isOwnedBy(player)&&!isOnFire())
         { if(level().isClientSide()&&CLIENT_OPEN!=null)CLIENT_OPEN.accept(this);return InteractionResult.SUCCESS; }
-        if(level() instanceof ServerLevel server && ownerId()==null && isFood(held) && hungry(CalendarSystem.playerTicks(server)) && (eatsRotten()||!Survival.isRotten(server,held)) && familiarity()+.06f>.15f)
-        { ownerId(player.getUUID()); server.broadcastEntityEvent(this,(byte)7); }
+        if(level() instanceof ServerLevel server && ownerId()==null && isFood(held) && hungry(CalendarSystem.playerTicks(server)) && familiarity()+.06f>.15f)
+        { ownerId(player.getUUID()); server.sendParticles(net.minecraft.core.particles.ParticleTypes.HEART,getRandomX(1),getRandomY()+.5,getRandomZ(1),7,random.nextGaussian()*.02,random.nextGaussian()*.02,random.nextGaussian()*.02,1);
+            if(player instanceof ServerPlayer tamer)net.minecraft.advancements.triggers.CriteriaTriggers.TAME_ANIMAL.trigger(tamer,this); }
         return super.mobInteract(player,hand);
     }
     @Override protected void addAdditionalSaveData(ValueOutput out)

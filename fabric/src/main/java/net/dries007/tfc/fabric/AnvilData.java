@@ -4,6 +4,12 @@ package net.dries007.tfc.fabric;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
+import net.fabricmc.fabric.api.transfer.v1.item.base.SingleStackStorage;
+import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
+import net.fabricmc.fabric.api.transfer.v1.storage.base.CombinedStorage;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.particles.ParticleTypes;
@@ -204,26 +210,61 @@ final class AnvilData extends BlockEntity
         return true;
     }
 
-    boolean weld(ServerPlayer player)
+    /** Success when welded, fail when the inputs match a recipe that cannot be welded now, and pass otherwise. */
+    InteractionResult weld(ServerPlayer player, boolean inWorld)
     {
-        if (!(level instanceof ServerLevel server) || reserved(MAIN) || reserved(SECOND) || reserved(FLUX)) return false;
+        if (!(level instanceof ServerLevel server) || reserved(MAIN) || reserved(SECOND) || reserved(FLUX)) return InteractionResult.PASS;
         ItemStack left = inventory.getItem(MAIN), right = inventory.getItem(SECOND);
-        if (left.isEmpty() || right.isEmpty()) return false;
+        if (left.isEmpty() || right.isEmpty()) return InteractionResult.PASS;
         var input = new WeldingRecipe.Input(left, right);
         var holder = server.recipeAccess().getRecipeFor(WeldingRecipe.TYPE, input, server).orElse(null);
-        if (holder == null) return false;
+        if (holder == null) return InteractionResult.PASS;
         WeldingRecipe recipe = holder.value();
-        if (tier() < recipe.tier()) { player.sendSystemMessage(Component.translatable("tfc.tooltip.anvil_is_too_low_tier_to_weld")); return false; }
-        if (!hotEnough(server, left, true) || !hotEnough(server, right, true)) { player.sendSystemMessage(Component.translatable("tfc.tooltip.not_hot_enough_to_weld")); return false; }
-        if (!inventory.getItem(FLUX).is(AnvilBlock.FLUX)) { player.sendSystemMessage(Component.translatable("tfc.tooltip.no_flux_to_weld")); return false; }
+        if (tier() < recipe.tier()) { player.sendSystemMessage(Component.translatable("tfc.tooltip.anvil_is_too_low_tier_to_weld")); return InteractionResult.FAIL; }
+        if (!hotEnough(server, left, true) || !hotEnough(server, right, true)) { player.sendSystemMessage(Component.translatable("tfc.tooltip.not_hot_enough_to_weld")); return InteractionResult.FAIL; }
+        if (!inventory.getItem(FLUX).is(AnvilBlock.FLUX)) { player.sendSystemMessage(Component.translatable("tfc.tooltip.no_flux_to_weld")); return InteractionResult.FAIL; }
         ItemStack output = recipe.assemble(input);
         preserveHeat(server, output, left, right);
         inventory.setItem(MAIN, output);
         inventory.setItem(SECOND, ItemStack.EMPTY);
         inventory.removeItem(FLUX, 1);
-        sparks(server, 8);
-        server.playSound(null, worldPosition, net.minecraft.sounds.SoundEvents.ANVIL_USE, SoundSource.PLAYERS, 0.6f, 1);
-        return true;
+        if (inWorld)
+        {
+            sparks(server, 8);
+            server.playSound(null, worldPosition, SoundEvents.ANVIL_USE, SoundSource.PLAYERS, 0.6f, 1);
+        }
+        else effects(server);
+        return InteractionResult.SUCCESS;
+    }
+
+    /** Every side reaches every slot. An item that was never worked leaves without its plan. */
+    Storage<ItemVariant> itemStorage(Direction side)
+    {
+        final List<SingleStackStorage> slots = new ArrayList<>();
+        for (int index = 0; index < SIZE; index++)
+        {
+            final int slot = index;
+            slots.add(new SingleStackStorage()
+            {
+                @Override protected ItemStack getStack()
+                {
+                    final ItemStack stack = inventory.getItem(slot).copy();
+                    AnvilWorking.clearIfUnworked(stack);
+                    return stack;
+                }
+                @Override protected void setStack(ItemStack stack)
+                {
+                    inventory.setItem(slot, stack);
+                }
+                @Override protected int getCapacity(ItemVariant variant) { return slot == FLUX ? Math.min(64, super.getCapacity(variant)) : 1; }
+                @Override protected boolean canInsert(ItemVariant variant)
+                {
+                    return !reserved(slot) && (slot != HAMMER || variant.toStack().is(AnvilBlock.HAMMER)) && (slot != FLUX || variant.toStack().is(AnvilBlock.FLUX));
+                }
+                @Override protected boolean canExtract(ItemVariant variant) { return !reserved(slot); }
+            });
+        }
+        return new CombinedStorage<>(slots);
     }
 
     private static boolean hotEnough(ServerLevel level, ItemStack stack, boolean welding)

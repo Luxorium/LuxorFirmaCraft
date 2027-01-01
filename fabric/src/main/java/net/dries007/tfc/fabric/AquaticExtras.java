@@ -100,7 +100,7 @@ final class AquaticExtras
     private static void avoidPlayers(net.minecraft.world.entity.ai.goal.GoalSelector goals,net.minecraft.world.entity.PathfinderMob mob)
     {
         goals.removeAllGoals(goal->goal instanceof AvoidEntityGoal<?>);
-        goals.addGoal(2,new AvoidEntityGoal<>(mob,Player.class,8f,5d,5.4d,p->p.isInWater() || !p.isSteppingCarefully() && p.getDeltaMovement().length()>=.01));
+        goals.addGoal(2,WaryGoal.players(mob));
     }
     static final class MarineCod extends Cod
     {
@@ -153,8 +153,12 @@ final class AquaticExtras
         @Override protected void registerGoals()
         {
             super.registerGoals();
-            goalSelector.addGoal(1, new LobsterTrapGoal(this));
-            goalSelector.addGoal(1,new AvoidEntityGoal<>(this,Player.class,8,2,2){@Override public boolean canUse(){return getLastHurtByMob()!=null && super.canUse();}});
+            goalSelector.addGoal(3, new LobsterTrapGoal(this));
+            goalSelector.addGoal(1,new WaryGoal<>(this,Player.class,8,2,2,e->true)
+            {
+                @Override public boolean canUse(){return getLastHurtByMob()!=null && super.canUse();}
+                @Override public boolean canContinueToUse(){return toAvoid!=null && (!pathNav.isDone() || distanceToSqr(toAvoid)>49);}
+            });
             predators(goalSelector,this); goalSelector.addGoal(4,new RandomSwimmingGoal(this,1,30));
         }
         @Override public void tick()

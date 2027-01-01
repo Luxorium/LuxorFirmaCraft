@@ -27,6 +27,15 @@ final class StoneRaw extends RotatedPillarBlock
         super(properties);
     }
 
+    /** Dust falls from rock that could cave in. */
+    @Override
+    public void animateTick(BlockState state, Level level, BlockPos pos, RandomSource random)
+    {
+        if (random.nextInt(64) != 0 || !StonePhysics.unstable(level, pos)) return;
+        level.addParticle(new net.minecraft.core.particles.BlockParticleOption(net.minecraft.core.particles.ParticleTypes.FALLING_DUST, state),
+            pos.getX() + random.nextDouble(), pos.getY() - 0.05, pos.getZ() + random.nextDouble(), 0, 0, 0);
+    }
+
     @Override
     protected void onPlace(BlockState state, Level level, BlockPos pos, BlockState old, boolean moved)
     {

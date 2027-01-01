@@ -80,6 +80,14 @@ final class GroundFruit extends Block implements EntityBlock
         }
         return InteractionResult.SUCCESS;
     }
+    @Override public BlockState getStateForPlacement(net.minecraft.world.item.context.BlockPlaceContext context)
+    {
+        final SurvivalFood.Profile profile = SurvivalFood.profile(context.getItemInHand());
+        final SurvivalFood food = context.getItemInHand().getOrDefault(SurvivalFood.TYPE, SurvivalFood.UNDATED);
+        final Long now = context.getLevel() instanceof ServerLevel server ? (Long) CalendarSystem.playerTicks(server)
+            : context.getPlayer() == null ? null : CalendarSystem.snapshot(context.getPlayer()).map(s -> s.playerTicks()).orElse(null);
+        return profile != null && now != null && food.remaining(profile, now) <= 0 ? LFC.block(rotten).defaultBlockState() : defaultBlockState();
+    }
     @Override public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new Data(pos,state); }
     @Override public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity entity, ItemStack stack)
     {

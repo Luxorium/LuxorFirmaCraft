@@ -32,7 +32,7 @@ final class Saguaro
     static final BooleanProperty GROWS=BooleanProperty.create("grows_branches");
     static class Body extends PipeBlock
     {
-        Body(Properties p){super(.3125f,p.noOcclusion().strength(.25f).sound(BlockSoundSets.WOOL).randomTicks());
+        Body(Properties p){super(.3125f,p.noOcclusion().strength(.25f).sound(BlockSoundSets.WOOL).pushReaction(net.minecraft.world.level.material.PushReaction.POPPED).randomTicks());
             BlockState state=defaultBlockState();for(Direction d:Direction.values())state=state.setValue(PROPERTY_BY_DIRECTION.get(d),false);
             if(this instanceof Head)state=state.setValue(GROWS,true);registerDefaultState(state);}
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b)

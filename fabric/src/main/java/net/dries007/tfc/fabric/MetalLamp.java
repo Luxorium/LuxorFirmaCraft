@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12 */
 package net.dries007.tfc.fabric;
 
+import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
@@ -112,7 +113,7 @@ final class MetalLamp extends BaseEntityBlock
         if (level.isClientSide()) return;
         boolean signal = level.hasNeighborSignal(pos);
         if (signal == state.getValue(POWERED)) return;
-        if (level.getBlockEntity(pos) instanceof MetalLampData data)
+        if (signal != state.getValue(LIT) && level.getBlockEntity(pos) instanceof MetalLampData data)
         {
             if (!signal && state.getValue(LIT)) { data.consume(); level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 1, 1); }
             state = level.getBlockState(pos).setValue(LIT, signal && data.fuel() != null); data.reset();
@@ -160,8 +161,12 @@ final class MetalLamp extends BaseEntityBlock
                 return InteractionResult.SUCCESS;
             }
         }
-        return InteractionResult.PASS;
+        // Keeps the player from dumping out their lamp fuel, or what they think is lamp fuel
+        final var held = FluidStorage.ITEM.find(stack, ContainerItemContext.withConstant(stack));
+        if (held != null) for (var view : held) if (!view.isResourceBlank() && view.getAmount() > 0) return InteractionResult.CONSUME;
+        return super.useItemOn(stack, state, level, pos, player, hand, hit);
     }
+    @Override protected boolean isPathfindable(BlockState state, net.minecraft.world.level.pathfinder.PathComputationType kind) { return false; }
     @Override protected List<ItemStack> getDrops(BlockState state, LootParams.Builder params)
     {
         List<ItemStack> drops = super.getDrops(state, params);

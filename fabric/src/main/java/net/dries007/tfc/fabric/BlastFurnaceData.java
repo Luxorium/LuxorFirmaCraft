@@ -254,7 +254,7 @@ final class BlastFurnaceData extends BlockEntity implements BellowsConsumer
         super.loadAdditional(in); inputs.clear(); catalysts.clear(); fuels.clear(); java.util.Arrays.fill(unresolvedQueues,null);
         invalidInputTag=null; invalidOutputEnvelope=null;
         readQueue(in,"inputStacks",inputs,0); readQueue(in,"catalystStacks",catalysts,1); readQueue(in,"fuelStacks",fuels,2);
-        NonNullList<ItemStack> slots=NonNullList.withSize(1,ItemStack.EMPTY); unresolvedInventory=FirepitInventory.load(in,slots); inventory.setItem(0,slots.getFirst());
+        NonNullList<ItemStack> slots=NonNullList.withSize(1,ItemStack.EMPTY); unresolvedInventory=FirepitInventory.load(in,slots); inventory.getItems().set(0,slots.getFirst());
         Tag inputTag=in.read("inputFluid",PotteryLegacyComponents.RAW_TAG).orElse(null);
         if(inputTag!=null && !(inputTag instanceof CompoundTag)) invalidInputTag=inputTag.copy();
         inputRaw=inputTag instanceof CompoundTag compound ? compound.copy() : new CompoundTag(); FluidVariant input=readFluid(inputRaw);

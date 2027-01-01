@@ -108,7 +108,7 @@ final class PowderKegData extends BlockEntity implements WorldlyContainer
         if(lit && !PowderKegConfig.enabled()) {if(source instanceof Player p) p.sendOverlayMessage(Component.translatable("tfc.tooltip.powderkeg.disabled"));return false;}
         fuse=lit?PowderKegConfig.fuse():-1; igniter=lit?source:null;
         level.setBlockAndUpdate(worldPosition,getBlockState().setValue(PowderKeg.LIT,lit));
-        level.playSound(null,worldPosition,lit?SoundEvents.TNT_PRIMED:SoundEvents.FIRE_EXTINGUISH,SoundSource.BLOCKS,1,1); changed();
+        level.playSound(null,worldPosition,lit?SoundEvents.TNT_PRIMED:SoundEvents.FIRE_EXTINGUISH,SoundSource.BLOCKS,1,1); if(!lit) level.playSound(null,worldPosition,net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.getValue(LFC.id("item.cool")),SoundSource.BLOCKS,1,1); changed();
         if(lit && source instanceof net.minecraft.server.level.ServerPlayer player && strength()>=64) StoneAdvancements.generic(player,"full_powderkeg");
         return true;
     }

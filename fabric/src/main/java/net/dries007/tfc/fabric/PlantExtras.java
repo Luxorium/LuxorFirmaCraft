@@ -41,7 +41,7 @@ final class PlantExtras
     private static boolean dry(LevelReader level, BlockPos pos)
     {
         final BlockState below = level.getBlockState(pos.below());
-        return below.is(DRY) || below.is(BlockTags.SAND) || below.is(Blocks.GRAVEL) || below.is(BlockTags.DIRT);
+        return below.is(DRY);
     }
     private static void hurt(Level level, Entity entity)
     {
@@ -98,7 +98,7 @@ final class PlantExtras
         private final boolean solid;
         Cactus(Properties p, boolean solid)
         {
-            super((solid ? p : p.noCollision()).noOcclusion().strength(0.25f).sound(BlockSoundSets.WOOL).randomTicks().pushReaction(PushReaction.POPPED));
+            super((solid ? p : p.noCollision().replaceable()).noOcclusion().strength(0.25f).sound(BlockSoundSets.WOOL).randomTicks().pushReaction(PushReaction.POPPED));
             this.solid = solid;
             registerDefaultState(defaultBlockState().setValue(PART, DoubleBlockHalf.LOWER));
         }
@@ -130,6 +130,25 @@ final class PlantExtras
                 return neighbor.is(this) && neighbor.getValue(PART) != part ? state : Blocks.AIR.defaultBlockState();
             return !canSurvive(state, level, pos) ? Blocks.AIR.defaultBlockState() : state;
         }
+        /** Both cacti are tall grasses in TFC, so they slowly spread too. */
+        @Override protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
+        {
+            if (!PlantRegrowth.canSpread(level, pos, random) || state.getValue(PART) != DoubleBlockHalf.LOWER) return;
+            final BlockPos target = PlantRegrowth.spreadSelf(state, level, pos, random, 2, 2, 4);
+            if (target == null || !PlantRegrowth.replaceable(level.getBlockState(target.above()))) return;
+            level.setBlock(target, state, UPDATE_CLIENTS);
+            level.setBlock(target.above(), state.setValue(PART, DoubleBlockHalf.UPPER), UPDATE_CLIENTS);
+        }
+        @Override public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, net.minecraft.world.entity.player.Player player)
+        {
+            WildPlant.TallGrass.harvest(this, PART, level, pos, state, player);
+            return super.playerWillDestroy(level, pos, state, player);
+        }
+        @Override public void playerDestroy(ServerLevel level, net.minecraft.server.level.ServerPlayer player, BlockPos pos, BlockState state, net.minecraft.world.level.block.entity.BlockEntity entity, ItemStack stack)
+        {
+            super.playerDestroy(level, player, pos, Blocks.AIR.defaultBlockState(), entity, stack);
+        }
+        @Override protected boolean isPathfindable(BlockState state, net.minecraft.world.level.pathfinder.PathComputationType type) { return false; }
         @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) { return solid ? box(1,0,1,15,16,15) : box(2,0,2,14,16,14); }
         @Override protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) { return solid ? box(1,0,1,15,15,15) : net.minecraft.world.phys.shapes.Shapes.empty(); }
         @Override protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity, InsideBlockEffectApplier effects, boolean moving) { hurt(level, entity); }
@@ -140,6 +159,7 @@ final class PlantExtras
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> b) { b.add(BlockStateProperties.AGE_3); }
         @Override protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) { return dry(level, pos); }
         @Override protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos, Direction side, BlockPos neighborPos, BlockState neighbor, RandomSource random) { return side == Direction.DOWN && !canSurvive(state, level, pos) ? Blocks.AIR.defaultBlockState() : state; }
+        @Override protected boolean isPathfindable(BlockState state, net.minecraft.world.level.pathfinder.PathComputationType type) { return false; }
         @Override protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) { return box(4,0,4,12,8,12); }
         @Override protected void entityInside(BlockState state, Level level, BlockPos pos, Entity entity, InsideBlockEffectApplier effects, boolean moving) { hurt(level, entity); }
         @Override protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) { if (state.getValue(BlockStateProperties.AGE_3) < 3 && random.nextDouble() < 0.04) level.setBlock(pos, state.cycle(BlockStateProperties.AGE_3), UPDATE_ALL); }
@@ -149,7 +169,7 @@ final class PlantExtras
     static final class VineHead extends GrowingPlantHeadBlock
     {
         private final String body;
-        VineHead(Properties p, String name) { super(p.noCollision().noOcclusion().randomTicks().replaceable().sound(BlockSoundSets.WEEPING_VINES), Direction.DOWN, box(4,9,4,12,16,12), false, 0.03); body = name + "_plant"; }
+        VineHead(Properties p, String name) { super(PlantColumns.properties(p,false), Direction.DOWN, box(4,9,4,12,16,12), false, 0.03); body = name + "_plant"; }
         @Override protected Block getBodyBlock() { return LFC.block("plant/" + body); }
         @Override protected int getBlocksToGrowWhenBonemealed(RandomSource random) { return 0; }
         @Override protected boolean canGrowInto(BlockState state) { return state.isAir(); }
@@ -166,7 +186,7 @@ final class PlantExtras
     static final class VineBody extends GrowingPlantBodyBlock
     {
         private final String head;
-        VineBody(Properties p, String name) { super(p.noCollision().noOcclusion().replaceable().sound(BlockSoundSets.WEEPING_VINES), Direction.DOWN, box(1,0,1,15,16,15), true); head = name; }
+        VineBody(Properties p, String name) { super(PlantColumns.properties(p,false), Direction.DOWN, box(1,0,1,15,16,15), true); head = name; }
         @Override protected GrowingPlantHeadBlock getHeadBlock() { return (GrowingPlantHeadBlock) LFC.block("plant/" + head); }
         @Override protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) { final BlockPos above = pos.above(); final BlockState s = level.getBlockState(above); return s.is(this) || s.is(getHeadBlock()) || s.is(BlockTags.LEAVES) || s.isFaceSturdy(level, above, Direction.DOWN); }
     }

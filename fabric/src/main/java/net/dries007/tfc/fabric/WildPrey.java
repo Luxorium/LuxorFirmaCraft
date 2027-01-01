@@ -93,15 +93,17 @@ class WildPrey extends AgeableMob
     String species() { return BuiltInRegistries.ENTITY_TYPE.getKey(getType()).getPath(); }
     static boolean bird(String species) { return species.equals("grouse") || species.equals("pheasant") || species.equals("turkey") || species.equals("peafowl"); }
     boolean winged() { return bird(species()); }
-    static boolean isRamming(String name) { return name.equals("boar") || name.equals("moose") || name.equals("wildebeest"); }
+    static boolean isRamming(String name) { return name.equals("boar") || name.equals("moose") || name.equals("wildebeest") || name.equals("bison"); }
     boolean ramming() { return isRamming(species()); }
-    double rammingReach() { return species().equals("moose") ? .75 : .1; }
+    double rammingReach() { return species().equals("moose") || species().equals("bison") ? .75 : .1; }
     int telegraph() { return entityData.get(TELEGRAPH); }
     void setTelegraph(int ticks) { entityData.set(TELEGRAPH, ticks); }
     SoundEvent soundId(String name) { return BuiltInRegistries.SOUND_EVENT.getValue(LFC.id(name)); }
     boolean male() { return entityData.get(MALE); }
     void setMale(boolean value) { entityData.set(MALE, value); }
     @Override protected void defineSynchedData(SynchedEntityData.Builder builder) { super.defineSynchedData(builder); builder.define(MALE, true); builder.define(TELEGRAPH, 0); }
+    @Override public float getWalkTargetValue(BlockPos pos, net.minecraft.world.level.LevelReader level)
+    { return level.getBlockState(pos.below()).is(VanillaWildlife.block("bush_plantable_on")) ? 10 : level.getPathfindingCostFromLightLevels(pos) - .5f; }
     @Override public boolean canAgeUp() { return false; }
     @Override public boolean removeWhenFarAway(double distance) { return false; }
     @Override public boolean canBeLeashed() { return getType().builtInRegistryHolder().is(LEASHABLE); }

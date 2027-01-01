@@ -73,7 +73,7 @@ public final class ItemLooksClient
 
     static void accept(List<FirepitHeatingRecipe> recipes) { heating = recipes; MELTS.clear(); }
 
-    private static float temperature(ItemStack stack)
+    static float temperature(ItemStack stack)
     {
         final HeatComponent heat = stack.get(HeatComponent.TYPE);
         final var player = Minecraft.getInstance().player;

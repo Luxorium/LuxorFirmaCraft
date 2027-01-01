@@ -29,6 +29,7 @@ final class AnvilRenderer implements BlockEntityRenderer<AnvilData, AnvilRendere
     private AnvilRenderer(BlockEntityRendererProvider.Context context) { models = context.itemModelResolver(); }
     static final class State extends BlockEntityRenderState
     {
+        final int[] glow = new int[4];
         final ItemStackRenderState[] items = {new ItemStackRenderState(), new ItemStackRenderState(), new ItemStackRenderState(), new ItemStackRenderState()};
         float y, angle;
     }
@@ -42,6 +43,7 @@ final class AnvilRenderer implements BlockEntityRenderer<AnvilData, AnvilRendere
         {
             state.items[slot].clear();
             var stack = anvil.inventory.getItem(slot);
+            state.glow[slot] = slot == AnvilData.MAIN || slot == AnvilData.SECOND ? HeatGlow.level(ItemLooksClient.temperature(stack)) : 0;
             if (!stack.isEmpty()) models.updateForTopItem(state.items[slot], stack, ItemDisplayContext.FIXED, anvil.getLevel(), null, slot);
         }
     }
@@ -70,6 +72,6 @@ final class AnvilRenderer implements BlockEntityRenderer<AnvilData, AnvilRendere
     }
     private static void draw(State state, PoseStack pose, SubmitNodeCollector collector, int slot)
     {
-        if (!state.items[slot].isEmpty()) state.items[slot].submit(pose, collector, state.lightCoords, OverlayTexture.NO_OVERLAY, 0);
+        if (!state.items[slot].isEmpty()) state.items[slot].submit(pose, collector, HeatGlow.light(state.lightCoords, state.glow[slot]), OverlayTexture.NO_OVERLAY, 0);
     }
 }

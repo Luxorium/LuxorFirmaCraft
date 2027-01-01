@@ -225,6 +225,7 @@ final class PotteryLargeVessel extends BaseEntityBlock implements net.dries007.t
             {
                 unpackLootTable(null);
                 for (ItemStack item : items) if (!item.isEmpty()) Survival.setPreserved(server, item, sealed);
+                FirepitData.sound(server, worldPosition, sealed ? net.dries007.tfc.fabric.TFCSounds.CLOSE_VESSEL.get() : net.dries007.tfc.fabric.TFCSounds.OPEN_VESSEL.get());
             }
             server.setBlockAndUpdate(worldPosition, getBlockState().setValue(SEALED, sealed).setValue(POWERED, powered));
             setChanged();

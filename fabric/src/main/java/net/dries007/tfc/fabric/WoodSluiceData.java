@@ -54,7 +54,7 @@ final class WoodSluiceData extends BlockEntity
         var in=level.getFluidState(input); var outFluid=level.getFluidState(out);
         boolean hasInput=valid(in.getType()) && !in.isSource() && in.getAmount()==1;
         boolean hasOutput=valid(outFluid.getType());
-        if(hasInput && hasOutput && in.getType()==outFluid.getType())
+        if(hasInput && hasOutput && FluidMixing.same(in.getType(),outFluid.getType()))
         {
             if(level.getGameTime()%20==0) data.gather(server,pos);
             if(--data.ticksRemaining<=0)
@@ -76,14 +76,14 @@ final class WoodSluiceData extends BlockEntity
                         ItemEntity drop=new ItemEntity(server,out.getX()+.5,out.getY()+1.125,out.getZ()+.5,result);
                         drop.setDeltaMovement(facing.getStepX()*.12*level.getRandom().nextFloat(),0,facing.getStepZ()*.12*level.getRandom().nextFloat()); server.addFreshEntity(drop);
                     }
-                    data.inventory.set(i,ItemStack.EMPTY); break;
+                    data.inventory.set(i,ItemStack.EMPTY); server.playSound(null,pos,net.minecraft.sounds.SoundEvents.ITEM_PICKUP,net.minecraft.sounds.SoundSource.BLOCKS,1f+server.getRandom().nextFloat(),server.getRandom().nextFloat()+1f); break;
                 }
                 sync(data);
             }
         }
         else if(level.getGameTime()%20==0)
         {
-            if(hasInput && (!hasOutput || in.getType()!=outFluid.getType()) && level.getBlockState(out).canBeReplaced() && in.getType() instanceof FlowingFluid fluid)
+            if(hasInput && (!hasOutput || !FluidMixing.same(in.getType(),outFluid.getType())) && level.getBlockState(out).canBeReplaced() && in.getType() instanceof FlowingFluid fluid)
                 level.setBlockAndUpdate(out,fluid.getSource().createLegacyBlock());
             else if(!hasInput && hasOutput) removeOutput(level,state,pos);
         }
@@ -94,7 +94,7 @@ final class WoodSluiceData extends BlockEntity
         Direction facing=getBlockState().getValue(WoodSluice.FACING);
         var input=level.getFluidState(worldPosition.above().relative(facing.getOpposite()));
         var output=level.getFluidState(output(getBlockState(),worldPosition));
-        return valid(input.getType()) && !input.isSource() && input.getAmount()==1 && input.getType()==output.getType();
+        return valid(input.getType()) && !input.isSource() && input.getAmount()==1 && FluidMixing.same(input.getType(),output.getType());
     }
     private void gather(ServerLevel level,BlockPos pos)
     {

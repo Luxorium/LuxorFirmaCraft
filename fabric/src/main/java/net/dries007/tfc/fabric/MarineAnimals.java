@@ -223,7 +223,7 @@ final class MarineAnimals
             @Override public void stop(){boat=null;getNavigation().stop();}
         }
     }
-    static final class FindWater extends MoveToBlockGoal
+    static class FindWater extends MoveToBlockGoal
     {
         FindWater(net.minecraft.world.entity.PathfinderMob mob){super(mob,1,8);}
         @Override public boolean canUse(){return !mob.isInWater()&&super.canUse();}
@@ -250,7 +250,7 @@ final class MarineAnimals
         {super.addAdditionalSaveData(out);out.putLong("birth",birth);if(legacySpawn!=null)out.putString("neoforge:spawn_type",legacySpawn);}
         @Override protected PathNavigation createNavigation(Level l){return new WaterBoundPathNavigation(this,l);}
         @Override protected void registerGoals()
-        {super.registerGoals();goalSelector.addGoal(0,new PanicGoal(this,1.2));goalSelector.addGoal(2,new AvoidEntityGoal<>(this,Player.class,8,5,5.4));goalSelector.addGoal(4,new RandomSwimmingGoal(this,1,40));}
+        {super.registerGoals();goalSelector.addGoal(0,new PanicGoal(this,1.2));goalSelector.addGoal(2,WaryGoal.players(this));goalSelector.addGoal(4,new RandomSwimmingGoal(this,1,40));}
         @Override public void tick()
         {
             if(level().isClientSide()) {boolean moving=getDeltaMovement().lengthSqr()>1e-4;swimming.animateWhen(moving,tickCount);idle.animateWhen(!moving,tickCount);}

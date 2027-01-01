@@ -50,7 +50,7 @@ final class FireboxMenu extends AbstractContainerMenu
     {
         if(!stillValid(player) || index<0 || index>=slots.size()) return ItemStack.EMPTY;
         Slot slot=getSlot(index); ItemStack stack=slot.getItem(); if(stack.isEmpty()) return ItemStack.EMPTY; ItemStack result=stack.copy();
-        if(index<16 ? !moveItemStackTo(stack,16,slots.size(),true) : !getSlot(0).mayPlace(stack) || !moveItemStackTo(stack,0,16,false)) return ItemStack.EMPTY;
+        if(index<16 ? !moveItemStackTo(stack,16,slots.size(),false) : !getSlot(0).mayPlace(stack) || !moveItemStackTo(stack,0,16,false)) return ItemStack.EMPTY;
         if(stack.isEmpty()) slot.set(ItemStack.EMPTY); else slot.setChanged(); slot.onTake(player,stack); return result;
     }
 }

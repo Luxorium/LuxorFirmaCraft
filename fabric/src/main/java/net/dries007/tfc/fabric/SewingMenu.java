@@ -155,7 +155,7 @@ final class SewingMenu extends AbstractContainerMenu
         if(index<0 || index>=PLAYER_END || index==5) return ItemStack.EMPTY;
         Slot slot=slots.get(index); if(!slot.hasItem() || !slot.mayPickup(player)) return ItemStack.EMPTY;
         ItemStack stack=slot.getItem(), original=stack.copy();
-        if(index<5) { if(!moveItemStackTo(stack,PLAYER_FIRST,PLAYER_END,true)) return ItemStack.EMPTY; }
+        if(index<5) { if(!moveItemStackTo(stack,PLAYER_FIRST,PLAYER_END,false)) return ItemStack.EMPTY; }
         else if(!moveItemStackTo(stack,0,4,false)) return ItemStack.EMPTY;
         if(stack.isEmpty()) slot.set(ItemStack.EMPTY); else slot.setChanged(); slot.onTake(player,stack); return original;
     }

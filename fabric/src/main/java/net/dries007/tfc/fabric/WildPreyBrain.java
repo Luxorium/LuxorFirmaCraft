@@ -32,7 +32,7 @@ import net.minecraft.world.entity.ai.behavior.LookAtTargetSink;
 import net.minecraft.world.entity.ai.behavior.MoveToTargetSink;
 import net.minecraft.world.entity.ai.behavior.RandomStroll;
 import net.minecraft.world.entity.ai.behavior.RunOne;
-import net.minecraft.world.entity.ai.behavior.SetEntityLookTarget;
+import net.minecraft.world.entity.ai.behavior.SetEntityLookTargetSometimes;
 import net.minecraft.world.entity.ai.behavior.SetWalkTargetAwayFrom;
 import net.minecraft.world.entity.ai.behavior.SetWalkTargetFromLookTarget;
 import net.minecraft.world.entity.ai.behavior.Swim;
@@ -66,18 +66,18 @@ final class WildPreyBrain
         if (animal.ramming())
         {
             core.add(Pair.of(0, new CountDownCooldownTicks(MemoryModuleType.RAM_COOLDOWN_TICKS)));
-            core.add(Pair.of(0, EraseMemoryIf.create(e -> e.getBrain().getMemory(MemoryModuleType.HURT_BY_ENTITY).map(a -> a.distanceToSqr(e) < 400).orElse(false), MemoryModuleType.RAM_COOLDOWN_TICKS)));
+            core.add(Pair.of(0, EraseMemoryIf.create(e -> e.getBrain().getMemory(MemoryModuleType.HURT_BY_ENTITY).map(a -> a.distanceToSqr(e) < 256).orElse(false), MemoryModuleType.RAM_COOLDOWN_TICKS)));
             core.add(Pair.of(0, EraseMemoryIf.create(e -> e.getBrain().getMemory(MemoryModuleType.HURT_BY_ENTITY).map(a -> a.distanceToSqr(e) >= 400).orElse(true), MemoryModuleType.HURT_BY_ENTITY)));
         }
         else core.add(Pair.of(0, new AnimalPanic<WildPrey>(2f)));
         var idle = ImmutableList.<Pair<Integer, ? extends net.minecraft.world.entity.ai.behavior.BehaviorControl<? super WildPrey>>>of(
-            Pair.of(0, SetEntityLookTarget.create(EntityTypes.PLAYER, 6)),
+            Pair.of(0, SetEntityLookTargetSometimes.create(EntityTypes.PLAYER, 6, UniformInt.of(30, 60))),
             Pair.of(1, new FindThreat()),
             Pair.of(2, BabyFollowAdult.create(UniformInt.of(5, 16), 1.25f)),
             Pair.of(3, idleMovement()));
         var avoid = ImmutableList.<Pair<Integer, ? extends net.minecraft.world.entity.ai.behavior.BehaviorControl<? super WildPrey>>>of(
             Pair.of(0, SetWalkTargetAwayFrom.entity(MemoryModuleType.AVOID_TARGET, 1.1f, 15, false)),
-            Pair.of(0, idleMovement()), Pair.of(0, SetEntityLookTarget.create(8f)),
+            Pair.of(0, idleMovement()), Pair.of(0, SetEntityLookTargetSometimes.create(8f, UniformInt.of(30, 60))),
             Pair.of(0, EraseMemoryIf.<WildPrey>create(e -> e.getBrain().getMemory(MemoryModuleType.AVOID_TARGET).map(a -> a.distanceToSqr(e) > 400).orElse(true), MemoryModuleType.AVOID_TARGET)));
         var result = new java.util.ArrayList<ActivityData<WildPrey>>();
         result.add(ActivityData.create(Activity.CORE, core.build()));
@@ -137,10 +137,10 @@ final class WildPreyBrain
     private static boolean ramTarget(ServerLevel level, WildPrey animal, LivingEntity target)
     {
         if (target == animal || target.getType().builtInRegistryHolder().is(EXEMPT) || !level.getWorldBorder().isWithinBounds(target.getBoundingBox()) || !COMBAT.test(level, animal, target)) return false;
-        boolean otherRam = target instanceof WildPrey other && other.ramming() || target instanceof Bison;
+        boolean otherRam = target instanceof WildPrey other && other.ramming();
         if (!otherRam) return true;
         if (!animal.male() || animal.isBaby()) return false;
-        boolean male = target instanceof WildPrey other ? other.male() : ((Bison)target).male();
+        boolean male = ((WildPrey) target).male();
         return male && !target.isBaby() && target.getHealth() / target.getMaxHealth() >= .7f;
     }
     private static int cooldown(WildPrey animal) { return animal.male() ? 600 + animal.getRandom().nextInt(401) : 1000 + animal.getRandom().nextInt(601); }
@@ -170,7 +170,7 @@ final class WildPreyBrain
             brain.setMemory(MemoryModuleType.LOOK_TARGET, new EntityTracker(target, true));
             if (!target.blockPosition().equals(targetPos))
             {
-                animal.setTelegraph(brain.getMemory(MemoryModuleType.HURT_BY_ENTITY).map(e -> e.distanceToSqr(animal) < 400).orElse(false) ? 1 : 0);
+                animal.setTelegraph(brain.getMemory(MemoryModuleType.HURT_BY_ENTITY).map(e -> e.distanceToSqr(animal) < 256).orElse(false) ? 1 : 0);
                 animal.getNavigation().stop(); choose(animal); reached = -1;
             }
             else if (animal.blockPosition().equals(start))

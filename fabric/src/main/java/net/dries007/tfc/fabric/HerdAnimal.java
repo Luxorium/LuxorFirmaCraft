@@ -1,8 +1,6 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
-import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.List;
@@ -20,6 +18,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
@@ -35,13 +35,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.Shearable;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.FloatGoal;
-import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
-import net.minecraft.world.entity.ai.goal.PanicGoal;
-import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
-import net.minecraft.world.entity.ai.goal.TemptGoal;
-import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.animal.cow.Cow;
 import net.minecraft.world.entity.animal.cow.CowSoundVariants;
 import net.minecraft.world.entity.animal.pig.Pig;
@@ -49,7 +42,6 @@ import net.minecraft.world.entity.animal.pig.PigSoundVariants;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -60,8 +52,9 @@ import net.minecraft.world.level.storage.ValueOutput;
 final class HerdAnimal extends LivestockAnimal implements Shearable
 {
     static final String[] NAMES = {"cow", "yak", "sheep", "alpaca", "goat", "pig", "musk_ox"};
-    private static final EntityDataAccessor<Boolean> WOOL = SynchedEntityData.defineId(HerdAnimal.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> PRODUCT = SynchedEntityData.defineId(HerdAnimal.class, EntityDataSerializers.BOOLEAN);
     static final Map<String, EntityType<HerdAnimal>> TYPES = new LinkedHashMap<>();
+    private static final TagKey<Item> SHEARS = TagKey.create(Registries.ITEM, Identifier.parse("c:tools/shear"));
     private long pregnant = -1, produced;
     private CompoundTag genes, legacyAttachments;
     private List<CompoundTag> legacyAttributes;
@@ -89,7 +82,7 @@ final class HerdAnimal extends LivestockAnimal implements Shearable
         }
     }
     HerdAnimal(EntityType<? extends HerdAnimal> type, Level level) { super(type, level); getNavigation().setCanFloat(true); }
-    String species() { return BuiltInRegistries.ENTITY_TYPE.getKey(getType()).getPath(); }
+    @Override String species() { return BuiltInRegistries.ENTITY_TYPE.getKey(getType()).getPath(); }
     @Override int adulthoodDays() { return switch (species()) { case "yak" -> 180; case "sheep" -> 56; case "alpaca" -> 98; case "goat" -> 96; case "pig" -> 80; case "musk_ox" -> 168; default -> 192; }; }
     @Override int elderlyUses() { return switch (species()) { case "yak" -> 230; case "sheep" -> 60; case "alpaca" -> 128; case "goat", "pig" -> 60; case "musk_ox" -> 160; default -> 128; }; }
     @Override boolean eatsRotten() { return species().equals("cow") || species().equals("goat") || species().equals("pig"); }
@@ -97,28 +90,22 @@ final class HerdAnimal extends LivestockAnimal implements Shearable
     int childCount() { return (species().equals("yak") || species().equals("musk_ox")) ? 1 : species().equals("pig") ? 10 : 2; }
     private boolean wooly() { return species().equals("sheep") || species().equals("alpaca") || species().equals("musk_ox"); }
     private long productTicks() { return switch (species()) { case "sheep", "musk_ox" -> 96 * 1200L; case "alpaca" -> 120 * 1200L; case "goat" -> 72 * 1200L; default -> 24 * 1200L; }; }
-    boolean hasWool() { return entityData.get(WOOL); }
-    @Override protected void defineSynchedData(SynchedEntityData.Builder builder) { super.defineSynchedData(builder); builder.define(WOOL, true); }
+    boolean hasWool() { return entityData.get(PRODUCT); }
+    @Override protected void defineSynchedData(SynchedEntityData.Builder builder) { super.defineSynchedData(builder); builder.define(PRODUCT, true); }
     @Override public boolean readyForShearing() { return wooly() && isAlive() && !isBaby() && !old() && familiarity() > .15f && hasWool(); }
     @Override public void shear(ServerLevel server, SoundSource source, ItemStack tool)
     {
         if (!readyForShearing()) return;
-        produced = CalendarSystem.playerTicks(server); entityData.set(WOOL, false); uses++;
+        produced = CalendarSystem.playerTicks(server); entityData.set(PRODUCT, false); uses++;
         server.playSound(null, this, SoundEvents.SHEEP_SHEAR, source);
         spawnAtLocation(server, new ItemStack(LFC.item("wool"), familiarity() > .99f ? 2 : 1));
     }
-    @Override public boolean isFood(ItemStack stack) { return stack.is(TagKey.create(Registries.ITEM, LFC.id(species() + "_food"))); }
-    @Override protected void registerGoals()
-    {
-        goalSelector.addGoal(0, new FloatGoal(this));
-        goalSelector.addGoal(1, new PanicGoal(this, 2));
-        goalSelector.addGoal(2, new TemptGoal(this, 1, this::isFood, false));
-        goalSelector.addGoal(3, new MateGoal());
-        goalSelector.addGoal(4, new FollowAdultGoal());
-        goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 1));
-        goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 6));
-        goalSelector.addGoal(7, new RandomLookAroundGoal(this));
-    }
+    @Override boolean readyToMate(long now) { return pregnant <= 0 && super.readyToMate(now); }
+    @Override void describe(Player player) { if (fertilized && !male()) player.sendOverlayMessage(Component.translatable("tfc.tooltip.animal.pregnant", getName())); }
+    /** Whether the time since the last milk or wool has passed. Known on both sides, so a client does not use the bucket on what is behind the animal. */
+    private void refreshProduct(long now) { entityData.set(PRODUCT, wooly() && produced <= 0 || now >= produced + productTicks()); }
+    private boolean milkable() { return !male() && !isBaby() && !old() && familiarity() > .15f && entityData.get(PRODUCT); }
+
     @Override public AgeableMob getBreedOffspring(ServerLevel server, AgeableMob other)
     {
         if (other == this && !male()) return createBaby(server);
@@ -134,8 +121,7 @@ final class HerdAnimal extends LivestockAnimal implements Shearable
     {
         HerdAnimal child = TYPES.get(species()).create(server, EntitySpawnReason.BREEDING);
         if (child == null) return null;
-        child.setMale(random.nextBoolean()); child.setBirthTick(CalendarSystem.playerTicks(server)); child.setBaby(true);
-        child.setFamiliarity(familiarity() < .9f ? familiarity() / 2f : familiarity() * .9f);
+        child.bornTo(this, CalendarSystem.playerTicks(server));
         if (genes != null)
             child.setGeneticSize(genes.getBooleanOr("runt", false) ? 1 : (int)Math.floor(genes.getIntOr("size", 16) / 2.0 + random.nextInt(7) - 3));
         return child;
@@ -146,7 +132,7 @@ final class HerdAnimal extends LivestockAnimal implements Shearable
         if (level() instanceof ServerLevel server && tickCount % 20 == 0)
         {
             birthIfDue(server, CalendarSystem.now(server).totalDays());
-            if (wooly()) entityData.set(WOOL, produced <= 0 || CalendarSystem.playerTicks(server) >= produced + productTicks());
+            refreshProduct(CalendarSystem.playerTicks(server));
         }
     }
     boolean birthIfDue(ServerLevel server, long today)
@@ -164,7 +150,7 @@ final class HerdAnimal extends LivestockAnimal implements Shearable
     @Override public InteractionResult mobInteract(Player player, InteractionHand hand)
     {
         ItemStack held = player.getItemInHand(hand);
-        if (wooly() && held.is(Items.SHEARS))
+        if (wooly() && held.is(SHEARS))
         {
             if (level() instanceof ServerLevel server && readyForShearing())
             {
@@ -176,14 +162,21 @@ final class HerdAnimal extends LivestockAnimal implements Shearable
         }
         if (!wooly() && !species().equals("pig") && !held.isEmpty())
         {
-            var context = ContainerItemContext.forPlayerInteraction(player, hand);
-            var storage = context.find(FluidStorage.ITEM);
-            if (storage != null && !male() && !isBaby() && !old() && familiarity() > .15f && level() instanceof ServerLevel server && Math.max(0, productTicks() + produced - CalendarSystem.playerTicks(server)) == 0)
+            var storage = ContainerItemContext.forPlayerInteraction(player, hand).find(FluidStorage.ITEM);
+            if (storage != null && !milkable())
+            {
+                if (level() instanceof ServerLevel)
+                    player.sendOverlayMessage(Component.translatable("tfc.tooltip.animal." + (male() ? "male_milk" : old() ? "old" : isBaby() ? "young"
+                        : familiarity() <= .15f ? "low_familiarity" : "no_milk"), getTypeName()));
+            }
+            else if (storage != null)
             {
                 try (Transaction tx = Transaction.openOuter())
                 {
-                    long inserted = storage.insert(FluidVariant.of(Liquids.MILK), FluidConstants.BUCKET, tx);
-                    if (inserted > 0) { tx.commit(); produced = CalendarSystem.playerTicks(server); uses++; playSound(SoundEvents.COW_MILK, 1, 1); return InteractionResult.SUCCESS; }
+                    if (storage.insert(FluidVariant.of(Liquids.MILK), FluidConstants.BUCKET, tx) <= 0) return InteractionResult.PASS;
+                    if (!(level() instanceof ServerLevel server)) return InteractionResult.SUCCESS;
+                    tx.commit(); produced = CalendarSystem.playerTicks(server); refreshProduct(produced); uses++; playSound(SoundEvents.COW_MILK, 1, 1);
+                    return InteractionResult.SUCCESS;
                 }
             }
         }
@@ -221,7 +214,7 @@ final class HerdAnimal extends LivestockAnimal implements Shearable
                 setHealth(in.getFloatOr("Health", getHealth()));
             }
         }
-        if (level() instanceof ServerLevel server && wooly()) entityData.set(WOOL, produced <= 0 || CalendarSystem.playerTicks(server) >= produced + productTicks());
+        if (level() instanceof ServerLevel server) refreshProduct(CalendarSystem.playerTicks(server));
     }
     private SoundEvent sound(String action)
     {
@@ -242,39 +235,4 @@ final class HerdAnimal extends LivestockAnimal implements Shearable
     @Override protected SoundEvent getDeathSound() { return sound("death"); }
     @Override protected SoundEvent getHurtSound(DamageSource source) { return sound("hurt"); }
     @Override protected void playStepSound(BlockPos pos, BlockState state) { playSound(sound("step"), .15f, 1); }
-    private final class FollowAdultGoal extends Goal
-    {
-        private HerdAnimal adult; private int delay;
-        FollowAdultGoal() { setFlags(EnumSet.of(Flag.MOVE)); }
-        @Override public boolean canUse()
-        {
-            if (!isBaby()) return false;
-            adult = level().getEntitiesOfClass(HerdAnimal.class, getBoundingBox().inflate(16), a -> a.getType() == getType() && !a.isBaby()).stream().min(Comparator.comparingDouble(HerdAnimal.this::distanceToSqr)).orElse(null);
-            return adult != null && distanceToSqr(adult) > 25;
-        }
-        @Override public boolean canContinueToUse() { return isBaby() && adult != null && adult.isAlive() && distanceToSqr(adult) > 9 && distanceToSqr(adult) < 256; }
-        @Override public void tick() { if (--delay <= 0) { delay = 10; getNavigation().moveTo(adult, 1.25); } }
-        @Override public void stop() { adult = null; getNavigation().stop(); }
-    }
-    private final class MateGoal extends Goal
-    {
-        private HerdAnimal mate; private int time;
-        MateGoal() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
-        @Override public boolean canUse()
-        {
-            if (!(level() instanceof ServerLevel server) || !male() || tickCount % 200 != 0 || !readyToMate(CalendarSystem.playerTicks(server))) return false;
-            long now = CalendarSystem.playerTicks(server);
-            mate = level().getEntitiesOfClass(HerdAnimal.class, getBoundingBox().inflate(8), a -> a.getType() == getType() && !a.male() && a.readyToMate(now) && a.pregnant <= 0).stream().min(Comparator.comparingDouble(HerdAnimal.this::distanceToSqr)).orElse(null);
-            return mate != null;
-        }
-        @Override public boolean canContinueToUse() { return mate != null && mate.isAlive() && !mate.fertilized && time < 110; }
-        @Override public void start() { time = 0; }
-        @Override public void tick()
-        {
-            time++; getLookControl().setLookAt(mate); getNavigation().moveTo(mate, 1);
-            if (time >= 60 && distanceToSqr(mate) < 9 && level() instanceof ServerLevel server)
-            { mate.getBreedOffspring(server, HerdAnimal.this); long now = CalendarSystem.playerTicks(server); mate.mated = now; mated = now; mate = null; }
-        }
-        @Override public void stop() { mate = null; getNavigation().stop(); }
-    }
 }

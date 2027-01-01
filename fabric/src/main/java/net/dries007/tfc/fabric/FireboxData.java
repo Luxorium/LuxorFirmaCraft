@@ -145,6 +145,7 @@ final class FireboxData extends BlockEntity implements BellowsConsumer
         long now=CalendarSystem.playerTicks(level);
         for(BlockPos pos:operable) if(level.getBlockEntity(pos) instanceof PotteryPlacedItem.Data placed && placed.unresolved==null)
         {
+            if(!skipped && level.getRandom().nextFloat()<.01f) level.sendParticles(net.minecraft.core.particles.ParticleTypes.FLAME,pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,1,0,0,0,.01);
             boolean changed=false;
             for(int i=0;i<placed.items.size();i++)
             {
@@ -207,7 +208,7 @@ final class FireboxData extends BlockEntity implements BellowsConsumer
     @Override protected void loadAdditional(ValueInput in)
     {
         super.loadAdditional(in); NonNullList<ItemStack> slots=NonNullList.withSize(16,ItemStack.EMPTY); unresolved=FirepitInventory.load(in,slots);
-        for(int i=0;i<16;i++) inventory.setItem(i,slots.get(i));
+        for(int i=0;i<16;i++) inventory.getItems().set(i,slots.get(i));
         temperature=in.getFloatOr("temperature",0); burnTemperature=in.getFloatOr("burnTemperature",0);
         burnTicks=in.getIntOr("burnTicks",0); airTicks=in.getIntOr("airTicks",0); heatingCount=in.getIntOr("heatingCount",0);
         lastPlayerTick=in.getLongOr("lastPlayerTick",-1); heatingTimestamp=in.getLongOr("heatingTimestamp",0); needsScan=true;

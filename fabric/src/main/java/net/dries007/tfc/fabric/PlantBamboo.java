@@ -27,11 +27,17 @@ final class PlantBamboo
 {
     private static final TagKey<Block> BAMBOO=TagKey.create(Registries.BLOCK,LFC.id("bamboo"));
     private static final TagKey<Block> SAPLING=TagKey.create(Registries.BLOCK,LFC.id("bamboo_sapling"));
+    /** The properties vanilla gives its own bamboo, which TFC copies. */
+    private static Block.Properties bamboo(Block.Properties p)
+    {
+        return p.forceSolidOn().randomTicks().instabreak().strength(1f).ignitedByLava().pushReaction(net.minecraft.world.level.material.PushReaction.POPPED)
+            .offsetType(net.minecraft.world.level.block.state.BlockBehaviour.OffsetType.XZ);
+    }
     private static Block stalk() { return LFC.block("plant/golden_bamboo"); }
     private static Block sapling() { return LFC.block("plant/golden_bamboo_sapling"); }
     static final class Stalk extends BambooStalkBlock
     {
-        Stalk(Properties properties) { super(properties.noOcclusion().randomTicks()); }
+        Stalk(Properties properties) { super(bamboo(properties).sound(net.minecraft.world.level.block.sounds.BlockSoundSets.BAMBOO).noOcclusion().dynamicShape().isRedstoneConductor((state,level,pos)->false)); }
         @Override public BlockState getStateForPlacement(BlockPlaceContext context)
         {
             BlockPos pos=context.getClickedPos();Level level=context.getLevel();
@@ -70,7 +76,7 @@ final class PlantBamboo
     }
     static final class Sapling extends BambooSaplingBlock
     {
-        Sapling(Properties p) { super(p.noCollision().noOcclusion().randomTicks()); }
+        Sapling(Properties p) { super(bamboo(p).sound(net.minecraft.world.level.block.sounds.BlockSoundSets.BAMBOO_SAPLING).noCollision()); }
         @Override protected void growBamboo(Level level,BlockPos pos) { level.setBlockAndUpdate(pos.above(),stalk().defaultBlockState().setValue(BambooStalkBlock.LEAVES,BambooLeaves.SMALL)); }
         @Override protected BlockState updateShape(BlockState state,LevelReader level,ScheduledTickAccess ticks,BlockPos pos,Direction dir,BlockPos neighborPos,BlockState neighbor,RandomSource random)
         {

@@ -3,7 +3,6 @@ package net.dries007.tfc.fabric;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.ChatFormatting;
@@ -57,18 +56,7 @@ final class SurvivalActionOverlays
             lines.add(Component.translatable("tfc.composter.brown_items", composter.brown()).withStyle(ChatFormatting.GOLD));
             return;
         }
-        final boolean crop = level.getBlockState(pos).getBlock() instanceof CropPlant;
-        SoilFarmlandData soil = level.getBlockEntity(pos) instanceof SoilFarmlandData s ? s : null;
-        if (soil == null && crop && level.getBlockEntity(pos.below()) instanceof SoilFarmlandData s) soil = s;
-        if (soil == null && crop && level.getBlockEntity(pos.below(2)) instanceof SoilFarmlandData s) soil = s;
-        if (soil == null) return;
-        lines.add(Component.translatable("tfc.tooltip.farmland.hydration_simple", soil.hydration()));
-        lines.add(Component.translatable("tfc.tooltip.farmland.nutrients",
-            percent(soil.nutrient(SoilFarmlandData.Nutrient.NITROGEN)),
-            percent(soil.nutrient(SoilFarmlandData.Nutrient.PHOSPHORUS)),
-            percent(soil.nutrient(SoilFarmlandData.Nutrient.POTASSIUM))));
-        if (level.getBlockEntity(pos) instanceof CropData data && data.growth() >= 1f)
-            lines.add(Component.translatable("tfc.tooltip.farmland.mature"));
+        HoeOverlays.add(mc, pos, lines);
     }
 
     private static void crate(Minecraft mc, BlockPos pos, List<Component> lines)
@@ -88,8 +76,6 @@ final class SurvivalActionOverlays
         else lines.add(Component.literal(total + " x ").append(contained.getHoverName())
             .append(" (" + total * 100 / (36 * contained.getMaxStackSize()) + "%)"));
     }
-
-    private static String percent(float v) { return String.format(Locale.ROOT, "%.2f", v * 100f); }
 
     private static void glass(Minecraft mc, Player player, ItemStack held, ItemStack other, BlockHitResult hit, List<Component> lines)
     {

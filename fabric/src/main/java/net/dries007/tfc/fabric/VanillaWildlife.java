@@ -102,18 +102,6 @@ final class VanillaWildlife
         final float u = (pos.getX() & 15) / 16f, v = (pos.getZ() & 15) / 16f;
         return new float[]{climate.temperature().getValue(u, v), climate.rainfall().getValue(u, v)};
     }
-    /** Animals ignore predators that are standing still or sneaking. */
-    static AvoidEntityGoal<PathfinderMob> avoidPredators(PathfinderMob mob, double far, double near)
-    {
-        return new AvoidEntityGoal<>(mob, PathfinderMob.class, 8, far, near, e -> e.getType().builtInRegistryHolder().is(LAND_PREDATORS))
-        {
-            @Override public boolean canUse()
-            {
-                return super.canUse() && !((toAvoid.isSteppingCarefully() || toAvoid.getDeltaMovement().length() < .01) && !toAvoid.isInWater());
-            }
-        };
-    }
-
     static final class FoxAnimal extends Fox
     {
         FoxAnimal(EntityType<? extends Fox> type, Level level) { super(type, level); }
@@ -126,7 +114,7 @@ final class VanillaWildlife
         {
             super.registerGoals();
             goalSelector.removeAllGoals(goal -> goal instanceof BreedGoal || goal.getClass() == FoxEatBerriesGoal.class);
-            goalSelector.addGoal(4, avoidPredators(this, 1.6, 1.4));
+            goalSelector.addGoal(4, new WaryGoal<>(this, PathfinderMob.class, 8, 1.6, 1.4, e -> e.getType().builtInRegistryHolder().is(LAND_PREDATORS)));
             goalSelector.addGoal(10, new RaidBushes());
         }
         void variant(Fox.Variant variant) { applyImplicitComponent(DataComponents.FOX_VARIANT, variant); }
@@ -173,7 +161,10 @@ final class VanillaWildlife
         @Override protected void registerGoals()
         {
             super.registerGoals(); goalSelector.removeAllGoals(goal -> goal instanceof BreedGoal);
-            goalSelector.addGoal(6, new AvoidEntityGoal<>(this, PathfinderMob.class, 8, 2, 2, e -> isWorried() && canPerformAction() && e.getType().builtInRegistryHolder().is(LAND_PREDATORS)));
+            goalSelector.addGoal(6, new WaryGoal<>(this, PathfinderMob.class, 8, 2, 2, e -> e.getType().builtInRegistryHolder().is(LAND_PREDATORS))
+            {
+                @Override public boolean canUse() { return isWorried() && canPerformAction() && super.canUse(); }
+            });
         }
         /** Breeding is disabled, but spawn eggs and other mods may still ask for a cub. */
         @Override public AgeableMob getBreedOffspring(ServerLevel level, AgeableMob parent)

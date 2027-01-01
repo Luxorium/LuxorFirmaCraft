@@ -66,6 +66,12 @@ class BerryBranch extends PipeBlock implements EntityBlock
         if (this instanceof GrowingMarker) builder.add(SAPLINGS, NATURAL);
     }
     interface GrowingMarker {}
+    /** Whether another sapling can be added here, on the ground or on the elbow of a branch. */
+    static boolean maySplice(LevelReader level, BlockPos pos, BlockState state)
+    {
+        final boolean onBranch = level.getBlockState(pos.below()).getBlock() instanceof BerryBranch;
+        return state.hasProperty(SAPLINGS) ? state.getValue(SAPLINGS) < (onBranch ? 3 : 4) : onBranch && state.isAir();
+    }
     static final class Growing extends BerryBranch implements GrowingMarker
     {
         Growing(Properties p, String name) { super(p, name, true); }
@@ -105,7 +111,7 @@ class BerryBranch extends PipeBlock implements EntityBlock
     @Override protected void randomTick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
     {
         if (!growing || !(level.getBlockEntity(pos) instanceof BerryData data)) return;
-        if (!state.getValue(NATURAL) && !BerryClimate.suitable(level, name, true, data.stem, data.stem.below()))
+        if (!state.getValue(NATURAL) && !BerryClimate.suitable(level, name, true, pos, data.stem.below()))
         { data.tick = CalendarSystem.playerTicks(level); data.setChanged(); return; }
         grow(state, level, pos, random);
     }
@@ -220,7 +226,7 @@ class BerryBranch extends PipeBlock implements EntityBlock
     static final class Sapling extends Block implements EntityBlock
     {
         final String name;
-        Sapling(Properties p, String name) { super(p.noCollision().noOcclusion().strength(0.1f).sound(BlockSoundSets.GRASS).randomTicks()); this.name=name; registerDefaultState(defaultBlockState().setValue(SAPLINGS, 1)); }
+        Sapling(Properties p, String name) { super(p.noCollision().noOcclusion().strength(0).sound(BlockSoundSets.GRASS).randomTicks()); this.name=name; registerDefaultState(defaultBlockState().setValue(SAPLINGS, 1)); }
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> b) { b.add(SAPLINGS); }
         @Override public BlockEntity newBlockEntity(BlockPos p, BlockState s) { return new BerryData(BerryPlants.branchType, p, s); }
         @Override public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity entity, ItemStack stack)
@@ -264,8 +270,7 @@ class BerryBranch extends PipeBlock implements EntityBlock
         @Override protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit)
         {
             final var knife = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ITEM, net.minecraft.resources.Identifier.parse("c:tools/knife"));
-            final int max = level.getBlockState(pos.below()).getBlock() instanceof BerryBranch ? 3 : 4;
-            if (hand != InteractionHand.MAIN_HAND || !stack.is(asItem()) || !player.getOffhandItem().is(knife) || state.getValue(SAPLINGS) >= max) return InteractionResult.PASS;
+            if (hand != InteractionHand.MAIN_HAND || !stack.is(asItem()) || !player.getOffhandItem().is(knife) || !maySplice(level, pos, state)) return InteractionResult.PASS;
             if (!level.isClientSide()) { stack.consume(1, player); level.setBlockAndUpdate(pos, state.setValue(SAPLINGS, state.getValue(SAPLINGS) + 1)); }
             return InteractionResult.SUCCESS;
         }

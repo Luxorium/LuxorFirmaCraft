@@ -100,6 +100,7 @@ final class FirepitGrill extends Firepit
                 ItemStack part = new ItemStack(LFC.item("wrought_iron_grill"));
                 if (!player.getInventory().add(part)) player.drop(part, false, net.minecraft.util.Prediction.SERVER_ONLY);
                 if (state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT)) player.hurtServer(server, server.damageSources().source(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DAMAGE_TYPE, LFC.id("grill"))), 1f);
+                if (state.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.LIT)) FirepitData.hot(server, pos);
             }
             return InteractionResult.SUCCESS;
         }

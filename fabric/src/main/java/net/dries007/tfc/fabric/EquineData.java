@@ -33,18 +33,20 @@ final class EquineData {
     EquineData(AbstractHorse horse){this.horse=horse;}
     void publish(){if(horse instanceof EquineMount m)m.syncTraits();}
     boolean blocked(){return pendingSaddle!=null||pendingArmor!=null||pendingEquipment!=null||pendingHandItems!=null||pendingArmorItems!=null;}
-    boolean food(ItemStack stack){String name=horse instanceof CamelPort?"camel_food":horse instanceof HorsePort?"horse_food":horse instanceof MulePort?"mule_food":"donkey_food";return stack.is(TagKey.create(Registries.ITEM,LFC.id(name)));}
-    void init(ServerLevel server){long now=CalendarSystem.playerTicks(server);male=horse.getRandom().nextBoolean();birth=now-(long)(horse.getRandom().nextFloat()*ADULT*1.4);geneticSize=4+horse.getRandom().nextInt(15);old=-1;familiarity=0;pregnant=-1;fertilized=false;setSize();updateAge(now);horse.setTamed(false);publish();}
+    boolean food(ItemStack stack){return tempting(stack)&&!(horse.level() instanceof ServerLevel server&&Survival.isRotten(server,stack));}
+    boolean tempting(ItemStack stack){String name=horse instanceof CamelPort?"camel_food":horse instanceof HorsePort?"horse_food":horse instanceof MulePort?"mule_food":"donkey_food";return stack.is(TagKey.create(Registries.ITEM,LFC.id(name)));}
+    void init(ServerLevel server){long now=CalendarSystem.playerTicks(server);male=horse.getRandom().nextBoolean();birth=LivestockAnimal.randomBirth(now,80,horse.getRandom());familiarityTick=now;uses=0;geneticSize=4+horse.getRandom().nextInt(15);old=-1;familiarity=0;pregnant=-1;fertilized=false;setSize();updateAge(now);horse.setTamed(false);publish();}
     void setSize(){var scale=horse.getAttribute(Attributes.SCALE);if(scale!=null)scale.setBaseValue(.8+(Math.clamp(geneticSize,1,32)-1)*.4/31);}
     void updateAge(long now){boolean child=now<=birth+ADULT;lastAge=(byte)(old!=-1&&now>old?2:child?0:1);if(horse.isBaby()!=child)horse.setBaby(child);}
     boolean hungry(long now){return fed==Long.MIN_VALUE||fed==-1||now>fed+DAY;}
     boolean ready(long now){return lastAge==1&&!horse.isVehicle()&&!horse.isPassenger()&&horse.isTamed()&&familiarity>=.3f&&!fertilized&&pregnant<=0&&!hungry(now)&&(mated==Long.MIN_VALUE||mated==-1||now>=mated+DAY);}
     InteractionResult feed(Player player,ItemStack stack){
-        if(!(horse.level() instanceof ServerLevel server))return InteractionResult.SUCCESS;
-        long now=CalendarSystem.playerTicks(server);if(!hungry(now)||Survival.isRotten(server,stack))return InteractionResult.FAIL;
+        if(!(horse.level() instanceof ServerLevel server))return InteractionResult.CONSUME;
+        long now=CalendarSystem.playerTicks(server);if(!hungry(now)){if(fertilized&&!male)player.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.tooltip.animal.pregnant",horse.getName()));return InteractionResult.FAIL;}
+        server.sendParticles(new net.minecraft.core.particles.ItemParticleOption(net.minecraft.core.particles.ParticleTypes.ITEM,net.minecraft.world.item.ItemStackTemplate.fromNonEmptyStack(stack)),horse.getX()+.5,horse.getEyeY(),horse.getZ(),5,0,0,0,.05);
         horse.heal(1);fed=familiarityTick=now;if(horse.isBaby()||familiarity<.35f){familiarity=Math.min(horse.isBaby()?1f:.35f,familiarity+.06f);FishingAdvancements.fed(player,horse);}horse.setTamed(familiarity>.15f);publish();
         if(!player.getAbilities().instabuild){RecipeBowl bowl=stack.get(RecipeBowl.TYPE);var rem=stack.getItem().getCraftingRemainder();if(bowl!=null)player.getInventory().placeItemBackInInventory(bowl.stack().copy(),net.minecraft.util.Prediction.SERVER_ONLY);if(rem!=null)player.getInventory().placeItemBackInInventory(rem.create(),net.minecraft.util.Prediction.SERVER_ONLY);stack.shrink(1);}
-        horse.playSound(net.minecraft.sounds.SoundEvents.HORSE_EAT,1f,1f);return InteractionResult.SUCCESS;
+        horse.playSound(net.minecraft.sounds.SoundEvents.HORSE_EAT,1f,1f);return InteractionResult.SUCCESS_SERVER;
     }
     void tick(){
         if(!(horse.level() instanceof ServerLevel server)||horse.tickCount%20!=0)return;
@@ -55,19 +57,25 @@ final class EquineData {
         if(overburdened)SurvivalBurden.applyAnimal(horse);
         for(var passenger:horse.getPassengers())if(passenger instanceof net.minecraft.world.entity.LivingEntity living&&SurvivalBurden.isOverburdened(living)){horse.ejectPassengers();horse.makeMad();server.broadcastEntityEvent(horse,(byte)6);if(living instanceof Player p)p.sendOverlayMessage(net.minecraft.network.chat.Component.translatable("tfc.tooltip.animal.horse_angry_overburdened"));break;}
         if(pregnant>0&&fertilized&&Math.floorDiv(CalendarSystem.now(server).ticks(),DAY)>=pregnant+(horse instanceof CamelPort camel&&camel.bactrian()?24:GESTATION)){AgeableMob baby=offspring(server,horse);if(baby!=null){baby.setPos(horse.position());server.addFreshEntity(baby);}fertilized=false;pregnant=-1;uses+=10;}
-        if(male&&ready(now)&&!(horse instanceof MulePort)&&!horse.isInLove()) for(Animal candidate:server.getEntitiesOfClass(Animal.class,horse.getBoundingBox().inflate(8)))if(candidate instanceof EquineMount other&&!other.tfcAnimal().male&&canMate(candidate)){horse.setInLove(null);candidate.setInLove(null);break;}
+        if(male&&ready(now)&&!(horse instanceof MulePort)&&!(horse instanceof CamelPort)) for(Animal candidate:server.getEntitiesOfClass(Animal.class,horse.getBoundingBox().inflate(8)))if(candidate instanceof EquineMount other&&!other.tfcAnimal().male&&!candidate.isInLove()&&canMate(candidate)){horse.setInLove(null);candidate.setInLove(null);break;}
     }
     boolean canMate(Animal other){if(!(other instanceof EquineMount mount)||horse instanceof MulePort||other instanceof MulePort||horse==other||male==mount.tfcAnimal().male||!(horse.level() instanceof ServerLevel server))return false;
         if(horse instanceof CamelPort || other instanceof CamelPort)if(!(horse instanceof CamelPort a && other instanceof CamelPort b && a.bactrian()==b.bactrian()))return false;long now=CalendarSystem.playerTicks(server);return ready(now)&&mount.tfcAnimal().ready(now);}
+    private CompoundTag createGenes(EquineData father){
+        final CompoundTag tag=new CompoundTag();tag.putInt("size",geneticSize+father.geneticSize);tag.putBoolean("runt",horse.getRandom().nextInt(20)==0);
+        tag.putBoolean("isMule",!(horse instanceof CamelPort)&&horse.getType()!=father.horse.getType());
+        if(horse instanceof HorsePort mother&&father.horse instanceof HorsePort sire){tag.putInt("variant1",sire.getVariant().getId());tag.putInt("variant2",mother.getVariant().getId());tag.putInt("markings1",sire.getMarkings().getId());tag.putInt("markings2",mother.getMarkings().getId());}
+        for(var attr:List.of(Attributes.MAX_HEALTH,Attributes.JUMP_STRENGTH,Attributes.MOVEMENT_SPEED)){String key=attr==Attributes.MAX_HEALTH?"maxHealth":attr==Attributes.JUMP_STRENGTH?"jumpStrength":"movementSpeed";tag.putDouble(key+"1",father.horse.getAttributeBaseValue(attr));tag.putDouble(key+"2",horse.getAttributeBaseValue(attr));}
+        return tag;
+    }
     AgeableMob offspring(ServerLevel server,AgeableMob partner){
-        if(partner!=horse){if(!(partner instanceof EquineMount mate)||horse instanceof MulePort||partner instanceof MulePort)return null;if(horse instanceof CamelPort || partner instanceof CamelPort)if(!(horse instanceof CamelPort a && partner instanceof CamelPort b && a.bactrian()==b.bactrian()))return null;EquineData female=male?mate.tfcAnimal():this,maleData=male?this:mate.tfcAnimal();if(female.male||female.fertilized)return null;female.fertilized=true;female.pregnant=Math.floorDiv(CalendarSystem.now(server).ticks(),DAY);female.fed=maleData.fed=CalendarSystem.playerTicks(server)-DAY;female.mated=maleData.mated=CalendarSystem.playerTicks(server);maleData.uses+=5;female.genes=new CompoundTag();female.genes.putBoolean("isMule",!(female.horse instanceof CamelPort)&&female.horse.getType()!=maleData.horse.getType());female.genes.putInt("size",female.geneticSize+maleData.geneticSize);female.genes.putBoolean("runt",horse.getRandom().nextInt(20)==0);
-            if(female.horse instanceof HorsePort mother && maleData.horse instanceof HorsePort father){female.genes.putInt("variant1",father.getVariant().getId());female.genes.putInt("variant2",mother.getVariant().getId());female.genes.putInt("markings1",father.getMarkings().getId());female.genes.putInt("markings2",mother.getMarkings().getId());}
-            for(var attr:List.of(Attributes.MAX_HEALTH,Attributes.JUMP_STRENGTH,Attributes.MOVEMENT_SPEED)){String key=attr==Attributes.MAX_HEALTH?"maxHealth":attr==Attributes.JUMP_STRENGTH?"jumpStrength":"movementSpeed";female.genes.putDouble(key+"1",maleData.horse.getAttributeBaseValue(attr));female.genes.putDouble(key+"2",female.horse.getAttributeBaseValue(attr));}return null;}
+        if(partner!=horse){if(!(partner instanceof EquineMount mate)||horse instanceof MulePort||partner instanceof MulePort)return null;if(horse instanceof CamelPort || partner instanceof CamelPort)if(!(horse instanceof CamelPort a && partner instanceof CamelPort b && a.bactrian()==b.bactrian()))return null;EquineData female=male?mate.tfcAnimal():this,maleData=male?this:mate.tfcAnimal();if(female.male||female.fertilized)return null;female.fertilized=true;female.pregnant=Math.floorDiv(CalendarSystem.now(server).ticks(),DAY);female.fed=maleData.fed=CalendarSystem.playerTicks(server)-DAY;maleData.uses+=5;female.genes=female.createGenes(maleData);return null;}
         if(male)return null;
-        net.minecraft.world.entity.EntityType<? extends AgeableMob> type=horse instanceof CamelPort c?(c.bactrian()?CamelPort.BACTRIAN:CamelPort.DROMEDARY):genes!=null&&genes.getBooleanOr("isMule",false)?MulePort.TYPE:horse instanceof HorsePort?HorsePort.TYPE:DonkeyPort.TYPE;
+        final CompoundTag genes=this.genes==null?createGenes(this):this.genes;
+        net.minecraft.world.entity.EntityType<? extends AgeableMob> type=horse instanceof CamelPort c?(c.bactrian()?CamelPort.BACTRIAN:CamelPort.DROMEDARY):horse instanceof MulePort?MulePort.TYPE:genes.getBooleanOr("isMule",false)?MulePort.TYPE:horse instanceof HorsePort?HorsePort.TYPE:DonkeyPort.TYPE;
         AgeableMob child=type.create(server,EntitySpawnReason.BREEDING);if(!(child instanceof EquineMount baby))return null;
-        EquineData data=baby.tfcAnimal();data.male=horse.getRandom().nextBoolean();data.birth=CalendarSystem.playerTicks(server);data.familiarity=familiarity<.9f?familiarity/2:familiarity*.9f;data.geneticSize=genes==null?16:genes.getBooleanOr("runt",false)?1:Math.clamp(genes.getIntOr("size",32)/2+horse.getRandom().nextInt(7)-3,1,32);data.setSize();data.updateAge(data.birth);child.setBaby(true);data.publish();
-        if(genes!=null&&child instanceof AbstractHorse h){
+        EquineData data=baby.tfcAnimal();data.male=horse.getRandom().nextBoolean();data.birth=data.familiarityTick=CalendarSystem.playerTicks(server);data.familiarity=familiarity<.9f?familiarity/2:familiarity*.9f;data.geneticSize=genes.getBooleanOr("runt",false)?1:Math.clamp(genes.getIntOr("size",32)/2+horse.getRandom().nextInt(7)-3,1,32);data.setSize();data.updateAge(data.birth);child.setBaby(true);data.publish();
+        if(child instanceof AbstractHorse h){
             for(var attr:List.of(Attributes.MAX_HEALTH,Attributes.JUMP_STRENGTH,Attributes.MOVEMENT_SPEED)){
                 String key=attr==Attributes.MAX_HEALTH?"maxHealth":attr==Attributes.JUMP_STRENGTH?"jumpStrength":"movementSpeed";
                 double min=attr==Attributes.MAX_HEALTH?15:attr==Attributes.JUMP_STRENGTH?.4:.1125,max=attr==Attributes.MAX_HEALTH?30:attr==Attributes.JUMP_STRENGTH?1:.3375;

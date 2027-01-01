@@ -29,6 +29,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeManager;
 
+import net.dries007.tfc.fabric.ItemDefaults;
 import net.dries007.tfc.fabric.LFC;
 import net.dries007.tfc.fabric.SurvivalFood;
 import net.dries007.tfc.fabric.common.entities.Fauna;
@@ -133,6 +134,8 @@ public final class DataManagers
                     else if (ServerPlayNetworking.canSend(player, DeferredDataManagerPacket.TYPE))
                     {
                         ServerPlayNetworking.send(player, new DeferredDataManagerPacket());
+                        // Stacks the client already holds were made before it knew their limits.
+                        player.containerMenu.sendAllDataToRemote();
                         iterator.remove();
                     }
                 }
@@ -171,6 +174,7 @@ public final class DataManagers
         Support.updateMaximumSupportRange();
         FluidHeat.updateCache();
         SurvivalFood.refresh(FOOD.getValues());
+        ItemDefaults.apply();
     }
 
     public static void clear()

@@ -1,8 +1,6 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
-import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -26,15 +24,6 @@ import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.FloatGoal;
-import net.minecraft.world.entity.ai.goal.AvoidEntityGoal;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
-import net.minecraft.world.entity.ai.goal.PanicGoal;
-import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
-import net.minecraft.world.entity.ai.goal.TemptGoal;
-import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.animal.chicken.Chicken;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -69,34 +58,33 @@ final class Poultry extends LivestockAnimal
         }
     }
     Poultry(EntityType<? extends Poultry> type, Level level) { super(type, level); getNavigation().setCanFloat(true); }
-    String species() { return BuiltInRegistries.ENTITY_TYPE.getKey(getType()).getPath(); }
+    @Override String species() { return BuiltInRegistries.ENTITY_TYPE.getKey(getType()).getPath(); }
     @Override int adulthoodDays() { return switch (species()) { case "duck" -> 32; case "quail" -> 22; default -> 24; }; }
     @Override int elderlyUses() { return switch (species()) { case "duck" -> 72; case "quail" -> 48; default -> 100; }; }
     @Override boolean eatsRotten() { return !species().equals("duck"); }
     int productTicks() { return switch (species()) { case "duck" -> 32 * 1200; case "quail" -> 28 * 1200; default -> 30 * 1200; }; }
-    @Override public boolean isFood(ItemStack stack)
+    @Override protected net.minecraft.world.entity.EntityDimensions getDefaultDimensions(net.minecraft.world.entity.Pose pose)
+    { return isBaby() ? getType().getDimensions().scale(.5f).withEyeHeight(.2975f) : super.getDefaultDimensions(pose); }
+    /** Frightened birds jump higher. */
+    @Override protected float getJumpPower()
     {
-        TagKey<Item> tag = TagKey.create(Registries.ITEM, LFC.id(species() + "_food"));
-        return stack.is(tag);
+        final boolean high = !getMoveControl().hasWanted() || getMoveControl().getWantedY() <= getY() + .5 && getMoveControl().getSpeedModifier() > 1.1f;
+        return high ? super.getJumpPower() * 1.2f : super.getJumpPower();
     }
-    @Override protected void registerGoals()
+    @Override protected void customServerAiStep(ServerLevel server)
     {
-        goalSelector.addGoal(0, new FloatGoal(this));
-        goalSelector.addGoal(1, new PanicGoal(this, 2));
-        TagKey<EntityType<?>> predators = TagKey.create(Registries.ENTITY_TYPE, LFC.id("land_predators"));
-        TagKey<EntityType<?>> rammers = TagKey.create(Registries.ENTITY_TYPE, LFC.id("ramming_animals"));
-        goalSelector.addGoal(1, new AvoidEntityGoal<>(this, LivingEntity.class, 15, 1.3, 1.3,
-            other -> !(other instanceof Player) && (other.getType().builtInRegistryHolder().is(predators) || other.getType().builtInRegistryHolder().is(rammers))));
-        goalSelector.addGoal(2, new NestGoal());
-        goalSelector.addGoal(3, new TemptGoal(this, 1, this::isFood, false));
-        goalSelector.addGoal(4, new MateGoal());
-        goalSelector.addGoal(5, new FollowAdultGoal());
-        goalSelector.addGoal(6, new WaterAvoidingRandomStrollGoal(this, 1));
-        goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 6));
-        goalSelector.addGoal(7, new RandomLookAroundGoal(this));
+        super.customServerAiStep(server);
+        if (server.getGameTime() % 20 == 0 && random.nextInt(3) == 0 && getBrain().isActive(net.minecraft.world.entity.schedule.Activity.AVOID)) getJumpControl().jump();
     }
+
     @Override public AgeableMob getBreedOffspring(ServerLevel server, AgeableMob other)
     {
+        if (other == this && !male())
+        {
+            final Poultry child = TYPES.get(species()).create(server, EntitySpawnReason.BREEDING);
+            if (child != null) child.bornTo(this, CalendarSystem.playerTicks(server));
+            return child;
+        }
         if (other instanceof Poultry mate && mate != this && mate.getType() == getType() && !male() && mate.male() && !fertilized)
         {
             fertilized = true; fed = mate.fed = CalendarSystem.playerTicks(server) - DAY; mate.uses += 5;
@@ -128,8 +116,7 @@ final class Poultry extends LivestockAnimal
             Poultry baby = TYPES.get(species()).create(level, EntitySpawnReason.BREEDING);
             if (baby != null)
             {
-                baby.setMale(random.nextBoolean()); baby.setBirthTick(CalendarSystem.playerTicks(level)); baby.setBaby(true);
-                baby.setFamiliarity(familiarity() < .9f ? familiarity() / 2f : familiarity() * .9f);
+                baby.bornTo(this, CalendarSystem.playerTicks(level));
                 TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
                 if (baby.save(output))
                 {
@@ -142,10 +129,10 @@ final class Poultry extends LivestockAnimal
     }
     @Override public InteractionResult mobInteract(Player player, InteractionHand hand)
     {
-        if (hand == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && player.getItemInHand(hand).isEmpty() && level() instanceof ServerLevel server)
+        if (hand == InteractionHand.MAIN_HAND && player.isShiftKeyDown() && player.getItemInHand(hand).isEmpty() && getHealth() / getMaxHealth() > .15001f && level() instanceof ServerLevel server)
         {
             long now = CalendarSystem.playerTicks(server);
-            if (isBaby() || old() || uses >= elderlyUses() || getHealth() / getMaxHealth() <= .15001f || (plucked > 0 && now < plucked + 1000))
+            if (isBaby() || old() || uses >= elderlyUses() || (plucked > 0 && now < plucked + 1000))
             {
                 final long wait = plucked + 1000 - now;
                 player.sendOverlayMessage(plucked > 0 && wait > 0 ? net.minecraft.network.chat.Component.translatable("tfc.tooltip.animal.cannot_pluck",
@@ -208,75 +195,4 @@ final class Poultry extends LivestockAnimal
     @Override protected SoundEvent getHurtSound(DamageSource source) { return species().equals("chicken") ? chickenSound("hurt") : sound("entity." + species() + ".hurt"); }
     @Override protected void playStepSound(BlockPos pos, net.minecraft.world.level.block.state.BlockState state)
     { playSound(species().equals("chicken") ? chickenSound("step") : sound("entity." + species() + ".step"), .15f, 1f); }
-
-    private final class NestGoal extends Goal
-    {
-        private BlockPos target; private int walking;
-        NestGoal() { setFlags(EnumSet.of(Flag.MOVE)); }
-        @Override public boolean canUse()
-        {
-            if (!(level() instanceof ServerLevel server) || isPassenger() || !readyForEgg(server) || tickCount % 100 != 0) return false;
-            target = null; double best = Double.MAX_VALUE;
-            for (BlockPos pos : BlockPos.betweenClosed(blockPosition().offset(-8, -3, -8), blockPosition().offset(8, 3, 8)))
-                if (server.isLoaded(pos) && server.getBlockEntity(pos) instanceof NestBox.Data nest && nest.hasRoom())
-                {
-                    double distance = pos.distToCenterSqr(position());
-                    if (distance < best) { best = distance; target = pos.immutable(); }
-                }
-            walking = 100; return target != null;
-        }
-        @Override public boolean canContinueToUse()
-        { return target != null && walking > 0 && !isPassenger() && level() instanceof ServerLevel server && readyForEgg(server) && server.getBlockEntity(target) instanceof NestBox.Data nest && nest.hasRoom(); }
-        @Override public void tick()
-        {
-            if (!(level() instanceof ServerLevel server) || target == null) return;
-            // Climb onto the nest and settle; the nest box itself collects the egg from whoever sits on it.
-            if (blockPosition().equals(target)) { Seat.sit(server, target, Poultry.this); target = null; return; }
-            walking--;
-            if (target.distToCenterSqr(position()) < 2.25) getMoveControl().setWantedPosition(target.getX()+.5, target.getY()+.4, target.getZ()+.5, 1);
-            else if (walking % 20 == 0 || getNavigation().isDone()) getNavigation().moveTo(getNavigation().createPath(target, 0), 1);
-        }
-        @Override public void stop() { target = null; getNavigation().stop(); }
-    }
-    private final class FollowAdultGoal extends Goal
-    {
-        private Poultry adult;
-        private int nextPath;
-        FollowAdultGoal() { setFlags(EnumSet.of(Flag.MOVE)); }
-        @Override public boolean canUse()
-        {
-            if (!isBaby()) return false;
-            adult = level().getEntitiesOfClass(Poultry.class, getBoundingBox().inflate(16), other -> other.getType() == getType() && !other.isBaby())
-                .stream().min(Comparator.comparingDouble(Poultry.this::distanceToSqr)).orElse(null);
-            return adult != null && distanceToSqr(adult) > 25;
-        }
-        @Override public boolean canContinueToUse()
-        { return isBaby() && adult != null && adult.isAlive() && distanceToSqr(adult) > 9 && distanceToSqr(adult) < 256; }
-        @Override public void tick() { if (--nextPath <= 0) { nextPath = 10; getNavigation().moveTo(adult, 1.25); } }
-        @Override public void stop() { adult = null; getNavigation().stop(); }
-    }
-    private final class MateGoal extends Goal
-    {
-        private Poultry mate; private int time;
-        MateGoal() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
-        @Override public boolean canUse()
-        {
-            if (!(level() instanceof ServerLevel server) || !male() || tickCount % 200 != 0 || !readyToMate(CalendarSystem.playerTicks(server))) return false;
-            long now = CalendarSystem.playerTicks(server);
-            mate = level().getEntitiesOfClass(Poultry.class, getBoundingBox().inflate(8), other -> other.getType() == getType() && !other.male() && other.readyToMate(now))
-                .stream().min(Comparator.comparingDouble(Poultry.this::distanceToSqr)).orElse(null);
-            return mate != null;
-        }
-        @Override public boolean canContinueToUse() { return mate != null && mate.isAlive() && !mate.fertilized && time < 110; }
-        @Override public void start() { time = 0; }
-        @Override public void tick()
-        {
-            time++; getLookControl().setLookAt(mate); getNavigation().moveTo(mate, 1);
-            if (time >= 60 && distanceToSqr(mate) < 9 && level() instanceof ServerLevel server)
-            {
-                mate.getBreedOffspring(server, Poultry.this); long now = CalendarSystem.playerTicks(server); mate.mated = now; mated = now; mate = null;
-            }
-        }
-        @Override public void stop() { mate = null; getNavigation().stop(); }
-    }
 }

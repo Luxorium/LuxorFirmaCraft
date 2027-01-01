@@ -63,6 +63,7 @@ final class CrocodileAnimal extends WildPredators
         goalSelector.addGoal(1, new AvoidEntityGoal<>(this, LivingEntity.class, 16, 1.2, 1.2, e -> getHealth() < 5 && e == getLastHurtByMob()));
         goalSelector.addGoal(2, new FollowAdult());
         goalSelector.addGoal(3, new BearAttack());
+        goalSelector.addGoal(4, new MarineAnimals.FindWater(this) { @Override public boolean canUse() { return !isSleeping() && !restHours() && super.canUse(); } });
         goalSelector.addGoal(5, new ReturnHome());
         goalSelector.addGoal(6, new RandomSwimmingGoal(this, 1, 40) { @Override public boolean canUse() { return isInWater() && !isSleeping() && super.canUse(); } });
         goalSelector.addGoal(6, new RandomStrollGoal(this, 1) { @Override public boolean canUse() { return !isInWater() && !isSleeping() && super.canUse(); } });

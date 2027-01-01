@@ -22,9 +22,21 @@ final class BerryData extends BlockEntity
         super(type, pos, state);
         stem = pos;
     }
+    private boolean fresh = true;
+    /** A plant that has just appeared waits as long as one that has just been picked before it flowers. */
+    @Override public void setLevel(net.minecraft.world.level.Level level)
+    {
+        super.setLevel(level);
+        if (fresh && picked == Integer.MIN_VALUE && level instanceof net.minecraft.server.level.ServerLevel server) picked = CalendarSystem.playerTicks(server);
+        fresh = false;
+    }
+    @Override public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket()
+    { return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this); }
+    @Override public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) { return saveCustomOnly(registries); }
     @Override protected void loadAdditional(ValueInput in)
     {
         super.loadAdditional(in);
+        fresh = false;
         tick = in.getLongOr("tick", Integer.MIN_VALUE);
         picked = in.getLongOr("lastPickedTick", Integer.MIN_VALUE);
         stem = BlockPos.of(in.getLongOr("stemPos", worldPosition.asLong()));

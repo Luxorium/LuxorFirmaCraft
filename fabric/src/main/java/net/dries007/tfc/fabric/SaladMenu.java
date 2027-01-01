@@ -144,7 +144,7 @@ final class SaladMenu extends AbstractContainerMenu
         updating = true;
         try
         {
-            moved = index < PLAYER_FIRST ? moveItemStackTo(stack, PLAYER_FIRST, PLAYER_END, true)
+            moved = index < PLAYER_FIRST ? moveItemStackTo(stack, PLAYER_FIRST, PLAYER_END, false)
                 : moveItemStackTo(stack, 0, BOWL + 1, false);
             if (moved) { if (stack.isEmpty()) slot.set(ItemStack.EMPTY); else slot.setChanged(); }
         }

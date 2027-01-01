@@ -64,7 +64,7 @@ final class AquaticPlants
             LFC.item(path, p -> new PlaceOnFluidBlockItem(block, p.useBlockDescriptionPrefix()));
         }
         for (String name : List.of("sago", "milfoil"))
-            LFC.block("plant/" + name, Submerged::new);
+            LFC.block("plant/" + name, p -> new Submerged(Vegetation.xz(p)));
         for (String name : List.of("anemone_green", "anemone_purple"))
             LFC.block("plant/" + name, p -> new AquaticReef(p,true));
         for (String name : List.of("anemone_large_orange", "anemone_large_purple", "starfish"))
@@ -78,10 +78,10 @@ final class AquaticPlants
         return state.is(BlockTags.DIRT) || state.is(BlockTags.SAND) || state.is(GRAVEL) || state.is(SAND) || state.is(Blocks.GRAVEL);
     }
 
-    private static Properties properties(Properties properties, float speed)
+    private static Properties properties(Properties properties)
     {
-        return properties.noCollision().noOcclusion().strength(0).sound(BlockSoundSets.GRASS)
-            .pushReaction(PushReaction.POPPED).speedFactor(speed).randomTicks();
+        return properties.noCollision().noOcclusion().replaceable().strength(0).sound(BlockSoundSets.GRASS)
+            .pushReaction(PushReaction.POPPED).randomTicks();
     }
 
     private enum Part implements StringRepresentable
@@ -98,7 +98,7 @@ final class AquaticPlants
         private static final VoxelShape SHAPE = box(1, 1, 1, 15, 1.5, 15);
         Floating(Properties p)
         {
-            super(AquaticPlants.properties(p, 0.7f));
+            super(AquaticPlants.properties(p));
             registerDefaultState(defaultBlockState().setValue(AGE, 0));
         }
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(AGE); }
@@ -134,10 +134,9 @@ final class AquaticPlants
     private static class Submerged extends Block implements LiquidBlockContainer, BucketPickup
     {
         private static final VoxelShape SHAPE = box(2, 0, 2, 14, 16, 14);
-        Submerged(Properties p) { this(p, 0.8f); }
-        Submerged(Properties p, float speed)
+        Submerged(Properties p)
         {
-            super(AquaticPlants.properties(p, speed));
+            super(AquaticPlants.properties(p));
             registerDefaultState(defaultBlockState().setValue(FLUID, GroundFluidBlock.Content.EMPTY));
         }
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(FLUID); }
@@ -193,7 +192,7 @@ final class AquaticPlants
         private static final VoxelShape UPPER_SHAPE = box(2, 0, 2, 14, 8, 14);
         Tall(Properties p)
         {
-            super(p, 0.6f);
+            super(p);
             registerDefaultState(defaultBlockState().setValue(PART, Part.LOWER).setValue(AGE, 0));
         }
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder)
@@ -264,7 +263,11 @@ final class AquaticPlants
                 if (lower.is(this) && lower.getValue(PART) == Part.LOWER)
                 {
                     if (!player.isCreative()) Block.dropResources(lower, level, lowerPos, null, player, player.getMainHandItem());
-                    if (!lowerPos.equals(pos)) level.setBlock(lowerPos, lower.getFluidState().createLegacyBlock(), UPDATE_ALL | UPDATE_SUPPRESS_DROPS);
+                    if (!lowerPos.equals(pos))
+                    {
+                        level.setBlock(lowerPos, lower.getFluidState().createLegacyBlock(), UPDATE_ALL | UPDATE_SUPPRESS_DROPS | UPDATE_KNOWN_SHAPE);
+                        level.levelEvent(null, net.minecraft.world.level.block.LevelEvent.PARTICLES_DESTROY_BLOCK, lowerPos, Block.getId(lower));
+                    }
                 }
             }
             return super.playerWillDestroy(level, pos, state, player);

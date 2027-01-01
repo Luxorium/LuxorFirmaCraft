@@ -27,7 +27,7 @@ final class BarrelItemStorage
             final boolean extract = side == null || (slot == 1 && containerSide) || (slot == 2 && outputItem);
             parts.add(new SingleStackStorage() {
                 @Override protected ItemStack getStack() { return barrel.inventory.getItem(slot); }
-                @Override protected void setStack(ItemStack value) { barrel.inventory.setItem(slot, value); }
+                @Override protected void setStack(ItemStack value) { barrel.inventory.getItems().set(slot, value); barrel.inventory.setChanged(); }
                 @Override protected boolean canInsert(ItemVariant variant) { return insert && !barrel.sealed() && barrel.canInteract() && barrel.validItem(slot, variant.toStack()); }
                 @Override protected boolean canExtract(ItemVariant variant) { return extract && !barrel.sealed() && barrel.canInteract(); }
             });

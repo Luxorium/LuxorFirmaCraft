@@ -174,6 +174,8 @@ public record SurvivalFood(long creationDate, long sealedAt, List<Identifier> tr
         for (Item item : java.util.List.of(pumpkin, melon))
             DEFAULTS.put(item, new Profile(4, 0, 0, 0.5f, 0, new float[5], null, Float.POSITIVE_INFINITY));
         refresh(java.util.List.of());
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STARTED.register(started -> server = started);
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPING.register(stopping -> server = null);
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
             if (entity instanceof ItemEntity drop && PROFILES.containsKey(drop.getItem().getItem()))
             {
@@ -253,6 +255,23 @@ public record SurvivalFood(long creationDate, long sealedAt, List<Identifier> tr
     {
         final long window = SurvivalConfig.get().foodDecayStackTicks();
         return ((tick - 1) / window + 1) * window;
+    }
+
+    private static volatile net.minecraft.server.MinecraftServer server;
+    private static boolean dating;
+    /**
+     * Called for every new stack. Only food made by game logic on the server thread is dated. Recipe templates,
+     * client previews and stacks that already carry a date are left alone.
+     */
+    public static void created(ItemStack stack, net.minecraft.core.component.PatchedDataComponentMap components)
+    {
+        final net.minecraft.server.MinecraftServer running = server;
+        if (running == null || dating || !running.isSameThread()) return;
+        final SurvivalFood food = components.get(TYPE);
+        if (food == null || food.creationDate != -1 || stack.isEmpty()) return;
+        dating = true;
+        try { date(stack, CalendarSystem.playerTicks(running.overworld())); }
+        finally { dating = false; }
     }
 
     static void date(ItemStack stack, long ticks)

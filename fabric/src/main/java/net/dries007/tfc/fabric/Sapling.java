@@ -52,6 +52,14 @@ final class Sapling extends WildPlant implements EntityBlock
     }
 
     @Override
+    protected boolean canSurvive(BlockState state, net.minecraft.world.level.LevelReader level, BlockPos pos)
+    {
+        final BlockState below = level.getBlockState(pos.below());
+        return super.canSurvive(state, level, pos) || below.is(net.minecraft.world.level.block.Blocks.FARMLAND)
+            || "palm".equals(species) && below.is(net.minecraft.tags.BlockTags.SAND);
+    }
+
+    @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state)
     {
         return new Data(pos, state);

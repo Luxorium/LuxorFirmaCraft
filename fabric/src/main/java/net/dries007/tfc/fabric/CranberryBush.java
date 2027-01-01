@@ -34,7 +34,7 @@ final class CranberryBush extends BerryPlants.Bush implements LiquidBlockContain
     private static GroundFluidBlock.Content content(FluidState state)
     { var c=GroundFluidBlock.Content.of(state);return c!=null && (c==GroundFluidBlock.Content.EMPTY || c.fresh())?c:null; }
     @Override public BlockState getStateForPlacement(BlockPlaceContext context)
-    { var c=content(context.getLevel().getFluidState(context.getClickedPos()));return c==null?null:defaultBlockState().setValue(FLUID,c); }
+    { var c=content(context.getLevel().getFluidState(context.getClickedPos()));return c==null?null:defaultBlockState().setValue(FLUID,c).setValue(BerryPlants.LIFE,BerryPlants.Life.DORMANT); }
     @Override protected boolean canSurvive(BlockState state,LevelReader level,BlockPos pos)
     { BlockState below=level.getBlockState(pos.below());return BerryPlants.soil(below)||below.is(SEA_GROUND); }
     @Override protected FluidState getFluidState(BlockState state) { return state.getValue(FLUID).state(); }

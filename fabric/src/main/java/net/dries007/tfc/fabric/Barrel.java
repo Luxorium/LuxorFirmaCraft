@@ -62,6 +62,8 @@ final class Barrel extends BaseEntityBlock implements net.dries007.tfc.fabric.co
     static final DataComponentType<CompoundTag> LEGACY = DataComponentType.<CompoundTag>builder().persistent(CompoundTag.CODEC)
         .networkSynchronized(ByteBufCodecs.fromCodecWithRegistriesTrusted(CompoundTag.CODEC)).build();
     static BlockEntityType<BarrelData> type;
+    private static final net.minecraft.tags.TagKey<net.minecraft.world.item.Item> STICKS = net.minecraft.tags.TagKey.create(
+        net.minecraft.core.registries.Registries.ITEM, net.minecraft.resources.Identifier.fromNamespaceAndPath("c", "rods/wooden"));
     private static final VoxelShape UPRIGHT = box(2, 0, 2, 14, 16, 14);
     private static final VoxelShape OPEN = Shapes.join(UPRIGHT, box(3, 1, 3, 13, 16, 13), BooleanOp.ONLY_FIRST);
     private static final VoxelShape SIDE_X = box(0, 0, 2, 16, 12, 14), SIDE_Z = box(2, 0, 0, 14, 12, 16);
@@ -156,7 +158,8 @@ final class Barrel extends BaseEntityBlock implements net.dries007.tfc.fabric.co
             {
                 level.setBlock(pos, state.setValue(RACK, true), Block.UPDATE_ALL);
                 if (!player.isCreative()) stack.shrink(1);
-                level.playSound(null, pos, SoundEvents.BARREL_CLOSE, SoundSource.BLOCKS, 1f, 1f);
+                final var sounds = state.getSounds(level);
+                sounds.placeSound().ifPresent(sound -> level.playSound(null, pos, sound.value(), SoundSource.BLOCKS, (sounds.volume() + 1) / 2, sounds.pitch() * 0.8f));
             }
             return InteractionResult.SUCCESS;
         }
@@ -181,11 +184,17 @@ final class Barrel extends BaseEntityBlock implements net.dries007.tfc.fabric.co
                 level.setBlock(pos, state.setValue(RACK, false), Block.UPDATE_ALL);
                 final ItemStack rack = new ItemStack(LFC.item("barrel_rack"));
                 if (!player.getInventory().add(rack)) Block.popResource(level, pos, rack);
-                level.playSound(null, pos, SoundEvents.BARREL_CLOSE, SoundSource.BLOCKS, 1f, 1f);
+                woodSound(level, pos);
             }
             return InteractionResult.SUCCESS;
         }
+        if (!level.isClientSide()) woodSound(level, pos);
         return toggle(level, pos, state, barrel);
+    }
+    private static void woodSound(Level level, BlockPos pos)
+    {
+        BuiltInRegistries.SOUND_EVENT.getOptional(net.minecraft.resources.Identifier.withDefaultNamespace("block.wood.place"))
+            .ifPresent(sound -> level.playSound(null, pos, sound, SoundSource.BLOCKS, 1f, 0.85f));
     }
     private static InteractionResult unavailable(Player player)
     {
@@ -205,6 +214,26 @@ final class Barrel extends BaseEntityBlock implements net.dries007.tfc.fabric.co
         return InteractionResult.SUCCESS;
     }
 
+    /** Tapping a sealed barrel with a stick gives a note that rises with how full it is. */
+    @Override protected void attack(BlockState state, Level level, BlockPos pos, Player player)
+    {
+        if (level.isClientSide() || !state.getValue(SEALED) || !(level.getBlockEntity(pos) instanceof BarrelData barrel) || !player.getMainHandItem().is(STICKS)) return;
+        final int note = net.minecraft.util.Mth.ceil((float) barrel.tank.getAmount() / BarrelData.CAPACITY * 24);
+        level.playSeededSound(null, pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5, SoundEvents.NOTE_BLOCK_BASEDRUM, SoundSource.RECORDS, 3,
+            net.minecraft.world.level.block.NoteBlock.getPitchFromNote(Math.min(24, note)), level.getRandom().nextLong());
+    }
+    @Override protected BlockState updateShape(BlockState state, net.minecraft.world.level.LevelReader level, net.minecraft.world.level.ScheduledTickAccess ticks, BlockPos pos,
+        Direction direction, BlockPos neighborPos, BlockState neighbor, net.minecraft.util.RandomSource random)
+    {
+        return state.getValue(FACING).getAxis().isHorizontal() && direction == Direction.DOWN && !neighbor.isFaceSturdy(level, neighborPos, Direction.UP, SupportType.CENTER)
+            ? net.minecraft.world.level.block.Blocks.AIR.defaultBlockState() : super.updateShape(state, level, ticks, pos, direction, neighborPos, neighbor, random);
+    }
+    @Override protected ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader level, BlockPos pos, BlockState state, boolean includeData)
+    {
+        return state.getValue(SEALED) && level.getBlockEntity(pos) instanceof BarrelData barrel && barrel.getLevel() != null
+            ? filled(state, barrel) : super.getCloneItemStack(level, pos, state, includeData);
+    }
+
     @Override public void destroy(LevelAccessor level, BlockPos pos, BlockState state)
     {
         super.destroy(level, pos, state);
@@ -220,12 +249,18 @@ final class Barrel extends BaseEntityBlock implements net.dries007.tfc.fabric.co
     {
         final BlockEntity entity = params.getOptionalParameter(LootContextParams.BLOCK_ENTITY);
         if (!(entity instanceof BarrelData barrel) || barrel.getLevel() == null) return super.getDrops(state, params);
+        final ItemStack stack = !state.getValue(SEALED) && barrel.canInteract() ? new ItemStack(this) : filled(state, barrel);
+        // A player leaves the rack standing, see destroy. Anything else takes the rack down too.
+        return state.getValue(RACK) && !(params.getOptionalParameter(LootContextParams.THIS_ENTITY) instanceof Player)
+            ? List.of(stack, new ItemStack(LFC.item("barrel_rack"))) : List.of(stack);
+    }
+    private ItemStack filled(BlockState state, BarrelData barrel)
+    {
         final ItemStack stack = new ItemStack(this);
-        if (!state.getValue(SEALED) && barrel.canInteract()) return List.of(stack);
         final TagValueOutput out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, barrel.getLevel().registryAccess());
         barrel.saveCustomOnly(out);
         stack.set(DataComponents.BLOCK_ENTITY_DATA, TypedEntityData.of(type, out.buildResult()));
         stack.set(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY.with(SEALED, state).with(FACING, state).with(RACK, false).with(POWERED, state));
-        return List.of(stack);
+        return stack;
     }
 }

@@ -51,9 +51,9 @@ final class AquaticAdditional
 
     static void register()
     {
-        for (String name : new String[]{"coontail", "eel_grass"}) LFC.block("plant/" + name, FreshGrass::new);
-        for (String name : new String[]{"manatee_grass", "star_grass", "turtle_grass"}) LFC.block("plant/" + name, SaltGrass::new);
-        for (String name : new String[]{"gutweed", "laminaria"}) LFC.block("plant/" + name, SaltPlant::new);
+        for (String name : new String[]{"coontail", "eel_grass"}) LFC.block("plant/" + name, p -> new FreshGrass(Vegetation.xz(p)));
+        for (String name : new String[]{"manatee_grass", "star_grass", "turtle_grass"}) LFC.block("plant/" + name, p -> new SaltGrass(Vegetation.xz(p)));
+        for (String name : new String[]{"gutweed", "laminaria"}) LFC.block("plant/" + name, p -> new SaltPlant(Vegetation.xz(p)));
         for (String name : new String[]{"badderlocks", "cordgrass", "sea_lavender"}) LFC.block("plant/" + name, SaltTall::new);
     }
 

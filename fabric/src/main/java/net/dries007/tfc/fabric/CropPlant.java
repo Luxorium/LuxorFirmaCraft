@@ -118,16 +118,17 @@ final class CropPlant extends BaseEntityBlock
             for (Direction side : Direction.Plane.HORIZONTAL) if (level.getBlockState(pos.relative(side)).is(LFC.block(def.name()))) fruits++;
             if (fruits > 2) return 0.9f;
         }
-        if (level.getRawBrightness(pos, 0) < 12) return 0;
-        if (def.tall())
+        if (def.tall() && !def.stick())
         {
             final BlockState above = level.getBlockState(pos.above());
-            if (def.stick())
-            {
-                if (!above.is(this) || !above.getValue(CropState.STICK) || above.getValue(CropState.PART) != WildCropSeason.Part.TOP)
-                    return (float) def.singleMax() / def.maxAge();
-            }
-            else if (!above.isAir() && !above.is(this)) return (float) def.singleMax() / def.maxAge();
+            if (!above.isAir() && !above.is(this)) return (float) def.singleMax() / def.maxAge();
+        }
+        if (level.getRawBrightness(pos, 0) < 12) return 0;
+        if (def.stick())
+        {
+            final BlockState above = level.getBlockState(pos.above());
+            if (!above.is(this) || !above.getValue(CropState.STICK) || above.getValue(CropState.PART) != WildCropSeason.Part.TOP)
+                return (float) def.singleMax() / def.maxAge();
         }
         return 1f;
     }

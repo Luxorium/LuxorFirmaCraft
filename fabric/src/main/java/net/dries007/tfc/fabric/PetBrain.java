@@ -9,6 +9,7 @@ import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.util.valueproviders.UniformInt;
 import net.minecraft.world.entity.ai.ActivityData;
 import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.ai.behavior.*;
@@ -33,7 +34,7 @@ final class PetBrain
         SLEEP_POS=Registry.register(BuiltInRegistries.MEMORY_MODULE_TYPE,LFC.id("sleep_pos"),new MemoryModuleType<>(Optional.of(net.minecraft.core.GlobalPos.CODEC)));
         SIT_TIME=Registry.register(BuiltInRegistries.MEMORY_MODULE_TYPE,LFC.id("sit_time"),new MemoryModuleType<>(Optional.of(Codec.LONG)));
     }
-    private static final List<MemoryModuleType<?>> MEMORIES=List.of(MemoryModuleType.LOOK_TARGET,MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES,MemoryModuleType.WALK_TARGET,
+    private static final List<MemoryModuleType<?>> MEMORIES=List.of(MemoryModuleType.LOOK_TARGET,MemoryModuleType.NEAREST_LIVING_ENTITIES,MemoryModuleType.NEAREST_VISIBLE_LIVING_ENTITIES,MemoryModuleType.WALK_TARGET,
         MemoryModuleType.CANT_REACH_WALK_TARGET_SINCE,MemoryModuleType.PATH,MemoryModuleType.LAST_SLEPT,MemoryModuleType.BREED_TARGET,
         MemoryModuleType.TEMPTING_PLAYER,MemoryModuleType.NEAREST_VISIBLE_ADULT,MemoryModuleType.TEMPTATION_COOLDOWN_TICKS,
         MemoryModuleType.AVOID_TARGET,MemoryModuleType.HURT_BY_ENTITY,MemoryModuleType.HURT_BY,MemoryModuleType.HOME,
@@ -49,17 +50,44 @@ final class PetBrain
     {
         return List.of(
             ActivityData.create(Activity.CORE,0,ImmutableList.of(new Swim<PetAnimal>(.8f),new LookAtTargetSink(45,90),new MoveIfAwake(),new CountDownCooldownTicks(MemoryModuleType.TEMPTATION_COOLDOWN_TICKS))),
-            ActivityData.create(Activity.IDLE,ImmutableList.of(
-                Pair.of(1,new AnimalPanic<PetAnimal>(1f)), Pair.of(2,new FollowTemptation(e -> e.isBaby()?1.5f:1.25f)),
-                Pair.of(3,BabyFollowAdult.create(net.minecraft.util.valueproviders.UniformInt.of(5,16),1.25f)),
-                Pair.of(4,new RunOne<PetAnimal>(ImmutableList.of(Pair.of(RandomStroll.stroll(.6f),2),Pair.of(new DoNothing(30,60),1)))))),
-            ActivityData.create(HOME,ImmutableList.of(Pair.of(0,returnHome()),Pair.of(1,StrollAroundPoi.create(MemoryModuleType.HOME,.6f,36)),Pair.of(2,new FollowTemptation(e -> e.isBaby()?1.5f:1.25f)))),
-            ActivityData.create(FOLLOW,0,ImmutableList.of(followOwner())),
-            ActivityData.create(HUNT,ImmutableList.of(Pair.of(0,followOwner()),Pair.of(1,StartAttacking.<PetAnimal>create((level,pet)->pet.attackTarget())))),
-            ActivityData.create(Activity.FIGHT,0,ImmutableList.of(SetWalkTargetFromAttackTargetIfTargetOutOfReach.create(1.15f),MeleeAttack.<PetAnimal>create(40),StopAttackingIfTargetInvalid.<PetAnimal>create())),
-            ActivityData.create(SIT,0,ImmutableList.of(new DoNothing(30,60))),
+            LivestockBrain.<PetAnimal>idle(), LivestockBrain.<PetAnimal>avoid(),
+            ActivityData.create(HOME,ImmutableList.of(Pair.of(0,LivestockBrain.watchPlayers()),Pair.of(1,new LivestockBrain.Breed(.5f)),Pair.of(1,new AnimalPanic<PetAnimal>(1f)),
+                Pair.of(2,LivestockBrain.tempt()),Pair.of(3,LivestockBrain.followAdult()),Pair.of(3,returnHome()),Pair.of(3,StartAttacking.<PetAnimal>create((level,pet)->pet.unwantedTarget())),
+                Pair.of(4,new RunOne<PetAnimal>(ImmutableList.of(Pair.of(StrollToPoi.create(MemoryModuleType.HOME,.6f,10,26),1),Pair.of(StrollAroundPoi.create(MemoryModuleType.HOME,.6f,36),1),
+                    Pair.of(SetWalkTargetFromLookTarget.create(1f,3),1),Pair.of(new DoNothing(30,60),1)))))),
+            ActivityData.create(FOLLOW,ImmutableList.of(Pair.of(0,followOwner()),Pair.of(1,LivestockBrain.watchPlayers()))),
+            ActivityData.create(HUNT,ImmutableList.of(Pair.of(0,followOwner()),Pair.of(1,StartAttacking.<PetAnimal>create((level,pet)->pet.attackTarget())),Pair.of(4,LivestockBrain.watchPlayers()))),
+            ActivityData.create(Activity.FIGHT,10,ImmutableList.of(SetWalkTargetFromAttackTargetIfTargetOutOfReach.create(1.15f),MeleeAttack.<PetAnimal>create(40),
+                StopAttackingIfTargetInvalid.<PetAnimal>create((level,target)->false,(level,pet,target)->pet.refresh(),false)),MemoryModuleType.ATTACK_TARGET),
+            ActivityData.create(SIT,1,ImmutableList.of(SetEntityLookTargetSometimes.create(8f,UniformInt.of(30,60)),SetEntityLookTargetSometimes.create(net.minecraft.world.entity.EntityTypes.PLAYER,8f,UniformInt.of(30,60)),new DoNothing(30,60))),
             ActivityData.create(Activity.REST,10,ImmutableList.of(findSleepPos(),new SleepAtPosition()))
         );
+    }
+    private static boolean far(PetAnimal pet,int distance)
+    { return pet.getBrain().getMemory(MemoryModuleType.HOME).map(home->home.dimension()!=pet.level().dimension()||home.pos().distSqr(pet.blockPosition())>distance*distance).orElse(true); }
+    private static boolean wake(PetAnimal pet,MemoryModuleType<Long> since,long now)
+    { return pet.getBrain().hasMemoryValue(MemoryModuleType.HURT_BY_ENTITY)||pet.getBrain().getMemory(since).filter(time->now>time+2000).isPresent(); }
+    /** Chooses what a pet does next: run from danger, fight, or go back to what it was told. */
+    static void update(PetAnimal pet,net.minecraft.server.level.ServerLevel level,boolean more)
+    {
+        final Brain<PetAnimal> brain=pet.getBrain(); final Activity current=brain.getActiveNonCoreActivity().orElse(null);
+        if(current==null)return;
+        if(pet.frightened() && !brain.hasMemoryValue(MemoryModuleType.AVOID_TARGET))
+            brain.getMemory(MemoryModuleType.ATTACK_TARGET).or(()->brain.getMemory(MemoryModuleType.HURT_BY_ENTITY)).filter(other->!other.getUUID().equals(pet.ownerId())).ifPresent(pet::startFleeing);
+        if(pet.frightened() && brain.hasMemoryValue(MemoryModuleType.AVOID_TARGET)) { brain.setActiveActivityIfPossible(Activity.AVOID);return; }
+        if(current==Activity.AVOID) { pet.refresh();return; }
+        if(brain.hasMemoryValue(MemoryModuleType.ATTACK_TARGET)) { brain.setActiveActivityIfPossible(Activity.FIGHT);return; }
+        if(!more)return;
+        final long now=CalendarSystem.playerTicks(level); final boolean lost=far(pet,120);
+        pet.flags(8,pet.sitting() && brain.getMemory(MemoryModuleType.LOOK_TARGET).filter(look->look instanceof EntityTracker tracker && tracker.getEntity().getUUID().equals(pet.ownerId()) && tracker.isVisibleBy(pet)).isPresent());
+        if((current==HUNT||current==FOLLOW) && pet.getOwner()==null)pet.relax(!lost);
+        else if(current==HOME)
+        {
+            if(lost)pet.relax(false);
+            else if(!brain.hasMemoryValue(MemoryModuleType.LAST_SLEPT))brain.setMemory(MemoryModuleType.LAST_SLEPT,0L);
+            else if(brain.getMemory(MemoryModuleType.LAST_SLEPT).filter(time->now>time+12000).isPresent())brain.setActiveActivityIfPossible(Activity.REST);
+        }
+        else if(current==SIT && wake(pet,SIT_TIME,now) || current==Activity.REST && pet.sleeping() && wake(pet,MemoryModuleType.LAST_SLEPT,now))pet.relax(!lost);
     }
     private static OneShot<PetAnimal> returnHome()
     {
@@ -114,6 +142,6 @@ final class PetBrain
         @Override protected void stop(net.minecraft.server.level.ServerLevel level,PetAnimal pet,long time){target=null;remaining=0;}
     }
     private static final class MoveIfAwake extends MoveToTargetSink
-    { @Override protected boolean checkExtraStartConditions(net.minecraft.server.level.ServerLevel level,net.minecraft.world.entity.Mob mob) { return super.checkExtraStartConditions(level,mob) && (!(mob instanceof PetAnimal pet) || !pet.sitting()); } }
+    { @Override protected boolean checkExtraStartConditions(net.minecraft.server.level.ServerLevel level,net.minecraft.world.entity.Mob mob) { return super.checkExtraStartConditions(level,mob) && (!(mob instanceof PetAnimal pet) || !pet.sitting()&&!pet.sleeping()); } }
     private PetBrain() {}
 }

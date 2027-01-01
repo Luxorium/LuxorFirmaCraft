@@ -17,9 +17,6 @@ import net.minecraft.world.level.storage.ValueOutput;
 
 final class CropData extends BlockEntity
 {
-    private static final net.minecraft.tags.TagKey<net.minecraft.world.level.material.Fluid> HYDRATING = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.FLUID, LFC.id("hydrating"));
-    private static final net.minecraft.tags.TagKey<Block> MORE = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK, LFC.id("increases_soil_hydration"));
-    private static final net.minecraft.tags.TagKey<Block> LESS = net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.BLOCK, LFC.id("decreases_soil_hydration"));
     static BlockEntityType<CropData> type;
     private float growth, yield, expiry, n, p, k;
     private long tick = Integer.MIN_VALUE, lastGrowthTick = -1;
@@ -110,7 +107,7 @@ final class CropData extends BlockEntity
             + (1f / (12 * CalendarDate.DAY)) * delta * Math.max(0, required[1])
             + (1f / (12 * CalendarDate.DAY)) * delta * Math.max(0, required[2]);
         final float satisfaction = gained <= 0 ? 1 : totalRequired <= 0 ? 0 : Math.min(1f, (progress / gained) * (available / totalRequired));
-        data.yield = Math.min(1f, data.yield + gained * (0.2f + 0.8f * satisfaction));
+        data.yield += gained * (0.2f + 0.8f * satisfaction);
         if (soil != null && gained > 0)
         {
             final float consumedFraction = totalRequired > 0 ? Math.clamp(consumed / totalRequired, 0f, 1f) : 0f;
@@ -125,28 +122,16 @@ final class CropData extends BlockEntity
 
     private static int hydrationAt(ServerLevel level, BlockPos pos, long calendarTicks, int daysInMonth)
     {
-        if (level.getFluidState(pos.above()).is(HYDRATING)) return 100;
         final var climate = Geology.climateAt(level, pos.getX(), pos.getZ());
         final var date = new CalendarDate(calendarTicks, daysInMonth);
-        final int rain = Math.clamp((int) (SurvivalClimate.seasonalRainfall(climate.rainfall(), climate.rainfallVariance(), date.fractionOfYear()) / 10f), 0, 60);
-        boolean nearWater = false;
-        final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        search: for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) for (int y = -1; y <= 0; y++)
-        {
-            if (Math.max(Math.abs(x), Math.abs(z)) - 2 * y >= 5) continue;
-            cursor.setWithOffset(pos, x, y, z);
-            if (level.isLoaded(cursor) && level.getFluidState(cursor).is(HYDRATING)) { nearWater = true; break search; }
-        }
-        final BlockState below = level.getBlockState(pos.below());
-        final float multiplier = below.is(MORE) ? 2f : below.is(LESS) ? .5f : 1f;
-        return Math.clamp((int) ((rain + (nearWater ? 40 : 0)) * multiplier), 0, 100);
+        return SoilHydration.of(level, pos, SoilHydration.rain(SurvivalClimate.seasonalRainfall(climate.rainfall(), climate.rainfallVariance(), date.fractionOfYear())));
     }
 
     @Override protected void loadAdditional(ValueInput in)
     {
         super.loadAdditional(in);
         growth = Math.clamp(in.getFloatOr("growth", 0), 0f, 1f);
-        yield = Math.clamp(in.getFloatOr("yield", 0), 0f, 1f);
+        yield = Math.max(0, in.getFloatOr("yield", 0));
         expiry = Math.max(0, in.getFloatOr("expiry", 0));
         n = Math.max(0, in.getFloatOr("n", 0)); p = Math.max(0, in.getFloatOr("p", 0)); k = Math.max(0, in.getFloatOr("k", 0));
         tick = in.getLongOr("tick", Integer.MIN_VALUE); lastGrowthTick = in.getLongOr("lastGrowthTick", -1);

@@ -39,6 +39,37 @@ final class ForgeData extends BlockEntity implements WorldlyContainer, BellowsCo
     private int burnTicks, airTicks;
     private long lastPlayerTick = -1;
     ForgeData(BlockPos pos, BlockState state) { super(Forge.TYPE, pos, state); }
+    /** What players see inside. They are told when it changes. */
+    private Object shown;
+    private void show(ServerLevel level)
+    {
+        final Object now = List.of(items.subList(INPUT, SIZE).stream().map(ItemStack::getItem).toList(), java.util.Arrays.stream(glows(level)).boxed().toList());
+        if (now.equals(shown)) return;
+        shown = now;
+        level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+    }
+    @Override public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket() { return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this); }
+    @Override public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries)
+    {
+        final CompoundTag tag = saveCustomOnly(registries);
+        if (level instanceof ServerLevel server) tag.putIntArray("glow", glows(server));
+        return tag;
+    }
+    /** How brightly each item glows from its heat, from 0 to 15. */
+    private int[] glow = new int[SIZE - INPUT];
+    int glow(int index) { return index < glow.length ? glow[index] : 0; }
+    private int[] glows(ServerLevel level)
+    {
+        final long now = CalendarSystem.playerTicks(level);
+        final int[] result = new int[SIZE - INPUT];
+        for (int i = 0; i < result.length; i++)
+        {
+            final ItemStack stack = items.get(INPUT + i);
+            final HeatComponent heat = stack.get(HeatComponent.TYPE);
+            if (heat != null) result[i] = HeatGlow.level(heat.temperature(stack, now));
+        }
+        return result;
+    }
     private boolean reserved(int slot) { return FirepitInventory.reserved(unresolved, slot); }
     @Override public void intakeAir(int amount) { airTicks = Math.clamp(airTicks + amount, 0, 600); setChanged(); }
     void initialize(ServerLevel level) { burnTicks = 200; burnTemperature = 500; lastPlayerTick = CalendarSystem.playerTicks(level); setChanged(); }
@@ -71,6 +102,17 @@ final class ForgeData extends BlockEntity implements WorldlyContainer, BellowsCo
         }
         return false;
     }
+    /** Moves fuel into the lowest free slots, which are the next to burn. */
+    private void cascadeFuel()
+    {
+        int free = 0;
+        for (int i = 0; i < INPUT; i++)
+        {
+            if (reserved(i) || items.get(i).isEmpty()) continue;
+            while (free < i && (reserved(free) || !items.get(free).isEmpty())) free++;
+            if (free < i) { items.set(free, items.get(i)); items.set(i, ItemStack.EMPTY); }
+        }
+    }
     boolean insertHand(ItemStack stack, Player player)
     {
         int first, last;
@@ -91,6 +133,7 @@ final class ForgeData extends BlockEntity implements WorldlyContainer, BellowsCo
     {
         if (!(world instanceof ServerLevel level)) return;
         final long now = CalendarSystem.playerTicks(level);
+        if (level.getGameTime() % 4 == 0) forge.show(level);
         if (level.getGameTime() % 20 == 0)
             for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class,
                 new AABB(pos.getX() - .2, pos.getY() + .875, pos.getZ() - .2, pos.getX() + 1.2, pos.getY() + 1.25, pos.getZ() + 1.2), ItemEntity::isAlive))
@@ -104,6 +147,9 @@ final class ForgeData extends BlockEntity implements WorldlyContainer, BellowsCo
         boolean lit = state.getValue(Forge.HEAT) > 0;
         if (!lit) { forge.burnTicks = 0; forge.burnTemperature = 0; }
         final boolean rain = level.isRainingAt(pos.above()) || level.isRainingAt(pos.above(2));
+        if (lit && rain && level.getRandom().nextFloat() < 0.15f)
+            net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.getOptional(LFC.id("item.cool")).ifPresent(sound ->
+                level.playSound(null, pos, sound, net.minecraft.sounds.SoundSource.BLOCKS, 1 + level.getRandom().nextFloat(), level.getRandom().nextFloat() + 1));
         final long elapsed = forge.lastPlayerTick < 0 ? 1 : Math.max(0, now - forge.lastPlayerTick);
         long missed = Math.max(0, elapsed - 1);
         while (lit && missed > 0)
@@ -125,6 +171,7 @@ final class ForgeData extends BlockEntity implements WorldlyContainer, BellowsCo
         forge.temperature = HeatCapability.adjustDeviceTemp(forge.temperature, forge.burnTemperature, forge.airTicks, rain);
         DeviceHeat.provide(level, pos.above(), forge.temperature);
         if (forge.temperature > 0) for (int i = INPUT; i < EXTRA; i++) forge.heat(level, i);
+        forge.cascadeFuel();
         forge.meters.set(0, (int) forge.temperature);
         forge.lastPlayerTick = now;
         final int visual = lit ? Math.clamp((int) (forge.temperature / 1600f * 6) + 1, 1, 7) : 0;
@@ -196,6 +243,7 @@ final class ForgeData extends BlockEntity implements WorldlyContainer, BellowsCo
         temperature = in.getFloatOr("temperature", 0); burnTemperature = in.getFloatOr("burnTemperature", 0);
         burnTicks = Math.max(0, in.getIntOr("burnTicks", 0)); airTicks = Math.clamp(in.getIntOr("airTicks", 0), 0, 600);
         lastPlayerTick = in.getLongOr("lastPlayerTick", -1);
+        glow = in.getIntArray("glow").orElseGet(() -> new int[SIZE - INPUT]);
     }
     @Override public void preRemoveSideEffects(BlockPos pos, BlockState state)
     {

@@ -43,7 +43,6 @@ final class BananaPlants
         while(level.getBlockState(cursor).is(living()))
         {
             BlockState old=level.getBlockState(cursor);level.setBlockAndUpdate(cursor,dead().defaultBlockState().setValue(BerryPlants.STAGE,old.getValue(BerryPlants.STAGE)));
-            if(level.getBlockEntity(cursor) instanceof BerryTickCounter counter) counter.reset(level);
             cursor.move(Direction.DOWN);
         }
     }
@@ -73,6 +72,7 @@ final class BananaPlants
         Plant(Properties p){super(p.noOcclusion().forceSolidOn().strength(.5f).sound(BlockSoundSets.GRASS).randomTicks());registerDefaultState(defaultBlockState().setValue(BerryPlants.LIFE,BerryPlants.Life.HEALTHY).setValue(BerryPlants.STAGE,0));}
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b){b.add(BerryPlants.LIFE,BerryPlants.STAGE);}
         @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state){return new BerryData(BerryPlants.berryType,pos,state);}
+        @Override public ItemStack getCloneItemStack(LevelReader level,BlockPos pos,BlockState state,boolean includeData){return new ItemStack(LFC.block("plant/banana_sapling"));}
         @Override protected boolean canSurvive(BlockState state,LevelReader level,BlockPos pos){return ground(level,pos)||level.getBlockState(pos.below()).is(this);}
         @Override protected BlockState updateShape(BlockState state,LevelReader level,ScheduledTickAccess ticks,BlockPos pos,Direction dir,BlockPos other,BlockState neighbor,RandomSource random)
         {if(!state.canSurvive(level,pos))ticks.scheduleTick(pos,this,1);return state;}
@@ -97,8 +97,8 @@ final class BananaPlants
             if(height<random.nextIntBetweenInclusive(3,5))
             {
                 BlockPos stem=data.stem;level.setBlockAndUpdate(above,next);level.setBlockAndUpdate(pos,next.setValue(BerryPlants.STAGE,0));
-                if(level.getBlockEntity(above) instanceof BerryData child){child.stem=stem;child.tick=CalendarSystem.playerTicks(level)-(long)(cycles-1)*BerryPlants.GROWTH_TICKS;child.setChanged();}
-                if(cycles>1)level.scheduleTick(above,this,1);
+                if(level.getBlockEntity(above) instanceof BerryData child){child.stem=stem;child.tick=CalendarSystem.playerTicks(level)-(long)(cycles-2)*BerryPlants.GROWTH_TICKS;child.setChanged();}
+                if(cycles>2)level.scheduleTick(above,this,1);
             }
             else level.setBlockAndUpdate(pos,next.setValue(BerryPlants.STAGE,2));
         }
@@ -111,7 +111,6 @@ final class BananaPlants
                 level.playSound(null,pos,SoundEvents.SWEET_BERRY_BUSH_PICK_BERRIES,SoundSource.PLAYERS,1,pitch);
                 player.getInventory().placeItemBackInInventory(new ItemStack(LFC.item("food/banana"),server.getRandom().nextIntBetweenInclusive(3,6)),net.minecraft.util.Prediction.SERVER_ONLY);
                 level.setBlockAndUpdate(pos,dead().defaultBlockState().setValue(BerryPlants.STAGE,2));
-                if(level.getBlockEntity(pos) instanceof BerryTickCounter data)data.reset(server);
                 killBelow(server,pos);
             }
             return InteractionResult.SUCCESS;
@@ -123,7 +122,7 @@ final class BananaPlants
     }
     static final class Dead extends Block implements EntityBlock
     {
-        Dead(Properties p){super(p.noOcclusion().strength(.6f).sound(BlockSoundSets.SWEET_BERRY_BUSH).randomTicks());registerDefaultState(defaultBlockState().setValue(BerryPlants.STAGE,0));}
+        Dead(Properties p){super(p.noOcclusion().strength(.6f).sound(BlockSoundSets.SWEET_BERRY_BUSH));registerDefaultState(defaultBlockState().setValue(BerryPlants.STAGE,0));}
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b){b.add(BerryPlants.STAGE);}
         @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state){return new BerryTickCounter(pos,state);}
         @Override protected boolean canSurvive(BlockState state,LevelReader level,BlockPos pos){return ground(level,pos)||level.getBlockState(pos.below()).is(this)||level.getBlockState(pos.below()).is(living());}

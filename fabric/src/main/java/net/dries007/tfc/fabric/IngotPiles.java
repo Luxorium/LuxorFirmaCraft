@@ -114,7 +114,8 @@ final class IngotPiles
         data.entries.add(entry);
         if (existing) level.setBlock(pos, state.setValue(count, state.getValue(count) + 1), Block.UPDATE_ALL);
         data.changed();
-        level.playSound(null, pos, SoundEvents.ITEM_FRAME_ADD_ITEM, SoundSource.BLOCKS, 1, 1);
+        final BlockPos placed = pos; final var sounds = pile.defaultBlockState().getSounds(level);
+        sounds.placeSound().ifPresent(sound -> level.playSound(null, placed, sound.value(), SoundSource.BLOCKS, (sounds.volume() + 1) / 2, sounds.pitch() * 0.8f));
         return InteractionResult.SUCCESS;
     }
 

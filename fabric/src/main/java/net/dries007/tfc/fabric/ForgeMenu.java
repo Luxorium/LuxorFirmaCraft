@@ -60,7 +60,7 @@ final class ForgeMenu extends AbstractContainerMenu
         final Slot slot = getSlot(index); final ItemStack stack = slot.getItem();
         if (stack.isEmpty()) return ItemStack.EMPTY;
         final ItemStack copy = stack.copy();
-        if (index < ForgeData.SIZE) { if (!moveItemStackTo(stack, ForgeData.SIZE, slots.size(), true)) return ItemStack.EMPTY; }
+        if (index < ForgeData.SIZE) { if (!moveItemStackTo(stack, ForgeData.SIZE, slots.size(), false)) return ItemStack.EMPTY; }
         else if (!moveItemStackTo(stack, 10, 14, false) && !moveItemStackTo(stack, 0, 10, false)) return ItemStack.EMPTY;
         if (stack.isEmpty()) slot.set(ItemStack.EMPTY); else slot.setChanged();
         slot.onTake(player, stack); return copy;

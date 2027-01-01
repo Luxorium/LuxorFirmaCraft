@@ -137,8 +137,7 @@ final class FreshwaterFishes
             super.registerGoals();
             goalSelector.addGoal(1, new FishingHookGoal(this));
             goalSelector.removeAllGoals(goal -> goal instanceof net.minecraft.world.entity.ai.goal.AvoidEntityGoal<?>);
-            goalSelector.addGoal(2,new net.minecraft.world.entity.ai.goal.AvoidEntityGoal<>(this,net.minecraft.world.entity.player.Player.class,8f,5d,5.4d,
-                player -> player.isInWater() || !player.isSteppingCarefully() && player.getDeltaMovement().length()>=0.01));
+            goalSelector.addGoal(2, WaryGoal.players(this));
         }
 
         @Override

@@ -17,13 +17,32 @@ import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+
 final class CrucibleMenu extends AbstractContainerMenu
 {
     private static final ExtendedMenuType<CrucibleMenu,BlockPos> TYPE=new ExtendedMenuType<>(CrucibleMenu::new,BlockPos.STREAM_CODEC);
     final SimpleContainerData meters;
     private final CrucibleData data;
     private final BlockPos pos;
-    static void register() { Registry.register(BuiltInRegistries.MENU,LFC.id("crucible"),TYPE); }
+    record PourFaster(int menuId,int slot) implements CustomPacketPayload
+    {
+        static final Type<PourFaster> TYPE=new Type<>(LFC.id("pour_faster"));
+        static final StreamCodec<io.netty.buffer.ByteBuf,PourFaster> CODEC=StreamCodec.composite(ByteBufCodecs.VAR_INT,PourFaster::menuId,ByteBufCodecs.VAR_INT,PourFaster::slot,PourFaster::new);
+        @Override public Type<PourFaster> type() { return TYPE; }
+    }
+    static void register()
+    {
+        Registry.register(BuiltInRegistries.MENU,LFC.id("crucible"),TYPE);
+        PayloadTypeRegistry.serverboundPlay().register(PourFaster.TYPE,PourFaster.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(PourFaster.TYPE,(packet,context)->{
+            if(context.player().containerMenu instanceof CrucibleMenu open && open.containerId==packet.menuId() && open.data!=null && open.stillValid(context.player())) open.data.pourFaster(packet.slot());
+        });
+    }
     static void open(ServerPlayer player,CrucibleData data)
     {
         player.openMenu(new ExtendedMenuProvider<BlockPos>() {
@@ -64,7 +83,7 @@ final class CrucibleMenu extends AbstractContainerMenu
         if(!stillValid(player) || index<0 || index>=slots.size()) return ItemStack.EMPTY;
         Slot slot=getSlot(index); ItemStack stack=slot.getItem(); if(stack.isEmpty() || !slot.mayPickup(player)) return ItemStack.EMPTY;
         ItemStack original=stack.copy();
-        if(index<CrucibleData.SLOTS) { if(!moveItemStackTo(stack,CrucibleData.SLOTS,slots.size(),true)) return ItemStack.EMPTY; }
+        if(index<CrucibleData.SLOTS) { if(!moveItemStackTo(stack,CrucibleData.SLOTS,slots.size(),false)) return ItemStack.EMPTY; }
         else if((stack.getItem() instanceof MoldItem || Casting.isVessel(stack)) && moveItemStackTo(stack,CrucibleData.OUTPUT,CrucibleData.SLOTS,false)) { }
         else if(!moveItemStackTo(stack,0,CrucibleData.INPUTS,false)) return ItemStack.EMPTY;
         if(stack.isEmpty()) slot.set(ItemStack.EMPTY); else slot.setChanged(); slot.onTake(player,stack); return original;

@@ -181,6 +181,7 @@ public final class LFC implements ModInitializer
             item(name, Item::new);
         TFCSounds.registerRemaining();
         CreativeTabs.register();
+        HotPaths.register();
         LOGGER.info("LuxorFirmaCraft Fabric initialized with {} items and {} blocks", ITEMS.size(), BLOCKS.size());
     }
 }

@@ -43,6 +43,10 @@ def recipes(output, items):
     for name in sorted(disabled):
         write(folder / (name + '.json'), DISABLED)
     crafting(output, items, 'minecraft/recipe')
+    # Zombies and husks can carry iron spears in 26.4, like the iron swords and shovels upstream takes from them.
+    held = output / 'data/tfc/tags/item/disabled_monster_held_items.json'
+    values = read(held)['values']
+    write(held, {'values': values + ['minecraft:iron_spear']})
     skipped = sorted(name for name in replaced if not (folder / (name + '.json')).exists())
     # The blank disc is outside the port's authorized music scope, so its one vanilla use is too.
     if skipped != ['music_disc_5']:

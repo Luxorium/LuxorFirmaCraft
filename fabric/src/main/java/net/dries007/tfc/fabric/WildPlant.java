@@ -50,6 +50,8 @@ class WildPlant extends Block
 {
     private static final TagKey<Block> BUSH_GROUND = TagKey.create(Registries.BLOCK, LFC.id("bush_plantable_on"));
     private static final TagKey<Block> NO_CREEP = TagKey.create(Registries.BLOCK, LFC.id("creeping_plant_not_plantable_on"));
+    private static final TagKey<Block> CREEP_STONE = TagKey.create(Registries.BLOCK, LFC.id("creeping_stone_plantable_on"));
+    private static final TagKey<Block> GRASS_GROUND = TagKey.create(Registries.BLOCK, LFC.id("grass_plantable_on"));
     private final String species;
     private static final VoxelShape SHAPE = box(2, 0, 2, 14, 16, 14);
 
@@ -71,8 +73,7 @@ class WildPlant extends Block
     protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos)
     {
         final BlockState below = level.getBlockState(pos.below());
-        return below.is(BUSH_GROUND) || below.is(BlockTags.DIRT) || below.is(Blocks.CLAY) || below.is(Blocks.FARMLAND)
-            || ("palm".equals(species) && below.is(BlockTags.SAND));
+        return below.is(BUSH_GROUND);
     }
 
     @Override
@@ -89,30 +90,11 @@ class WildPlant extends Block
             ForestTrees.grow(species, level, pos, random);
     }
 
-    static final class Indicator extends WildPlant
-    {
-        private final boolean aquatic;
-
-        Indicator(Properties p, boolean aquatic)
-        {
-            super(p, null);
-            this.aquatic = aquatic;
-        }
-
-        @Override
-        protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos)
-        {
-            final BlockPos below = pos.below();
-            if (aquatic) return level.getFluidState(below).is(FluidTags.WATER);
-            return level.getBlockState(below).is(Blocks.CLAY) || super.canSurvive(state, level, pos);
-        }
-    }
-
     static final class FloatingFresh extends Block
     {
         FloatingFresh(Properties properties)
         {
-            super(properties.noCollision().noOcclusion().strength(0).sound(BlockSoundSets.GRASS).randomTicks().pushReaction(PushReaction.POPPED));
+            super(properties.noCollision().noOcclusion().replaceable().strength(0).sound(BlockSoundSets.GRASS).randomTicks().pushReaction(PushReaction.POPPED));
             registerDefaultState(defaultBlockState().setValue(BlockStateProperties.AGE_3, 0));
         }
         @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(BlockStateProperties.AGE_3); }
@@ -142,7 +124,7 @@ class WildPlant extends Block
         @Override protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos)
         {
             final BlockState below = level.getBlockState(pos.below());
-            return below.is(DRY_GROUND) || below.is(BlockTags.SAND) || below.is(Blocks.GRAVEL) || super.canSurvive(state, level, pos);
+            return below.is(DRY_GROUND);
         }
     }
 
@@ -175,6 +157,7 @@ class WildPlant extends Block
             if (PlantRegrowth.canSpread(level, pos, random)) spread(state, level, pos, random);
         }
 
+        @Override protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) { return level.getBlockState(pos.below()).is(GRASS_GROUND); }
         void spread(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
         {
             final BlockPos target = PlantRegrowth.spreadSelf(state, level, pos, random, 2, 2, 4);
@@ -254,19 +237,22 @@ class WildPlant extends Block
 
         @Override public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player)
         {
-            if (level instanceof ServerLevel)
-            {
-                final BlockPos lowerPos = state.getValue(PART) == DoubleBlockHalf.UPPER ? pos.below() : pos;
-                final BlockState lower = level.getBlockState(lowerPos);
-                if (lower.is(this) && lower.getValue(PART) == DoubleBlockHalf.LOWER)
-                {
-                    if (!player.isCreative()) dropResources(lower, level, lowerPos, null, player, player.getMainHandItem());
-                    if (!lowerPos.equals(pos)) level.setBlock(lowerPos, Blocks.AIR.defaultBlockState(), UPDATE_ALL | UPDATE_SUPPRESS_DROPS);
-                }
-            }
+            harvest(this, PART, level, pos, state, player);
             return super.playerWillDestroy(level, pos, state, player);
         }
 
+        /** Breaking either half drops the lower one once, and nothing in creative mode. */
+        static void harvest(Block block, EnumProperty<DoubleBlockHalf> property, Level level, BlockPos pos, BlockState state, Player player)
+        {
+            if (!(level instanceof ServerLevel)) return;
+            final BlockPos lowerPos = state.getValue(property) == DoubleBlockHalf.UPPER ? pos.below() : pos;
+            final BlockState lower = level.getBlockState(lowerPos);
+            if (!lower.is(block) || lower.getValue(property) != DoubleBlockHalf.LOWER) return;
+            if (!player.isCreative()) dropResources(lower, level, lowerPos, null, player, player.getMainHandItem());
+            if (lowerPos.equals(pos)) return;
+            level.setBlock(lowerPos, Blocks.AIR.defaultBlockState(), UPDATE_ALL | UPDATE_SUPPRESS_DROPS | UPDATE_KNOWN_SHAPE);
+            level.levelEvent(null, net.minecraft.world.level.block.LevelEvent.PARTICLES_DESTROY_BLOCK, lowerPos, Block.getId(lower));
+        }
         @Override public void playerDestroy(ServerLevel level, ServerPlayer player, BlockPos pos, BlockState state, BlockEntity entity, ItemStack stack)
         {
             super.playerDestroy(level, player, pos, Blocks.AIR.defaultBlockState(), entity, stack);
@@ -322,8 +308,7 @@ class WildPlant extends Block
         {
             final BlockPos neighbor = pos.relative(side);
             final BlockState state = level.getBlockState(neighbor);
-            return !state.is(NO_CREEP) && (!stone || state.is(TagKey.create(Registries.BLOCK, LFC.id("creeping_stone_plantable_on")))
-                || state.is(BlockTags.BASE_STONE_OVERWORLD)) && state.isFaceSturdy(level, neighbor, side.getOpposite());
+            return !state.is(NO_CREEP) && (!stone || state.is(CREEP_STONE)) && state.isFaceSturdy(level, neighbor, side.getOpposite());
         }
         BlockState connections(LevelReader level, BlockPos pos, BlockState state)
         {

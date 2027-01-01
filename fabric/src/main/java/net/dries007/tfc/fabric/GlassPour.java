@@ -95,13 +95,13 @@ final class GlassPour
         data.created = CalendarSystem.now(level).ticks();
         data.animation = intoBasin ? 0 : 0;
         data.initialized = intoBasin;
-        data.setChanged();
+        data.sync();
         return true;
     }
 
     static final class Poured extends Block
     {
-        private static final VoxelShape SHAPE = Block.box(0, 0, 0, 16, 1, 16);
+        static final VoxelShape SHAPE = Block.box(0, 0, 0, 16, 1, 16);
         Poured(Properties p) { super(p.strength(.3f).sound(BlockSoundSets.GLASS).noOcclusion().requiresCorrectToolForDrops().pushReaction(PushReaction.POPPED)); }
         @Override protected VoxelShape getShape(BlockState s, BlockGetter l, BlockPos p, CollisionContext c) { return SHAPE; }
         @Override protected boolean canSurvive(BlockState s, LevelReader l, BlockPos p) { return supported(l, p); }
@@ -115,7 +115,7 @@ final class GlassPour
         private final boolean basin;
         Hot(Properties p, boolean basin)
         {
-            super(p.strength(.3f).sound(BlockSoundSets.GLASS).noOcclusion().lightLevel(s -> 10).pushReaction(PushReaction.POPPED));
+            super((basin ? p.dynamicShape() : p).strength(.3f).sound(BlockSoundSets.GLASS).noOcclusion().lightLevel(s -> 10).pushReaction(PushReaction.POPPED));
             this.basin = basin;
             if (!basin) registerDefaultState(defaultBlockState().setValue(FLAT, false));
         }
@@ -123,10 +123,15 @@ final class GlassPour
         @Override protected RenderShape getRenderShape(BlockState s) { return RenderShape.MODEL; }
         @Override public BlockEntity newBlockEntity(BlockPos p, BlockState s) { return new Data(p, s, basin); }
         @Override public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level l, BlockState s, BlockEntityType<T> actual)
-        { return l.isClientSide() ? null : createTickerHelper(actual, basin ? basinType : hotType, Data::tick); }
+        { return createTickerHelper(actual, basin ? basinType : hotType, Data::tick); }
         @Override protected VoxelShape getShape(BlockState s, BlockGetter l, BlockPos p, CollisionContext c)
         {
-            if (basin) return Block.box(0, 0, 0, 16, 1, 16);
+            if (basin)
+            {
+                // The glass rises for three seconds until it fills the basin
+                final int ticks = l.getBlockEntity(p) instanceof Data data && data.initialized ? data.animation : 0;
+                return Block.box(0, 0, 0, 16, 1 + Math.min(15, ticks / 4), 16);
+            }
             return s.getValue(FLAT) ? Block.box(0, 0, 0, 16, 1, 16) : Block.box(4, 0, 4, 12, 8, 12);
         }
         @Override protected InteractionResult useItemOn(ItemStack held, BlockState s, Level l, BlockPos p, Player player, InteractionHand hand, BlockHitResult hit)
@@ -137,7 +142,7 @@ final class GlassPour
                 if (!l.isClientSide())
                 {
                     if (data.unresolvedState != null || data.contents.isAir()) return InteractionResult.PASS;
-                    data.animation = 20; data.initialized = true; data.capacity = 15; data.setChanged();
+                    data.animation = 20; data.initialized = true; data.capacity = 15; data.sync();
                 }
                 return InteractionResult.SUCCESS;
             }
@@ -162,8 +167,23 @@ final class GlassPour
         boolean initialized, initial = true;
         long created = -1;
         Data(BlockPos pos, BlockState state, boolean basin) { super(basin ? basinType : hotType, pos, state); this.basin = basin; }
+        @Override public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) { return saveCustomOnly(registries); }
+        @Override public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket() { return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this); }
+        private void sync()
+        {
+            setChanged();
+            if (level instanceof ServerLevel server) server.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
+        }
         static void tick(Level level, BlockPos pos, BlockState state, Data data)
         {
+            if (level.isClientSide())
+            {
+                // The server decides what happens next. This only keeps the picture moving.
+                if (!data.initialized) return;
+                if (data.basin) data.animation++;
+                else if (data.animation > 0) data.animation--;
+                return;
+            }
             if (!(level instanceof ServerLevel server)) return;
             if (data.basin)
             {
@@ -172,7 +192,11 @@ final class GlassPour
             }
             if (!data.initialized)
             {
-                if (data.unresolvedState == null && data.created >= 0 && CalendarSystem.now(server).ticks() - data.created > 4000L) server.destroyBlock(pos, false);
+                if (data.unresolvedState == null && data.created >= 0 && CalendarSystem.now(server).ticks() - data.created > 4000L)
+                {
+                    server.destroyBlock(pos, false);
+                    sound(server, pos, BuiltInRegistries.SOUND_EVENT.getValue(net.minecraft.resources.Identifier.withDefaultNamespace("block.glass.break")));
+                }
                 return;
             }
             if (data.animation > 0) { --data.animation; return; }
@@ -181,7 +205,7 @@ final class GlassPour
                 data.initial = false;
                 if (data.capacity > 0 && data.unresolvedState == null && !data.contents.isAir()) data.spread(server, pos);
                 data.capacity = 0;
-                data.setChanged();
+                data.sync();
             }
             else data.cool(server, pos);
         }
@@ -189,7 +213,17 @@ final class GlassPour
         {
             if (contents.isAir()) return; // Do not erase an unresolved legacy block state.
             level.setBlockAndUpdate(pos, contents);
-            level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, .6f, 1f);
+            sound(level, pos, SoundEvents.FIRE_EXTINGUISH);
+            final RandomSource random = level.getRandom();
+            for (int i = random.nextIntBetweenInclusive(4, 10); i > 0; i--)
+            {
+                level.sendParticles(net.minecraft.core.particles.ParticleTypes.SMOKE, pos.getX() + random.nextDouble(), pos.getY() + (basin ? 1.1 : .1),
+                    pos.getZ() + random.nextDouble(), 0, random.nextDouble() * .01 - .005, random.nextDouble() * .01 - .005, random.nextDouble() * .01 - .005, 1);
+            }
+        }
+        private static void sound(ServerLevel level, BlockPos pos, net.minecraft.sounds.SoundEvent sound)
+        {
+            level.playSound(null, pos, sound, SoundSource.BLOCKS, 1f + level.getRandom().nextFloat(), 1f + level.getRandom().nextFloat());
         }
         private void spread(ServerLevel level, BlockPos pos)
         {
@@ -215,7 +249,7 @@ final class GlassPour
                 if (!p.equals(pos)) level.setBlockAndUpdate(p, hot.defaultBlockState().setValue(Hot.FLAT, true));
                 else level.setBlockAndUpdate(p, level.getBlockState(p).setValue(Hot.FLAT, true));
                 if (level.getBlockEntity(p) instanceof Data side)
-                { side.initial = false; side.animation = 40 + entry.getValue() * 10; side.initialized = true; side.capacity = 0; side.contents = contents; side.created = created; side.setChanged(); }
+                { side.initial = false; side.animation = 40 + entry.getValue() * 10; side.initialized = true; side.capacity = 0; side.contents = contents; side.created = created; side.sync(); }
             }
         }
         @Override protected void loadAdditional(ValueInput in)
