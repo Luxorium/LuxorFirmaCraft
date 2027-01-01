@@ -1,3 +1,23 @@
+# LuxorFirmaCraft for Fabric
+
+## [Alpha 8](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.8) · January 1, 2027
+
+Minecraft 26.4.1 · [Setup](README.md) · [Tests and known issues](fabric/ALPHA8.md)
+
+- World creation now offers TFC generation settings. Climate, calendar, nutrition and HUD controls use the server settings.
+- The native Field Guide shows recipe diagrams. The anvil has a plan picker, block placement has previews and casting channels show flowing metal.
+- Revised survival, weather, animals, crops and combat. Recipes can inspect item components. Device capacities honor the server configuration.
+- Improved synchronization across reload, travel, death and reconnects. The experimental importer can read old calendars and food. Test copies only.
+- Added EMI – Port Forward integration and improved JEI transfers and Jade details.
+
+Alpha 8 completed the original implementation checklist. [Alpha 9](fabric/alpha-9.csv) addresses differences found in direct tests against the original game. The five original recordings remain excluded.
+
+See [earlier Fabric releases](https://github.com/Luxorium/LuxorFirmaCraft/releases) for older changes.
+
+## Original TerraFirmaCraft 1.21.x changelog
+
+The following entries belong to the upstream reference.
+
 ### Changes
 
 - A new Christmas easter egg! Start exploring!

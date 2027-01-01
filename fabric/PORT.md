@@ -9,7 +9,9 @@ Keep the `tfc` namespace. Never install both mods together. The build reuses sel
 - The native Field Guide reads original book data without Patchouli. Recipe figures, world previews and links use the loaded game data.
 - All 15 data managers support reloads. The server synchronizes 13 with clients. `python3 scripts/validate_assets.py MINECRAFT_JAR` checks every model and texture reference after a build.
 - Add-ons can use TFC's world generation types. Add-ons that edit TFC’s own entries need changes because the port implements those entries in code.
-- Use fresh worlds for play. The 1.21.1 importer is experimental and can lose unsupported data. Never open an original save with this build.
+- Use fresh worlds. Import 1.21.1 saves only on disposable copies.
+
+[Alpha 8 downloads](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.8) · [Test results and migration](ALPHA8.md) · [Alpha 9 parity plan](alpha-9.csv)
 
 ## Alpha 8 changes
 
@@ -20,10 +22,6 @@ Keep the `tfc` namespace. Never install both mods together. The build reuses sel
 - Added support for [EMI – Port Forward](https://modrinth.com/mod/pf-emi) on Fabric 26.4.1, expanded Jade and The One Probe details and updated JEI transfers.
 - Improved data synchronization after reloads, dimension changes, death and reconnecting. The experimental 1.21.1 importer reads old calendars and food data. Only test migration on a disposable copy.
 
-## Earlier releases
-
-[7.5](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.7.5) added wolf howls, stove logs, dispenser behavior and world generation types for add-ons. [Earlier alphas](PROGRESS.md) covered devices, survival, wildlife, shaders and JEI. JEI needs Mezz Config and its transfer button also needs JEI on the server.
-
 ## Known differences
 
 - The soundtrack stays out until its composer permits it. TFC's disc recipes are absent, and vanilla disc and jukebox recipes are untouched.
@@ -33,7 +31,7 @@ Keep the `tfc` namespace. Never install both mods together. The build reuses sel
 
 ## Release stages
 
-Alpha 8 is experimental. Beta focuses on stability, multiplayer, performance and compatibility. Before 1.0.0, verify the release candidate on fresh and saved worlds, dedicated servers and supported graphics configurations. Only alphas publish automatically.
+Alpha 8 is experimental. Alpha 9 targets differences found after the initial review. Beta focuses on stability, multiplayer, performance and compatibility. Before 1.0.0, verify the release candidate on fresh and saved worlds, dedicated servers and supported graphics configurations. Give each alpha a unique version in `build.gradle` and an `## Alpha N changes` section here. A push to `fabric-26.4.x` starts the [publication workflow](../.github/workflows/fabric-alpha.yml). Only new alpha versions publish automatically.
 
 ## Verification
 

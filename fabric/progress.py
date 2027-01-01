@@ -90,8 +90,8 @@ def reports(items, history, evidence):
              f'Alpha {version} {phase} · **{done} implemented** · **{partial} partial** · **{opened} open**',
              '', '[All 617 tasks](checklist.csv) · [Change history](milestones.csv) · [Source audit](port-plan.csv)', '',
              'Each implemented finding earns one point and a partial finding earns half. '
-             'Coverage measures implementation. Findings overlap and differ in scope. '
-             'Verify stability and world parity separately. Scores through Alpha 6 are retrospective.', '',
+             'Findings overlap. '
+             'Scores through Alpha 6 are retrospective. [Parity tests](ALPHA8.md) cover behavior separately.', '',
              '## Road to 1.0.0', '']
     for phase, baseline, total, goal in [(7, 'partial', 156, 'finish every partial item from Alpha 6'),
                                         (8, 'open', 410, 'implement the remaining Alpha 6 findings')]:
@@ -101,7 +101,8 @@ def reports(items, history, evidence):
             for early, goal in EARLY.items():
                 matched = sum(number == early and state[key] == 'implemented' for key, (number, _) in evidence.items())
                 lines.append(f'- **Alpha {early}** · {matched} Alpha 8 findings finished early by {goal}.')
-    lines += ['- **Beta** · Compare worlds at identical seeds, coordinates and settings. Play through progression. Check save and reload, dedicated servers, multiplayer, performance and Vulkan compatibility.',
+    lines += ['- **Alpha 9** · Address the [32 follow-up items](alpha-9.csv).',
+              '- **Beta** · Test stability, migration, multiplayer, performance and graphics.',
               '- **Release candidate** · Verify the exact proposed build, fix blockers and repeat the affected checks.',
               '- **1.0.0** · Ship the complete Fabric port with verified behavior, attribution, source and checksums.',
               '', '## Work by area', '',

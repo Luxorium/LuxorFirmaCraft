@@ -4,7 +4,7 @@ Alpha 8 review · **617 implemented** · **0 partial** · **0 open**
 
 [All 617 tasks](checklist.csv) · [Change history](milestones.csv) · [Source audit](port-plan.csv)
 
-Each implemented finding earns one point and a partial finding earns half. Coverage measures implementation. Findings overlap and differ in scope. Verify stability and world parity separately. Scores through Alpha 6 are retrospective.
+Each implemented finding earns one point and a partial finding earns half. Findings overlap. Scores through Alpha 6 are retrospective. [Parity tests](ALPHA8.md) cover behavior separately.
 
 ## Road to 1.0.0
 
@@ -12,7 +12,8 @@ Each implemented finding earns one point and a partial finding earns half. Cover
 - **Alpha 7.4** · 227 Alpha 8 findings finished early by matching devices, survival, the world and animals to TFC.
 - **Alpha 7.5** · 12 Alpha 8 findings finished early by opening world generation to add-ons.
 - **Alpha 8** · 410/410 · implement the remaining Alpha 6 findings.
-- **Beta** · Compare worlds at identical seeds, coordinates and settings. Play through progression. Check save and reload, dedicated servers, multiplayer, performance and Vulkan compatibility.
+- **Alpha 9** · Address the [32 follow-up items](alpha-9.csv).
+- **Beta** · Test stability, migration, multiplayer, performance and graphics.
 - **Release candidate** · Verify the exact proposed build, fix blockers and repeat the affected checks.
 - **1.0.0** · Ship the complete Fabric port with verified behavior, attribution, source and checksums.
 

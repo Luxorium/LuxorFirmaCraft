@@ -2,34 +2,28 @@
 
 An independent Fabric port of [TerraFirmaCraft 1.21.x](https://github.com/TerraFirmaCraft/TerraFirmaCraft/tree/897b733a49557e79d99cbbf6b262ed8112af3ba6), modified by Luxorium on December 30, 2026 through January 1, 2027.
 
-**Experimental build for Minecraft 26.4.1.** Use a fresh test world. The save format can change between builds. It keeps the `tfc` namespace. Never load both mods together or use this build to upgrade an existing world.
+**[Download Alpha 8](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.8)** · [What changed](CHANGELOG.md) · [Known issues and save compatibility](fabric/ALPHA8.md)
 
-## Build and play
+An experimental survival mod for Minecraft Java Edition 26.4.1. Start with loose rocks and sticks, fire pottery in a pit kiln, grow food through the seasons and work your way up to steel.
 
-Use a JDK 25 and Python 3.10 or newer. Build from the Fabric directory.
+## Play
 
-```sh
-cd fabric
-./gradlew build
-```
+1. Create a separate Minecraft 26.4.1 instance with Java 25 and Fabric Loader 0.20.1.
+2. Install Fabric API 0.170.1+26.4.1 and the LuxorFirmaCraft JAR from the release. Use matching builds on the server. Do not put the source ZIP in the mods folder.
+3. Use one TFC build at a time. This port keeps the original `tfc` namespace. The Field Guide works without Patchouli.
+4. Start a fresh world. For the experimental 1.21.1 importer, use only a disposable copy and keep the original in its original instance.
 
-Install the JAR from `fabric/build/libs/` in a separate Minecraft 26.4.1 profile with Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.1. Use matching versions on the server. The native Field Guide reads the original book data without Patchouli. Optional recipe viewers include JEI with Mezz Config and [EMI – Port Forward](https://modrinth.com/mod/pf-emi). Jade and The One Probe can show details about animals, crops and devices.
+Pick up two loose rocks of the same kind. Use the stack in the air to knap a tool head, then craft it with a stick. Cut grass with a knife for straw. Shape pottery from five clay balls.
 
-Find loose rocks on the ground. Pick up two of the same kind, then use the stack in the air to knap a tool head. Combine the head with a stick. Try cutting grass with a knife for straw or shaping five clay balls into pottery.
+For recipes, use JEI with Mezz Config or [EMI – Port Forward](https://modrinth.com/mod/pf-emi). Jade and The One Probe can show details about animals, crops and devices. See [tested versions](fabric/ALPHA8.md).
 
 ## Development
 
-`fabric/` reuses original Java sources. Its Python scripts convert the 1.21.1 assets and recipes. The repository root retains the NeoForge reference project, data and generators.
+Build with JDK 25 and Python 3.10 or newer. From `fabric/`, run `./gradlew check jar`. Find the JAR in `fabric/build/libs/`. The NeoForge source at the root is the reference. The port reuses its Java, data and assets. See [port notes](fabric/PORT.md).
 
-Keep these notices, the license, a dated description of modifications and corresponding source with distributed builds. Check the separately licensed legacy material before release. Report problems with this port to its maintainer.
+Alpha 8 closed all [617 implementation findings](fabric/PROGRESS.md). Paired tests found [32 follow-up items for Alpha 9](fabric/alpha-9.csv). Beta follows the parity work. A release candidate precedes 1.0.
 
-## Release plan
-
-Find the JAR, source and SHA-256 checksums on [GitHub Releases](https://github.com/Luxorium/LuxorFirmaCraft/releases).
-
-Alpha 8 completes the [617-item checklist](fabric/PROGRESS.md). See [port notes](fabric/PORT.md) for limitations and verification. Beta focuses on stability and compatibility.
-
-Give each alpha a unique version in `fabric/build.gradle` and an `## Alpha N changes` section in `fabric/PORT.md`. Pushing to `fabric-26.4.x` triggers [GitHub Actions](.github/workflows/fabric-alpha.yml) to build, tag, verify and publish a prerelease. Retry failures by rerunning the original workflow.
+Report port problems to Luxorium. Include versions, reproduction steps and relevant log excerpts with personal information removed. Keep the license, credit, dated modification notes and corresponding source with distributions. Review separately licensed legacy material before release.
 
 ## License and third-party notices
 
