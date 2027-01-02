@@ -22,7 +22,7 @@ final class FarmInspection
     {
         callback.register("sapling", (level, state, pos, entity, player, out) -> {
             if (level instanceof ServerLevel server && state.getBlock() instanceof Sapling sapling && entity instanceof Sapling.Data data)
-                time(server, out, sapling.growthTicks() - data.elapsed(server), true, Component.translatable("tfc.jade.ready_to_grow"));
+                time(server, out, sapling.growthTicks() - data.elapsed(server), Component.translatable("tfc.jade.ready_to_grow"));
         }, Sapling.class);
         callback.register("fruit_tree_sapling", (level, state, pos, entity, player, out) -> {
             if (!(level instanceof ServerLevel server) || !(entity instanceof BerryData data)) return;
@@ -30,7 +30,7 @@ final class FarmInspection
             if (state.getBlock() instanceof BerryBranch.Sapling sapling) duration = BerryBranch.saplingTicks(sapling.name);
             else if (state.getBlock() instanceof BananaPlants.Sapling) duration = BananaPlants.saplingTicks();
             else return;
-            time(server, out, duration - (CalendarSystem.playerTicks(server) - data.tick), true, Component.translatable("tfc.jade.ready_to_grow"));
+            time(server, out, duration - (CalendarSystem.playerTicks(server) - data.tick), Component.translatable("tfc.jade.ready_to_grow"));
         }, Block.class);
         callback.register("crop", (level, state, pos, entity, player, out) -> {
             if (!(state.getBlock() instanceof CropPlant)) return;
@@ -48,7 +48,7 @@ final class FarmInspection
             if (!(state.getBlock() instanceof Composter) || !(entity instanceof Composter.Data data)) return;
             if (state.getValue(Composter.TYPE) == Composter.CompostType.ROTTEN) out.accept(Component.translatable("tfc.composter.rotten"));
             else if (level instanceof ServerLevel server && state.getValue(Composter.TYPE) == Composter.CompostType.NORMAL && state.getValue(Composter.STAGE) == 8)
-                time(server, out, data.readyTicks(server) - (CalendarSystem.now(server).ticks() - data.lastUpdateTick()), false, null);
+                time(server, out, data.remaining(server), null);
         }, Composter.class);
         callback.register("nest_box", (level, state, pos, entity, player, out) -> {
             if (!(level instanceof ServerLevel server) || !(entity instanceof NestBox.Data nest)) return;
@@ -71,7 +71,7 @@ final class FarmInspection
             else {
                 out.accept(Component.translatable("tfc.jade.burn_rate", fuel.burnRate()));
                 long amount = lamp.amount() / MetalLampData.PER_MB;
-                if (amount > 0) time(server, out, amount * fuel.burnRate(), false, null);
+                if (amount > 0) time(server, out, amount * fuel.burnRate(), null);
             }
         }, MetalLamp.class);
         callback.register("torch", timer(Torches::burnTicks), Torches.Standing.class);
@@ -80,14 +80,14 @@ final class FarmInspection
         callback.register("candle_cake", timer(Candles::burnTicks), Candles.CandleCake.class);
         callback.register("jack_o_lantern", (level, state, pos, entity, player, out) -> {
             if (level instanceof ServerLevel server && entity instanceof BerryTickCounter counter && FiremakingConfig.jackOLanternTicks() > 0)
-                time(server, out, FiremakingConfig.jackOLanternTicks() - (CalendarSystem.playerTicks(server) - counter.lastTick()), true, null);
+                time(server, out, FiremakingConfig.jackOLanternTicks() - (CalendarSystem.playerTicks(server) - counter.lastTick()), null);
         }, FireJackLantern.class);
         callback.register("mud_bricks", (level, state, pos, entity, player, out) -> {
             if (!(state.getBlock() instanceof ChiselDryingBrick) || !(entity instanceof BerryTickCounter counter)) return;
             if (state.getValue(ChiselDryingBrick.DRIED)) out.accept(Component.translatable("tfc.jade.dried_mud_bricks"));
             else if (level.isRainingAt(pos.above())) out.accept(Component.translatable("tfc.jade.raining_mud_bricks").withStyle(ChatFormatting.BLUE));
             else if (level instanceof ServerLevel server && TFCConfig.SERVER.mudBricksTicks.get() >= 0)
-                time(server, out, TFCConfig.SERVER.mudBricksTicks.get() - (CalendarSystem.playerTicks(server) - counter.lastTick()), true, Component.translatable("tfc.jade.mud_bricks_nearly_done"));
+                time(server, out, TFCConfig.SERVER.mudBricksTicks.get() - (CalendarSystem.playerTicks(server) - counter.lastTick()), Component.translatable("tfc.jade.mud_bricks_nearly_done"));
         }, ChiselDryingBrick.class);
         callback.register("decaying", (level, state, pos, entity, player, out) -> {
             if (!(level instanceof ServerLevel server) || !(entity instanceof GroundFruit.Data data)) return;
@@ -98,7 +98,7 @@ final class FarmInspection
             long left = food.remaining(profile, CalendarSystem.playerTicks(server));
             if (left <= 0) out.accept(Component.translatable("tfc.tooltip.food_rotten").withStyle(ChatFormatting.RED));
             else if (food.creationDate() == -3) out.accept(Component.translatable("tfc.tooltip.food_infinite_expiry").withStyle(ChatFormatting.GOLD));
-            else if (left != Long.MAX_VALUE) out.accept(Component.translatable("tfc.tooltip.food_expiry_left", delta(server, left, true)).withStyle(ChatFormatting.DARK_GREEN));
+            else if (left != Long.MAX_VALUE) out.accept(Component.translatable("tfc.tooltip.food_expiry_left", delta(server, left)).withStyle(ChatFormatting.DARK_GREEN));
             if (left > 0) {
                 var nutrition = new ArrayList<Component>();
                 if (profile.saturation() > 0) nutrition.add(Component.translatable("tfc.tooltip.nutrition_saturation", (int) (profile.saturation() * 5)).withStyle(ChatFormatting.GRAY));
@@ -136,18 +136,18 @@ final class FarmInspection
         return (level, state, pos, entity, player, out) -> {
             final int duration = ticks.getAsInt();
             if (level instanceof ServerLevel server && entity instanceof BerryTickCounter counter && duration > 0)
-                time(server, out, duration - (CalendarSystem.playerTicks(server) - counter.lastTick()), true, null);
+                time(server, out, duration - (CalendarSystem.playerTicks(server) - counter.lastTick()), null);
         };
     }
-    private static void time(ServerLevel level, Consumer<Component> out, long ticks, boolean playerTicks, Component ready)
+    private static void time(ServerLevel level, Consumer<Component> out, long ticks, Component ready)
     {
-        if (ticks > 0) out.accept(Component.translatable("tfc.jade.time_left", delta(level, ticks, playerTicks)));
+        if (ticks > 0) out.accept(Component.translatable("tfc.jade.time_left", delta(level, ticks)));
         else if (ready != null) out.accept(ready);
     }
-    private static Component delta(ServerLevel level, long ticks, boolean playerTicks)
+    private static Component delta(ServerLevel level, long ticks)
     {
         var clock = level.getServer().clockManager().getInstance(level.registryAccess().getOrThrow(WorldClocks.OVERWORLD));
-        if (playerTicks && Float.isFinite(clock.rate()) && clock.rate() > 0) ticks = Math.round(ticks * (double) clock.rate());
+        if (Float.isFinite(clock.rate()) && clock.rate() > 0) ticks = Math.round(ticks * (double) clock.rate());
         long hours = ticks / CalendarDate.HOUR;
         if (hours < 24) return Component.translatable("tfc.tooltip.time_delta_hours_minutes", hours, String.format(Locale.ROOT, "%02d", (ticks % CalendarDate.HOUR) * 60 / CalendarDate.HOUR));
         long days = ticks / CalendarDate.DAY, months = days / CalendarSystem.now(level).daysInMonth(), years = months / 12;

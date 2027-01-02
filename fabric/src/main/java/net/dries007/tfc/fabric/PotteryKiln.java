@@ -486,8 +486,8 @@ final class PotteryKiln extends Block implements EntityBlock
                 // Upstream pit kilns discard fluid outputs. Preserve an input only
                 // if a declared item output is missing from the local registry.
                 if (!recipe.output().item().isEmpty() && output.isEmpty()) continue;
-                if (recipe.output().chance() < 1 && random.nextFloat() >= recipe.output().chance()) output = ItemStack.EMPTY;
-                else
+                output = recipe.output().roll(output, 1, random);
+                if (!output.isEmpty())
                 {
                     if (recipe.output().copyFood()) output = Survival.copyAge(level, stack, output);
                     HeatComponent.setTemperature(output, level, temperature);

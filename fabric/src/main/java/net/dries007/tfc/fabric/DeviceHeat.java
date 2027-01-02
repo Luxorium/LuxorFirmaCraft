@@ -18,7 +18,7 @@ final class DeviceHeat
         if(charge==null && heat==null && Metals.heat(item)==null) return;
         boolean changed=false;
         if(charge!=null && charge.temperature(level,level.getGameTime(),false)!=temperature)
-        { item.set(Casting.METAL,new Casting.Charge(charge.alloy(),temperature,level.getGameTime())); changed=true; }
+        { item.set(Casting.METAL,Casting.Charge.at(level, charge.alloy(),temperature,level.getGameTime())); changed=true; }
         if(heat!=null && heat.temperature(item,CalendarSystem.playerTicks(level))!=temperature || heat==null && charge==null)
         { HeatComponent.setTemperature(item,level,temperature); changed=true; }
         if(changed) table.changed();

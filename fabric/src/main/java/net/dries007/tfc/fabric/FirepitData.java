@@ -353,7 +353,7 @@ class FirepitData extends BlockEntity implements BellowsConsumer
             ItemStack item = recipe.assemble(recipeInput);
             // A recipe whose declared output is not registered must not consume input.
             if (!output.item().isEmpty() && item.isEmpty()) return;
-            if (!item.isEmpty() && output.chance() < 1 && level.getRandom().nextFloat() >= output.chance()) item = ItemStack.EMPTY;
+            item = output.roll(item, 1, level.getRandom());
             if (!item.isEmpty())
             {
                 if (output.copyFood()) item = Survival.copyAge(level, input, item);

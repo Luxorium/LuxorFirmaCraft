@@ -73,7 +73,7 @@ final class VesselItem extends Item
         final HeatComponent oldHeat = stack.get(HeatComponent.TYPE);
         final float temperature = oldHeat == null ? 0 : oldHeat.temperature(stack, CalendarSystem.playerTicks(server));
         if (!contents.equals(ItemContainerContents.EMPTY)) stack.set(DataComponents.CONTAINER, contents);
-        if (alloy.amount() > 0) stack.set(Casting.METAL, new Casting.Charge(alloy, temperature, level.getGameTime(), Casting.solidCapacity(stack)));
+        if (alloy.amount() > 0) stack.set(Casting.METAL, Casting.Charge.at(level, alloy, temperature, level.getGameTime(), Casting.solidCapacity(stack)));
         stack.remove(PotteryLegacyComponents.VESSEL);
         return true;
     }

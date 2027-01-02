@@ -227,7 +227,7 @@ final class ForgeData extends BlockEntity implements WorldlyContainer, BellowsCo
         if (!output.fluid().isEmpty() && !(unresolvedReceiver
             ? FirepitFluidOutput.fill(receivers, blocked, output.fluid(), amount, current, level)
             : FirepitFluidOutput.fillPartial(receivers, blocked, output.fluid(), amount, current, level))) return false;
-        if (!item.isEmpty() && output.chance() < 1 && level.getRandom().nextFloat() >= output.chance()) item = ItemStack.EMPTY;
+        item = output.roll(item, 1, level.getRandom());
         if (!item.isEmpty())
         {
             if (output.copyFood()) item = Survival.copyAge(level, stack, item);

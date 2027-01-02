@@ -4,6 +4,8 @@
 
 [Playtest notes](fabric/ALPHA9.md) · [Full work list](fabric/alpha-9.csv)
 
+- Small vessels now roll heating results per item. Shift-clicking a mold with the output occupied leaves it in your inventory. Casting channels stop safely when crucible automation is off.
+- Molds, vessels, lamps, compost and hot glass now track elapsed player time. Restored blowpipe sounds and the support requirement for glass on pouring tables.
 - Restored the mossy diorite and fluvisol mud backgrounds on the Story and World advancement tabs.
 - Fixed a case where breaking a mold could lose the finished tool head. Restored fired mold stacking, jam and drink behavior, crafting remainders and ingredient checks.
 - Updated tool speed, mining drops, logging, fire from hot devices, animal diets, piston reactions, light, fluid storage and ground cover.

@@ -119,7 +119,9 @@ final class ForgeBloomeryData extends BlockEntity
             else if (entity.getItem().getCount() >= selected.catalystAmount() && selected.catalystMatches(entity.getItem(), level)) catalysts.add(entity);
         }
         if (inputs.isEmpty() && (ores.isEmpty() || catalysts.isEmpty())) return;
-        int oi = 0, ci = 0; boolean oreTurn = inputs.size() % 2 == 0;
+        // TFC starts each pickup pass with the catalyst, including when only one slot remains.
+        int oi = 0, ci = 0;
+        boolean oreTurn = false;
         while (inputs.size() < capacity && (oi < ores.size() || ci < catalysts.size()))
         {
             ItemEntity entity;

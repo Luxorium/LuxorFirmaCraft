@@ -94,7 +94,16 @@ final class CastingChannel extends BaseEntityBlock
     {
         if(!(level.getBlockEntity(root) instanceof Data first) || !first.canAttach())return;
         CrucibleData source=null;
-        for(Direction d:Direction.Plane.HORIZONTAL) if(level.getBlockEntity(root.relative(d)) instanceof CrucibleData c && c.ready() && c.alloy.amount()>0 && c.temperature()>=Metals.temperature(c.alloy.result(level))) { source=c;break; }
+        for (Direction d : Direction.Plane.HORIZONTAL)
+        {
+            final BlockPos neighbor = root.relative(d);
+            if (level.hasChunkAt(neighbor) && level.getBlockEntity(neighbor) instanceof CrucibleData crucible
+                && crucible.ready() && crucible.isMolten() && crucible.storage(Direction.NORTH) != null)
+            {
+                source = crucible;
+                break;
+            }
+        }
         if(source==null)return;
         String metal=source.alloy.result(level); var id=MetalAlloy.fluidId(metal); if(id==null)return;
         final BlockPos sourcePos=source.getBlockPos();
@@ -109,7 +118,7 @@ final class CastingChannel extends BaseEntityBlock
                 if(previous.containsKey(next))continue;
                 if(level.getBlockEntity(next) instanceof Data c && c.canAttach()) { previous.put(next,current); queue.add(next); }
                 else if(level.getBlockEntity(next) instanceof MoldTable.Data m && m.source==null && m.pendingFlow==null && m.unresolved.isEmpty() && m.items.get(1).isEmpty()
-                    && !Casting.fill(m.items.get(0),metal,1,(int)source.temperature(),level).isEmpty())
+                    && !Casting.fill(m.items.get(0),metal,1,source.temperature(),level).isEmpty())
                 {
                     ArrayList<BlockPos> path=new ArrayList<>(); for(BlockPos x=current;!x.equals(sourcePos);x=previous.get(x)) path.add(x);
                     Collections.reverse(path); paths.putIfAbsent(next,List.copyOf(path));

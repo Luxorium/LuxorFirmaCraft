@@ -4,10 +4,10 @@ package net.dries007.tfc.fabric;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -92,8 +92,8 @@ final class GlassPour
         if (!level.setBlockAndUpdate(pos, (intoBasin ? basin : hot).defaultBlockState())) return false;
         if (!(level.getBlockEntity(pos) instanceof Data data)) { level.removeBlock(pos, false); return false; }
         data.contents = blockItem.getBlock().defaultBlockState();
-        data.created = CalendarSystem.now(level).ticks();
-        data.animation = intoBasin ? 0 : 0;
+        data.created = CalendarSystem.playerTicks(level);
+        data.animation = 0;
         data.initialized = intoBasin;
         data.sync();
         return true;
@@ -134,6 +134,16 @@ final class GlassPour
             }
             return s.getValue(FLAT) ? Block.box(0, 0, 0, 16, 1, 16) : Block.box(4, 0, 4, 12, 8, 12);
         }
+        @Override protected boolean canSurvive(BlockState state, LevelReader level, BlockPos pos)
+        {
+            return basin || supported(level, pos);
+        }
+        @Override protected BlockState updateShape(BlockState state, LevelReader level, ScheduledTickAccess ticks, BlockPos pos,
+            Direction side, BlockPos neighbor, BlockState neighborState, RandomSource random)
+        {
+            return side == Direction.DOWN && !canSurvive(state, level, pos) ? Blocks.AIR.defaultBlockState()
+                : super.updateShape(state, level, ticks, pos, side, neighbor, neighborState, random);
+        }
         @Override protected InteractionResult useItemOn(ItemStack held, BlockState s, Level l, BlockPos p, Player player, InteractionHand hand, BlockHitResult hit)
         {
             if (!basin && !s.getValue(FLAT) && held.is(LFC.item("paddle")))
@@ -165,7 +175,14 @@ final class GlassPour
         Tag unresolvedState;
         int animation, capacity;
         boolean initialized, initial = true;
-        long created = -1;
+        private long created = -1;
+        private boolean playerClock = true;
+        long remaining(ServerLevel server)
+        {
+            if (unresolvedState != null || contents.isAir() || (!playerClock && created == -1)) return Long.MAX_VALUE;
+            final long start = playerClock ? created : CalendarSystem.importCalendarTimer(server, created, 0, 4001L);
+            return 4000L - (CalendarSystem.playerTicks(server) - start);
+        }
         Data(BlockPos pos, BlockState state, boolean basin) { super(basin ? basinType : hotType, pos, state); this.basin = basin; }
         @Override public net.minecraft.nbt.CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) { return saveCustomOnly(registries); }
         @Override public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket() { return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this); }
@@ -187,12 +204,20 @@ final class GlassPour
             if (!(level instanceof ServerLevel server)) return;
             if (data.basin)
             {
-                if (data.initialized && ++data.animation > 100) data.cool(server, pos);
+                if (data.initialized && data.animation++ > 100) data.cool(server, pos);
                 return;
             }
             if (!data.initialized)
             {
-                if (data.unresolvedState == null && data.created >= 0 && CalendarSystem.now(server).ticks() - data.created > 4000L)
+                if (data.unresolvedState != null || data.contents.isAir()) return;
+                if (!data.playerClock)
+                {
+                    if (data.created == -1) return;
+                    data.created = CalendarSystem.importCalendarTimer(server, data.created, 0, 4001L);
+                    data.playerClock = true;
+                    data.setChanged();
+                }
+                if (data.remaining(server) < 0)
                 {
                     server.destroyBlock(pos, false);
                     sound(server, pos, BuiltInRegistries.SOUND_EVENT.getValue(net.minecraft.resources.Identifier.withDefaultNamespace("block.glass.break")));
@@ -228,12 +253,16 @@ final class GlassPour
         private void spread(ServerLevel level, BlockPos pos)
         {
             record Step(BlockPos pos, int cost) {}
-            Map<BlockPos, Integer> seen = new HashMap<>(); Queue<Step> queue = new ArrayDeque<>();
+            Map<BlockPos, Integer> seen = new Object2IntOpenHashMap<>(); Queue<Step> queue = new ArrayDeque<>();
             seen.put(pos, 0); queue.add(new Step(pos, 0));
+            // Finish the distance ring containing the last available sheet before
+            // ranking positions. Equal-distance entries use TFC's map iteration order.
+            int remaining = capacity, lastRing = -1;
             while (!queue.isEmpty())
             {
                 Step current = queue.remove();
-                if (seen.size() > 64) break;
+                if (remaining-- > 0) lastRing = current.cost;
+                else if (current.cost > lastRing) break;
                 for (Direction side : Direction.Plane.HORIZONTAL)
                 {
                     BlockPos next = current.pos.relative(side);
@@ -249,7 +278,7 @@ final class GlassPour
                 if (!p.equals(pos)) level.setBlockAndUpdate(p, hot.defaultBlockState().setValue(Hot.FLAT, true));
                 else level.setBlockAndUpdate(p, level.getBlockState(p).setValue(Hot.FLAT, true));
                 if (level.getBlockEntity(p) instanceof Data side)
-                { side.initial = false; side.animation = 40 + entry.getValue() * 10; side.initialized = true; side.capacity = 0; side.contents = contents; side.created = created; side.sync(); }
+                { side.initial = false; side.animation = 40 + entry.getValue() * 10; side.initialized = true; side.capacity = 0; side.contents = contents; side.created = created; side.playerClock = playerClock; side.sync(); }
             }
         }
         @Override protected void loadAdditional(ValueInput in)
@@ -265,6 +294,7 @@ final class GlassPour
             animation = in.getIntOr("animationTicks", 0); capacity = in.getIntOr("capacity", 0);
             initialized = in.getBooleanOr("initialized", basin && !contents.isAir());
             initial = in.getBooleanOr("isInitialTransition", true); created = in.getLongOr("created", -1L);
+            playerClock = in.getBooleanOr("playerClock", false);
         }
         @Override protected void saveAdditional(ValueOutput out)
         {
@@ -274,6 +304,7 @@ final class GlassPour
             else out.store(key, BlockState.CODEC, contents);
             out.putInt("animationTicks", animation); out.putInt("capacity", capacity); out.putBoolean("initialized", initialized);
             out.putBoolean("isInitialTransition", initial); out.putLong("created", created);
+            out.putBoolean("playerClock", playerClock);
         }
     }
 }

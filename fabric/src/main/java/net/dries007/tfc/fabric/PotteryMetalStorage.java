@@ -72,7 +72,7 @@ final class PotteryMetalStorage implements SingleSlotStorage<FluidVariant>
         final MetalAlloy alloy = old == null ? new MetalAlloy() : old.alloy();
         final int add = alloy.fill(metal, (int) Math.min(Integer.MAX_VALUE, maxAmount / PER_MB), capacity);
         if (add == 0) return 0;
-        stack.set(Casting.METAL, new Casting.Charge(alloy, temperature(stack, old, level), level.getGameTime(), Casting.solidCapacity(stack)));
+        stack.set(Casting.METAL, Casting.Charge.at(level, alloy, temperature(stack, old, level), level.getGameTime(), Casting.solidCapacity(stack)));
         return exchange(stack, tx) ? add * PER_MB : 0;
     }
     @Override public long extract(FluidVariant resource, long maxAmount, TransactionContext tx)
@@ -92,7 +92,7 @@ final class PotteryMetalStorage implements SingleSlotStorage<FluidVariant>
             stack.remove(Casting.METAL);
             Casting.storePotteryHeat(stack, level, heat);
         }
-        else stack.set(Casting.METAL, new Casting.Charge(alloy, heat, level.getGameTime(), old.solids()));
+        else stack.set(Casting.METAL, Casting.Charge.at(level, alloy, heat, level.getGameTime(), old.solids()));
         return exchange(stack, tx) ? removed * PER_MB : 0;
     }
     @Override public boolean isResourceBlank() { return getResource().isBlank(); }

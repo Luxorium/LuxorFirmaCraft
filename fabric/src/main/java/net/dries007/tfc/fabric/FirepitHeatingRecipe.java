@@ -25,6 +25,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.PlacementInfo;
 import net.minecraft.world.item.crafting.Recipe;
@@ -99,12 +100,30 @@ final class FirepitHeatingRecipe
     {
         static final Codec<Output> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.STRING.optionalFieldOf("item", "").forGetter(Output::item),
-            Codec.INT.optionalFieldOf("count", 1).forGetter(Output::count),
+            Codec.intRange(0, 99).optionalFieldOf("count", 1).forGetter(Output::count),
             Codec.STRING.optionalFieldOf("fluid", "").forGetter(Output::fluid),
             Codec.INT.optionalFieldOf("amount", 0).forGetter(Output::amount),
             Codec.FLOAT.optionalFieldOf("chance", 1f).forGetter(Output::chance),
             Codec.BOOL.optionalFieldOf("copy_food", false).forGetter(Output::copyFood)
         ).apply(i, Output::new));
+
+        // TFC scales the output by the batch before applying its chance modifier.
+        // Only small vessels heat an entire stack in one operation.
+        ItemStack roll(ItemStack result, int batches, RandomSource random)
+        {
+            if (result.isEmpty()) return ItemStack.EMPTY;
+            final int attempts = Math.multiplyExact(result.getCount(), batches);
+            int produced = attempts;
+            if (chance < 1)
+            {
+                produced = 0;
+                for (int i = 0; i < attempts; i++)
+                    if (random.nextDouble() < chance) produced++;
+            }
+            if (produced == 0) return ItemStack.EMPTY;
+            result.setCount(produced);
+            return result;
+        }
     }
 
     static final RecipeType<FirepitHeatingRecipe> TYPE = new RecipeType<>() {};
@@ -152,7 +171,9 @@ final class FirepitHeatingRecipe
         }
         if (item.has("stack")) item = item.getAsJsonObject("stack");
         final JsonObject fluid = json.has("result_fluid") ? json.getAsJsonObject("result_fluid") : new JsonObject();
-        final Output output = new Output(string(item, "id", ""), integer(item, "count", 1),
+        final int count = integer(item, "count", 1);
+        if (count < 0 || count > 99) throw new IllegalArgumentException("Heating output exceeds item stack bounds");
+        final Output output = new Output(string(item, "id", ""), count,
             string(fluid, "id", ""), integer(fluid, "amount", 0), chance, copyFood);
         return new FirepitHeatingRecipe(ingredients, output, json.get("temperature").getAsFloat(), notRotten,
             json.has("use_durability") && json.get("use_durability").getAsBoolean());

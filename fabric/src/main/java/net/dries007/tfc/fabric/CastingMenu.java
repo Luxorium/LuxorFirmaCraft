@@ -249,7 +249,7 @@ final class CastingMenu extends AbstractContainerMenu
         final MetalAlloy remaining = from.alloy();
         remaining.drain(1);
         if (remaining.amount() == 0) { source.remove(Casting.METAL); Casting.storePotteryHeat(source, level, sourceHeat); }
-        else source.set(Casting.METAL, new Casting.Charge(remaining, sourceHeat, now, Casting.solidCapacity(source)));
+        else source.set(Casting.METAL, Casting.Charge.at(level, remaining, sourceHeat, now, Casting.solidCapacity(source)));
     }
 
     @Override

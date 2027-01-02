@@ -4,13 +4,18 @@ Use Java 25, Minecraft 26.4.1, Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.
 
 ## Gameplay changes
 
+- Heating a stack in a small vessel now gives each potential output its own chance to succeed. A batch of 16 kaolin clay gets 16 rolls. Bloomeries start each pickup pass with the catalyst.
+- Crucibles pour above the melting point and keep fractional temperatures. A blocked output leaves shift-clicked molds in your inventory. Disabling automation safely ends a connected casting channel.
+- Molten metal cools through skipped nights. Lamp fuel, compost, hot glass and manatee algae use elapsed player time. Jade uses the same timers for its estimates.
+- Blowpipes play tool sounds during use. A valid step can finish as the glass cools. Full operation histories stop taking powder. Removing a pouring table also removes the unsupported hot glass.
+
 - Eat jams, pan custom deposits, log trees, kindle fires from hot devices and recover tools even when their molds break. Metal grates preserve spring water. Twigs and fallen leaves now share ground cover behavior.
 - The port uses the original recipe priorities, item rarity, food and mining rules, animal diets and tracking settings. Weather, sleep, hunger and growth use the TFC calendar.
 - Eight restored crafting recipes use vanilla discs. The five original soundtrack recordings remain excluded. The VR firestarter uses the Vivecraft API when available. Actual headset behavior is unverified.
 
 ## Optional performance pack
 
-The local playtest uses [Remarkably Optimized 1.15.77](https://modrinth.com/modpack/remarkably/version/r3DkanCi) for Fabric 26.4.1. Keep one copy of Fabric API and replace the pack’s 0.170.0 with 0.170.1. JEI, Mezz Config and Distant Horizons are additions. These mods are separate downloads.
+The local playtest uses [Remarkably Optimized 1.15.77](https://modrinth.com/modpack/remarkably/version/r3DkanCi) for Fabric 26.4.1. Keep one copy of Fabric API and replace the pack’s 0.170.0 with 0.170.1. Jade 26.4.3, JEI, Mezz Config and Distant Horizons are additions. These mods are separate downloads.
 
 Keep C2ME’s `ioSystem.gcFreeChunkSerializer` off. It bypasses the writer that marks the palette version for saved chunks. The Fabric metadata declares this conflict so other C2ME optimizations can stay enabled.
 
@@ -31,4 +36,4 @@ python3 scripts/world_entries.py unpacked-pack new-worldgen-pack
 
 Earlier development builds matched 43,170 crafting grids, 98,560 climate samples and all 115 advancement completions. Fresh scripted survival reached bronze in both games. Two clients recovered all 171 copper items through concurrent transfers, disconnect and restart. Repeated terrain comparisons found no consistent ID differences across 10,616,832 sampled positions. Individual generations still varied in both games.
 
-The [32-item work list](alpha-9.csv) separates source changes from earlier measurements. The local playtest exposed missing advancement backgrounds. Both root tabs now use 26.4.1 texture IDs. Relaunch to load this change in existing worlds. Late-game survival, long sessions, save conversion, graphics compatibility and full parity remain unverified.
+The [32-item work list](alpha-9.csv) separates source changes from earlier measurements. The local playtest exposed missing advancement backgrounds. Both root tabs now use 26.4.1 texture IDs. The latest heating, casting, clock and glassworking changes compiled with Java 25. They have not been playtested. Late-game survival, long sessions, save conversion, graphics compatibility and full parity remain unverified.

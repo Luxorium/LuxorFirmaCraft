@@ -94,7 +94,7 @@ public final class MoldItem extends Item
         if (alloy.fill(metal, amount, Integer.MAX_VALUE) != amount) return false;
         final HeatComponent heat = stack.get(HeatComponent.TYPE);
         final float temperature = heat == null ? 0 : heat.temperature(stack, CalendarSystem.playerTicks(server));
-        stack.set(Casting.METAL, new Casting.Charge(alloy, temperature, level.getGameTime()));
+        stack.set(Casting.METAL, Casting.Charge.at(level, alloy, temperature, level.getGameTime()));
         stack.remove(type);
         return true;
     }

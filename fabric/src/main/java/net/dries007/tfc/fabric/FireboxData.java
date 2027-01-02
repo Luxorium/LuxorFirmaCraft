@@ -164,7 +164,7 @@ final class FireboxData extends BlockEntity implements BellowsConsumer
                     {
                         ItemStack output=recipe.assemble(input);
                         if(!recipe.output().item().isEmpty() && output.isEmpty()) continue;
-                        if(!output.isEmpty() && recipe.output().chance()<1 && level.getRandom().nextFloat()>=recipe.output().chance()) output=ItemStack.EMPTY;
+                        output = recipe.output().roll(output, 1, level.getRandom());
                         if(!output.isEmpty())
                         {
                             if(recipe.output().copyFood()) output=Survival.copyAge(level,item,output);

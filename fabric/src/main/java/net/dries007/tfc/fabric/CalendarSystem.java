@@ -120,6 +120,14 @@ public final class CalendarSystem
 
     static void resetClient() { CLIENT_PROJECTION.clear(); }
 
+    /** Pair a game tick with the elapsed clock used for item heat. A client joining
+     *  a world can receive its first item stacks before the calendar arrives. */
+    static long heatTickAt(Level level, long gameTick)
+    {
+        final long current = level instanceof ServerLevel server ? playerTicks(server) : CLIENT_PROJECTION.projectedTicks();
+        return current == Long.MIN_VALUE ? current : current + (gameTick - level.getGameTime());
+    }
+
     /** Client date interpolated from the synchronized native overworld clock. */
     public static Optional<CalendarDate> clientDate(Player player)
     {
@@ -199,6 +207,17 @@ public final class CalendarSystem
     public static long playerTicks(ServerLevel level)
     {
         return state(level.getServer()).playerTicks - pastTicks;
+    }
+
+    /** Convert a timer saved by earlier Fabric builds in editable calendar units, once on first use.
+     *  Negative ages are reserved for explicitly delayed starts, such as manatee algae growth. */
+    static long importCalendarTimer(ServerLevel level, long stamp, long minimumAge, long maximumAge)
+    {
+        final long calendar = now(level).ticks();
+        long age = calendar - stamp;
+        if (calendar >= stamp && age < 0) age = Long.MAX_VALUE;
+        if (calendar < stamp && age > 0) age = Long.MIN_VALUE;
+        return playerTicks(level) - Math.clamp(age, minimumAge, maximumAge);
     }
 
     private static AttachmentTarget target(MinecraftServer server)

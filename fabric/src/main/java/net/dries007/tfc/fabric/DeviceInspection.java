@@ -115,10 +115,14 @@ final class DeviceInspection
             for (int i = 0; i < distinct.size(); i++) item(tip, distinct.get(i), counts.get(i));
         }, IngotPiles.Pile.class);
         callbacks.register("hot_poured_glass", (level, state, pos, entity, player, tip) -> {
-            if (entity instanceof GlassPour.Data data && !data.basin && state.hasProperty(GlassPour.Hot.FLAT) && !state.getValue(GlassPour.Hot.FLAT))
+            if (entity instanceof GlassPour.Data data && !data.basin && !data.initialized && state.hasProperty(GlassPour.Hot.FLAT) && !state.getValue(GlassPour.Hot.FLAT))
             {
                 tip.accept(Component.translatable("tfc.tooltip.glass.flatten_me"));
-                if (level instanceof ServerLevel server && data.created >= 0) timeLeft(server, tip, 4000 - (CalendarSystem.now(server).ticks() - data.created), false);
+                if (level instanceof ServerLevel server)
+                {
+                    final long remaining = data.remaining(server);
+                    if (remaining != Long.MAX_VALUE) timeLeft(server, tip, remaining);
+                }
             }
         }, GlassPour.Hot.class);
         callbacks.register("mold_table", (level, state, pos, entity, player, tip) -> {
@@ -211,11 +215,10 @@ final class DeviceInspection
         return Component.translatable("tfc.tooltip.calendar_hour_minute_month_day_year", "%d:%02d".formatted(date.hour(), date.minute()),
             Component.translatable("tfc.enum.month." + date.month().name().toLowerCase(Locale.ROOT)), date.day(), date.year());
     }
-    private static void timeLeft(ServerLevel level, Consumer<Component> tip, long ticks) { timeLeft(level, tip, ticks, true); }
-    private static void timeLeft(ServerLevel level, Consumer<Component> tip, long ticks, boolean playerTicks)
+    private static void timeLeft(ServerLevel level, Consumer<Component> tip, long ticks)
     {
         if (ticks <= 0) return;
-        long value = playerTicks ? scaled(level, ticks) : ticks;
+        long value = scaled(level, ticks);
         long hours = value / CalendarDate.HOUR, days = value / CalendarDate.DAY;
         int daysInMonth = CalendarSystem.now(level).daysInMonth();
         Component duration;

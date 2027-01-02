@@ -48,12 +48,12 @@ final class FirepitFluidOutput
                 while(low<high)
                 {
                     int middle=low+(int)(((long)high-low+1)/2);
-                    if(Casting.fill(work[i],metal,middle,(int)temperature,level).isEmpty()) high=middle-1;
+                    if(Casting.fill(work[i],metal,middle,temperature,level).isEmpty()) high=middle-1;
                     else low=middle;
                 }
                 if(low>0)
                 {
-                    work[i]=Casting.fill(work[i],metal,low,(int)temperature,level);
+                    work[i]=Casting.fill(work[i],metal,low,temperature,level);
                     remaining-=(long)low*unit;
                 }
             }

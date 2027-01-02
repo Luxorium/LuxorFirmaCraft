@@ -127,16 +127,22 @@ final class Composter extends BaseEntityBlock
         private static TagKey<Item> tag(String name) { return TagKey.create(Registries.ITEM,LFC.id(name)); }
         private int green,brown;
         private long lastUpdateTick=Integer.MIN_VALUE;
+        private boolean playerClock = true;
         private CompoundTag unresolved;
         private final NonNullList<ItemStack> inventory=NonNullList.withSize(1,ItemStack.EMPTY);
         Data(BlockPos pos,BlockState state) { super(entityType,pos,state); }
         boolean editable() { return unresolved==null && green>=0 && green<=16 && brown>=0 && brown<=16; }
         int green() { return green; } int brown() { return brown; }
         private void sync(ServerLevel level) { setChanged(); level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),Block.UPDATE_CLIENTS); }
-        void resetCounter(ServerLevel level) { lastUpdateTick=CalendarSystem.now(level).ticks(); setChanged(); }
+        void resetCounter(ServerLevel level) { lastUpdateTick=CalendarSystem.playerTicks(level); playerClock=true; setChanged(); }
         private void reset(ServerLevel level)
         { green=0; brown=0; inventory.set(0,ItemStack.EMPTY); resetCounter(level); level.setBlockAndUpdate(worldPosition,getBlockState().setValue(TYPE,CompostType.NORMAL).setValue(STAGE,0)); sync(level); }
-        long lastUpdateTick() { return lastUpdateTick; }
+        long remaining(ServerLevel level)
+        {
+            final long duration = readyTicks(level);
+            final long start = playerClock ? lastUpdateTick : CalendarSystem.importCalendarTimer(level, lastUpdateTick, 0, duration + 1);
+            return duration - (CalendarSystem.playerTicks(level) - start);
+        }
         long readyTicks(ServerLevel level)
         {
             float rainfall=ClimateModels.get(level).averageRainfall(level,worldPosition);
@@ -148,9 +154,15 @@ final class Composter extends BaseEntityBlock
         void process(ServerLevel level)
         {
             if (!editable()) return;
+            if (!playerClock)
+            {
+                lastUpdateTick = CalendarSystem.importCalendarTimer(level, lastUpdateTick, 0, readyTicks(level) + 1);
+                playerClock = true;
+                setChanged();
+            }
             if (getBlockState().getValue(TYPE)==CompostType.ROTTEN) PestAnimal.tickInfestation(level,worldPosition,5,null);
             if (getBlockState().getValue(TYPE)==CompostType.READY && inventory.get(0).isEmpty()) { reset(level); return; }
-            if (green>=16 && brown>=16 && getBlockState().getValue(TYPE)!=CompostType.ROTTEN && CalendarSystem.now(level).ticks()-lastUpdateTick>readyTicks(level))
+            if (green>=16 && brown>=16 && getBlockState().getValue(TYPE)!=CompostType.ROTTEN && remaining(level)<0)
             { inventory.set(0,new ItemStack(LFC.item("compost"))); level.setBlockAndUpdate(worldPosition,getBlockState().setValue(TYPE,CompostType.READY)); sync(level); }
         }
         InteractionResult use(ServerLevel level,Player player,ItemStack stack)
@@ -194,9 +206,9 @@ final class Composter extends BaseEntityBlock
             };
         }
         @Override protected void loadAdditional(ValueInput in)
-        { super.loadAdditional(in); unresolved=PotterySavedInventory.load(in,"inventory",inventory); green=in.getIntOr("green",0); brown=in.getIntOr("brown",0); lastUpdateTick=in.getLongOr("tick",Integer.MIN_VALUE); }
+        { super.loadAdditional(in); unresolved=PotterySavedInventory.load(in,"inventory",inventory); green=in.getIntOr("green",0); brown=in.getIntOr("brown",0); lastUpdateTick=in.getLongOr("tick",Integer.MIN_VALUE); playerClock=in.getBooleanOr("playerClock",false); }
         @Override protected void saveAdditional(ValueOutput out)
-        { super.saveAdditional(out); if (unresolved!=null) out.store("inventory",CompoundTag.CODEC,unresolved); else ContainerHelper.saveAllItems(out,inventory); out.putInt("green",green); out.putInt("brown",brown); out.putLong("tick",lastUpdateTick); }
+        { super.saveAdditional(out); if (unresolved!=null) out.store("inventory",CompoundTag.CODEC,unresolved); else ContainerHelper.saveAllItems(out,inventory); out.putInt("green",green); out.putInt("brown",brown); out.putLong("tick",lastUpdateTick); out.putBoolean("playerClock",playerClock); }
         @Override public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket() { return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this); }
         @Override public CompoundTag getUpdateTag(net.minecraft.core.HolderGetter.Provider registries) { return saveCustomOnly(registries); }
         @Override public void preRemoveSideEffects(BlockPos pos,BlockState state)

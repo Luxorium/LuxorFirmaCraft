@@ -1,6 +1,7 @@
 /* Licensed under the EUPL, Version 1.2. */
 package net.dries007.tfc.fabric;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -43,17 +44,19 @@ public final class BlowpipeItem extends Item
         return other.isEmpty() ? GlassOperation.byId(LFC.id(player.getLookAngle().y() < -0.95 ? "stretch" : "blow"))
             : GlassOperation.forItem(other, GlassOperation.Kind.TOOL);
     }
-    private static boolean hot(ItemStack stack, ServerLevel level, GlassOperation op)
+    private static boolean hot(ItemStack stack, long tick, GlassOperation op)
     {
         HeatComponent heat = stack.get(HeatComponent.TYPE);
-        return heat != null && op != null && heat.temperature(stack, CalendarSystem.playerTicks(level)) > op.minimumTemperature();
+        return heat != null && op != null && heat.temperature(stack, tick) > op.minimumTemperature();
     }
     @Override public InteractionResult use(Level level, Player player, InteractionHand hand)
     {
         if (!loaded) return ItemUtils.startUsingInstantly(level, player, hand);
+        final GlassOperations glass = player.getItemInHand(hand).getOrDefault(GlassOperations.TYPE, GlassOperations.EMPTY);
+        if (glass.batch().isEmpty() || glass.steps().size() >= GlassOperations.LIMIT) return InteractionResult.PASS;
         GlassOperation op = operation(player, hand);
         if (op == null) return InteractionResult.PASS;
-        if (level instanceof ServerLevel server && !hot(player.getItemInHand(hand), server, op))
+        if (level instanceof ServerLevel server && !hot(player.getItemInHand(hand), CalendarSystem.playerTicks(server), op))
         {
             player.sendOverlayMessage(Component.translatable("tfc.tooltip.glass.not_hot_enough"));
             return InteractionResult.FAIL;
@@ -80,7 +83,7 @@ public final class BlowpipeItem extends Item
         ItemStack result = level.recipeAccess().getRecipeFor(GlassworkingRecipe.TYPE, input, level)
             .map(recipe -> recipe.value().assemble(input)).orElse(ItemStack.EMPTY);
         if (result.isEmpty()) return InteractionResult.PASS;
-        if (!hot(held, level, op))
+        if (!hot(held, CalendarSystem.playerTicks(level), op))
         {
             player.sendOverlayMessage(Component.translatable("tfc.tooltip.glass.not_hot_enough"));
             return InteractionResult.FAIL;
@@ -94,11 +97,20 @@ public final class BlowpipeItem extends Item
             new ItemStack(LFC.item(ceramic ? "ceramic_blowpipe" : "blowpipe")));
         return InteractionResult.SUCCESS;
     }
+    @Override public void onUseTick(Level level, LivingEntity entity, ItemStack stack, int ticksLeft)
+    {
+        if (!loaded || !(level instanceof ServerLevel server) || !(entity instanceof Player player) || ticksLeft % 30 != 0) return;
+        final GlassOperation op = operation(player, player.getUsedItemHand());
+        if (op != null) BuiltInRegistries.SOUND_EVENT.getOptional(op.sound()).ifPresent(sound ->
+            server.playSound(null, player.blockPosition(), sound, SoundSource.PLAYERS, 1f, .8f + (float) player.getLookAngle().y() / 2f));
+    }
     @Override public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity)
     {
         if (!loaded || !(entity instanceof Player player) || !(level instanceof ServerLevel server)) return stack;
         GlassOperation op = operation(player, player.getUsedItemHand());
-        if (op == null || !hot(stack, server, op)) return stack;
+        // The other hand can change mid-use. The final tool must have been usable
+        // at the start, even if the glass cooled below its threshold during the step.
+        if (!hot(stack, CalendarSystem.playerTicks(server) - getUseDuration(stack, player), op)) return stack;
         GlassOperations previous = stack.getOrDefault(GlassOperations.TYPE, GlassOperations.EMPTY);
         GlassOperations changed = previous.append(op.id());
         if (changed == previous) return stack;

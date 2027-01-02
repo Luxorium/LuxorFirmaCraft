@@ -20,6 +20,11 @@ final class CalendarProjection
         if (current != null && running) playerTicks++;
     }
 
+    synchronized long projectedTicks()
+    {
+        return source == null ? Long.MIN_VALUE : playerTicks;
+    }
+
     synchronized void clear()
     {
         owner = null;

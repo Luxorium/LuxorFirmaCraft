@@ -90,8 +90,8 @@ final class FirepitGrillData extends FirepitData
                 // fluid-only recipe therefore consumes the heated input.
                 output = recipe.assemble(input);
                 if (!recipe.output().item().isEmpty() && output.isEmpty()) continue; // unknown output: retain input
-                if (recipe.output().chance() < 1 && level.getRandom().nextFloat() >= recipe.output().chance()) output = ItemStack.EMPTY;
-                else if (!output.isEmpty())
+                output = recipe.output().roll(output, 1, level.getRandom());
+                if (!output.isEmpty())
                 {
                     if (recipe.output().copyFood()) output = Survival.copyAge(level, item, output);
                     HeatComponent.setTemperature(output, level, temperature);

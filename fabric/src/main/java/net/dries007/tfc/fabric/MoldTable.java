@@ -116,7 +116,12 @@ final class MoldTable extends BaseEntityBlock
         {
             if (!(level instanceof ServerLevel server) || !unresolved.isEmpty()) return;
             ItemStack item=items.get(0); Casting.Charge c=item.get(Casting.METAL);
-            if(c!=null) { float t=Math.max(0,c.temperature(level,level.getGameTime(),false)-amount/4f); item.set(Casting.METAL,new Casting.Charge(c.alloy(),t,level.getGameTime())); changed(); }
+            if (c != null)
+            {
+                float cooled = Math.max(0, c.temperature(level, level.getGameTime(), false) - amount / 4f);
+                HeatComponent.setTemperature(item, level, cooled);
+                changed();
+            }
             else { HeatComponent heat=item.get(HeatComponent.TYPE); if(heat!=null) { HeatComponent.setTemperature(item,level,Math.max(0,heat.temperature(item,CalendarSystem.playerTicks(server))-amount/4f)); changed(); } }
         }
         static void tick(Level world,BlockPos pos,BlockState state,Data data)
@@ -148,22 +153,24 @@ final class MoldTable extends BaseEntityBlock
         {
             if (!level.hasChunkAt(source) || route.stream().anyMatch(p -> !level.hasChunkAt(p))) return;
             if (!(level.getBlockEntity(source) instanceof CrucibleData crucible) || !CastingChannel.validRoute(level,source,route,worldPosition)) { finish(); return; }
-            CastingChannel.damage(level,source,route,worldPosition);
-            Storage<FluidVariant> storage=crucible.storage(Direction.NORTH);
+            // Automation can be disabled after a route has already been saved.
+            final Storage<FluidVariant> storage = crucible.storage(Direction.NORTH);
+            if (storage == null || !crucible.ready() || !crucible.isMolten()) { finish(); return; }
             FluidVariant variant=FluidVariant.blank();
             for(StorageView<FluidVariant> view:storage) if(!view.isResourceBlank()) { variant=view.getResource(); break; }
             if(variant.isBlank() || !BuiltInRegistries.FLUID.getKey(variant.getFluid()).toString().equals(fluid)) { finish(); return; }
             String key=MetalAlloy.fluidKey(BuiltInRegistries.FLUID.getKey(variant.getFluid()));
-            ItemStack filled=Casting.fill(items.get(0),key,1,(int)crucible.temperature(),level);
+            ItemStack filled=Casting.fill(items.get(0),key,1,crucible.temperature(),level);
             if(filled.isEmpty()) { finish(); return; }
             try(Transaction tx=Transaction.openOuter())
             {
                 if(storage.extract(variant,FluidConstants.BUCKET/1000,tx)!=FluidConstants.BUCKET/1000) { finish(); return; }
                 tx.commit();
             }
-            Casting.Charge c=filled.get(Casting.METAL);
-            filled.set(Casting.METAL,new Casting.Charge(c.alloy(),crucible.temperature(),level.getGameTime()));
-            items.set(0,filled); changed();
+            HeatComponent.setTemperature(filled, level, crucible.temperature());
+            items.set(0, filled);
+            CastingChannel.damage(level, source, route, worldPosition);
+            changed();
         }
         void finish() { if(source==null)return; if(level instanceof ServerLevel server) CastingChannel.release(server,route); source=null; route=List.of(); fluid=""; changed(); }
         Storage<FluidVariant> fluid(Direction side)
@@ -193,7 +200,7 @@ final class MoldTable extends BaseEntityBlock
                             {
                                 long total=count*result.getCount();if(total>result.getMaxStackSize())return 0;result.setCount((int)total);
                                 Casting.Charge after=result.get(Casting.METAL); HeatComponent resultHeat=result.get(HeatComponent.TYPE);
-                                if(after!=null && resultHeat!=null) result.set(Casting.METAL,new Casting.Charge(after.alloy(),resultHeat.temperature(result,CalendarSystem.playerTicks(server)),level.getGameTime()));
+                                if(after!=null && resultHeat!=null) result.set(Casting.METAL,Casting.Charge.at(level, after.alloy(),resultHeat.temperature(result,CalendarSystem.playerTicks(server)),level.getGameTime()));
                             }
                             fluidChanges.updateSnapshots(tx);items.set(slot,result);return count*recipe.inputFluid();
                         }

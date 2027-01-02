@@ -47,28 +47,41 @@ final class Casting
     }
 
     /** Snapshot the alloy. Never mutate a data component shared by two item stacks. */
-    record Charge(int amount, Map<String, Double> content, float initial, long start, float solids)
+    record Charge(int amount, Map<String, Double> content, float initial, long start, float solids, long playerStart)
     {
         static final Codec<Charge> CODEC = RecordCodecBuilder.create(i -> i.group(
             MetalAlloy.CODEC.fieldOf("alloy").forGetter(Charge::alloy),
             Codec.FLOAT.fieldOf("temperature").forGetter(Charge::initial),
             Codec.LONG.fieldOf("tick").forGetter(Charge::start),
-            Codec.floatRange(0, Float.MAX_VALUE).optionalFieldOf("solid_capacity", 0f).forGetter(Charge::solids)
+            Codec.floatRange(0, Float.MAX_VALUE).optionalFieldOf("solid_capacity", 0f).forGetter(Charge::solids),
+            Codec.LONG.optionalFieldOf("player_tick", Long.MIN_VALUE).forGetter(Charge::playerStart)
         ).apply(i, Charge::new));
 
-        Charge(int amount, Map<String, Double> content, float initial, long start)
+        private Charge(MetalAlloy alloy, float temperature, long tick, float solids, long playerStart)
         {
-            this(amount, content, initial, start, 0f);
+            this(alloy.amount(), alloy.content(), temperature, tick, solids, playerStart);
         }
 
-        Charge(MetalAlloy alloy, float temperature, long tick)
+        static Charge at(Level level, MetalAlloy alloy, float temperature, long tick)
         {
-            this(alloy, temperature, tick, 0f);
+            return at(level, alloy, temperature, tick, 0f);
         }
 
-        Charge(MetalAlloy alloy, float temperature, long tick, float solids)
+        static Charge at(Level level, MetalAlloy alloy, float temperature, long tick, float solids)
         {
-            this(alloy.amount(), alloy.content(), temperature, tick, solids);
+            return new Charge(alloy, temperature, tick, solids, CalendarSystem.heatTickAt(level, tick));
+        }
+
+        // Keep the original game timestamp for older stacks and for a joining client.
+        // New pours cool through skipped nights at the same rate as other heated items.
+        long elapsed(Level level, long now)
+        {
+            if (playerStart != Long.MIN_VALUE)
+            {
+                final long current = CalendarSystem.heatTickAt(level, now);
+                if (current != Long.MIN_VALUE) return Math.max(0, current - playerStart);
+            }
+            return Math.max(0, now - start);
         }
 
         MetalAlloy alloy()
@@ -88,7 +101,7 @@ final class Casting
 
         float temperature(Level level, long now, boolean vessel)
         {
-            return HeatCapability.adjustTemp(initial, capacity(level, vessel), now - start);
+            return HeatCapability.adjustTemp(initial, capacity(level, vessel), elapsed(level, now));
         }
 
         boolean molten(Level level, long now, boolean vessel)
@@ -233,15 +246,12 @@ final class Casting
                 if (total < 0 || total > Integer.MAX_VALUE || alloy.amount() + total > TFCConfig.server(level).smallVesselCapacity.get()) continue;
                 if (alloy.fill(metal, (int) total, TFCConfig.server(level).smallVesselCapacity.get()) != total) continue;
             }
+            item = product.roll(item, input.getCount(), server.getRandom());
             if (!item.isEmpty())
             {
-                if (product.chance() < 1 && server.getRandom().nextFloat() >= product.chance()) item = ItemStack.EMPTY;
-                else
-                {
-                    item.setCount(Math.min(item.getCount(), Math.min(SLOT_LIMIT, item.getMaxStackSize())));
-                    if (product.copyFood()) item = Survival.copyAge(server, input, item);
-                    HeatComponent.setTemperature(item, level, celsius);
-                }
+                item.limitSize(Math.min(SLOT_LIMIT, item.getMaxStackSize()));
+                if (product.copyFood()) item = Survival.copyAge(server, input, item);
+                HeatComponent.setTemperature(item, level, celsius);
             }
             stored.set(slot, item);
             changed = true;
@@ -251,7 +261,7 @@ final class Casting
         final ItemStack output = stack.copy();
         if (stored.stream().allMatch(ItemStack::isEmpty)) output.remove(DataComponents.CONTAINER);
         else output.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(stored));
-        if (alloy.amount() > 0) output.set(METAL, new Charge(alloy, celsius, level.getGameTime(), solidCapacity(output)));
+        if (alloy.amount() > 0) output.set(METAL, Charge.at(level, alloy, celsius, level.getGameTime(), solidCapacity(output)));
         return output;
     }
 
@@ -263,14 +273,14 @@ final class Casting
         final long tick = level instanceof ServerLevel server ? CalendarSystem.playerTicks(server) : now;
         final float current = previous == null ? base == null ? 0f : base.temperature(target, tick) : previous.temperature(level, now, vessel);
         // Mold.fill updates its heat capacity immediately; vessel.fill retains the prior capacity.
-        final float capacity = vessel ? previous == null ? 1.2f + solidCapacity(target) : previous.capacity(level, true) : new Charge(after, current, now).capacity(level, false);
+        final float capacity = vessel ? previous == null ? 1.2f + solidCapacity(target) : previous.capacity(level, true) : Charge.at(level, after, current, now).capacity(level, false);
         final float added = Metals.specificHeat(metal) * amount;
         if (added <= 0 || !Float.isFinite(added) || capacity <= 0) return current;
         return Float.isInfinite(capacity) ? current : (current * capacity + incoming * added) / (capacity + added);
     }
 
     /** A firepit consumes the ingredient only when the entire melt fits in the receiver. */
-    static ItemStack fill(ItemStack vessel, String metal, int amount, int celsius, Level level)
+    static ItemStack fill(ItemStack vessel, String metal, int amount, float celsius, Level level)
     {
         if (vessel.getCount() != 1 || amount <= 0 || vessel.has(PotteryLegacyComponents.VESSEL) || isVessel(vessel) && !VesselItem.validContents(vessel)
             || !isVessel(vessel) && vessel.has(DataComponents.CONTAINER) || !Metals.exists(metal) || celsius < Metals.temperature(metal)) return ItemStack.EMPTY;
@@ -282,7 +292,7 @@ final class Casting
         final Charge old = output.get(METAL);
         final MetalAlloy alloy = old == null ? new MetalAlloy() : old.alloy();
         if (alloy.fill(metal, amount, limit) != amount) return ItemStack.EMPTY;
-        output.set(METAL, new Charge(alloy, mixTemperature(output, old, alloy, metal, amount, celsius, level, level.getGameTime()), level.getGameTime(), solidCapacity(output)));
+        output.set(METAL, Charge.at(level, alloy, mixTemperature(output, old, alloy, metal, amount, celsius, level, level.getGameTime()), level.getGameTime(), solidCapacity(output)));
         return output;
     }
 
@@ -339,9 +349,9 @@ final class Casting
     static void coolForPour(Level level, ItemStack source, long now)
     {
         final Charge charge = source.get(METAL);
-        if (charge == null || now <= charge.start() || charge.initial() <= 0) return;
+        if (charge == null || charge.elapsed(level, now) == 0 || charge.initial() <= 0) return;
         final float current = charge.temperature(level, now, isVessel(source));
-        source.set(METAL, new Charge(charge.amount(), charge.content(), current, now, charge.solids()));
+        source.set(METAL, new Charge(charge.amount(), charge.content(), current, now, charge.solids(), CalendarSystem.heatTickAt(level, now)));
     }
 
     static void pour(Level level, ItemStack source, ItemStack target, long now)
@@ -363,8 +373,8 @@ final class Casting
             source.remove(METAL);
             storePotteryHeat(source, level, heat);
         }
-        else source.set(METAL, new Charge(remaining, heat, now, from.solids()));
-        target.set(METAL, new Charge(to, mixTemperature(target, previous, to, metal, 1, heat, level, now), now, solidCapacity(target)));
+        else source.set(METAL, Charge.at(level, remaining, heat, now, from.solids()));
+        target.set(METAL, Charge.at(level, to, mixTemperature(target, previous, to, metal, 1, heat, level, now), now, solidCapacity(target)));
     }
 
     static void storePotteryHeat(ItemStack stack, Level level, float heat)

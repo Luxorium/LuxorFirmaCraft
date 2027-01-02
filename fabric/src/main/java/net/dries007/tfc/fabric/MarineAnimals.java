@@ -241,13 +241,19 @@ final class MarineAnimals
         {super(type,level);moveControl=new SmoothSwimmingMoveControl<>(this,85,10,.1f,.5f,true);lookControl=new SmoothSwimmingLookControl(this,10);}
         @Override protected void defineSynchedData(SynchedEntityData.Builder b){super.defineSynchedData(b);b.define(ALGAE,false);}
         boolean hasAlgae(){return entityData.get(ALGAE);}
-        private long time(){return level() instanceof ServerLevel server ? CalendarSystem.now(server).ticks() : 0;}
+        private long time(){return level() instanceof ServerLevel server ? CalendarSystem.playerTicks(server) : 0;}
         @Override public SpawnGroupData finalizeSpawn(ServerLevelAccessor l,DifficultyInstance d,EntitySpawnReason r,SpawnGroupData data)
         {birth=time()+(random.nextFloat()<.1f ? ALGAE_GROWTH_TICKS : 0);return super.finalizeSpawn(l,d,r,data);}
         @Override protected void readAdditionalSaveData(ValueInput in)
-        {super.readAdditionalSaveData(in);birth=in.getLongOr("birth",time());legacySpawn=in.getString("neoforge:spawn_type").orElse(null);}
+        {
+            super.readAdditionalSaveData(in);
+            birth = in.getLongOr("birth", time());
+            if (level() instanceof ServerLevel server && in.getLong("birth").isPresent() && !in.getBooleanOr("playerClock", false))
+                birth = CalendarSystem.importCalendarTimer(server, birth, -ALGAE_GROWTH_TICKS, ALGAE_GROWTH_TICKS + 1);
+            legacySpawn = in.getString("neoforge:spawn_type").orElse(null);
+        }
         @Override protected void addAdditionalSaveData(ValueOutput out)
-        {super.addAdditionalSaveData(out);out.putLong("birth",birth);if(legacySpawn!=null)out.putString("neoforge:spawn_type",legacySpawn);}
+        {super.addAdditionalSaveData(out);out.putLong("birth",birth);out.putBoolean("playerClock",true);if(legacySpawn!=null)out.putString("neoforge:spawn_type",legacySpawn);}
         @Override protected PathNavigation createNavigation(Level l){return new WaterBoundPathNavigation(this,l);}
         @Override protected void registerGoals()
         {super.registerGoals();goalSelector.addGoal(0,new PanicGoal(this,1.2));goalSelector.addGoal(2,WaryGoal.players(this));goalSelector.addGoal(4,new RandomSwimmingGoal(this,1,40));}

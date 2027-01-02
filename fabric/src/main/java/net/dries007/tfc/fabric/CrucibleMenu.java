@@ -74,14 +74,14 @@ final class CrucibleMenu extends AbstractContainerMenu
                 @Override public boolean mayPlace(ItemStack stack)
                 {
                     if(data!=null && (!data.ready() || data.reserved(slot))) return false;
-                    return data==null ? stack.getItem() instanceof MoldItem || Casting.isVessel(stack) || Metals.heat(stack)!=null || stack.has(HeatComponent.TYPE) : data.validInput(stack);
+                    return CrucibleData.validInput(stack);
                 }
                 @Override public int getMaxStackSize() { return 1; }
                 @Override public boolean mayPickup(Player player) { return data==null || data.ready() && !data.reserved(slot); }
             });
         }
         addSlot(new Slot(contents,CrucibleData.OUTPUT,152,100,Slot.Section.RESULT) {
-            @Override public boolean mayPlace(ItemStack stack) { return (data==null || data.ready() && !data.reserved(CrucibleData.OUTPUT)) && (stack.getItem() instanceof MoldItem || Casting.isVessel(stack)); }
+            @Override public boolean mayPlace(ItemStack stack) { return (data==null || data.ready() && !data.reserved(CrucibleData.OUTPUT)) && CrucibleData.validOutput(stack); }
             @Override public int getMaxStackSize() { return 1; }
             @Override public boolean mayPickup(Player player) { return data==null || data.ready() && !data.reserved(CrucibleData.OUTPUT); }
         });
@@ -108,7 +108,11 @@ final class CrucibleMenu extends AbstractContainerMenu
         Slot slot=getSlot(index); ItemStack stack=slot.getItem(); if(stack.isEmpty() || !slot.mayPickup(player)) return ItemStack.EMPTY;
         ItemStack original=stack.copy();
         if(index<CrucibleData.SLOTS) { if(!moveItemStackTo(stack,CrucibleData.SLOTS,slots.size(),false)) return ItemStack.EMPTY; }
-        else if((stack.getItem() instanceof MoldItem || Casting.isVessel(stack)) && moveItemStackTo(stack,CrucibleData.OUTPUT,CrucibleData.SLOTS,false)) { }
+        else if (stack.getItem() instanceof MoldItem || Casting.isVessel(stack))
+        {
+            // An occupied output must not redirect a shift-clicked mold into the melt.
+            if (!moveItemStackTo(stack, CrucibleData.OUTPUT, CrucibleData.SLOTS, false)) return ItemStack.EMPTY;
+        }
         else if(!moveItemStackTo(stack,0,CrucibleData.INPUTS,false)) return ItemStack.EMPTY;
         if(stack.isEmpty()) slot.set(ItemStack.EMPTY); else slot.setChanged(); slot.onTake(player,stack); return original;
     }

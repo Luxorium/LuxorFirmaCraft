@@ -114,9 +114,11 @@ final class GlassBowl extends BaseEntityBlock
         {
             Identifier operation = GlassPowder.operation(current);
             if (operation == null) return InteractionResult.PASS;
+            final GlassOperations changed = glass.append(operation);
+            if (changed == glass) return InteractionResult.FAIL;
             if (!level.isClientSide())
             {
-                held.set(GlassOperations.TYPE, glass.append(operation)); current.shrink(1); data.setChanged();
+                held.set(GlassOperations.TYPE, changed); current.shrink(1); data.setChanged();
                 player.getCooldowns().addCooldown(held, 10);
                 DeviceSounds.vanilla(level, pos, "block.sand.place");
             }
@@ -149,7 +151,7 @@ final class GlassBowl extends BaseEntityBlock
     }
     @Override protected InteractionResult useWithoutItem(BlockState s, Level l, BlockPos p, Player player, BlockHitResult hit)
     {
-        if (!(l.getBlockEntity(p) instanceof Data data) || data.unresolved != null || data.items.getFirst().isEmpty()) return InteractionResult.PASS;
+        if (!player.getMainHandItem().isEmpty() || !(l.getBlockEntity(p) instanceof Data data) || data.unresolved != null || data.items.getFirst().isEmpty()) return InteractionResult.PASS;
         if (!l.isClientSide())
         {
             ItemStack extracted = data.items.getFirst().split(player.isShiftKeyDown() ? 16 : 1);

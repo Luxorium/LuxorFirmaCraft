@@ -28,6 +28,7 @@ final class MetalLampData extends BlockEntity
     static long capacity() { return TFCConfig.SERVER.lampCapacity.get() * PER_MB; }
     private CompoundTag raw = new CompoundTag(), envelope = new CompoundTag();
     private boolean invalid, consuming;
+    private boolean playerClock = true;
     private long tick = Long.MIN_VALUE;
     final SingleFluidStorage tank = new SingleFluidStorage() {
         @Override protected long getCapacity(FluidVariant resource) { return Math.max(amount, capacity()); }
@@ -38,8 +39,15 @@ final class MetalLampData extends BlockEntity
     MetalLampData(BlockPos pos, BlockState state) { super(MetalLamp.type, pos, state); }
     long amount() { return invalid ? (long) raw.getIntOr("amount", 0) * PER_MB : tank.amount; }
     LampFuel fuel() { return invalid || tank.variant.isBlank() ? null : LampFuel.get(tank.variant.getFluid(), getBlockState()); }
-    private long now() { return level instanceof ServerLevel server ? CalendarSystem.now(server).ticks() : 0; }
-    void reset() { if (level instanceof ServerLevel) { tick = now(); setChanged(); } }
+    void reset()
+    {
+        if (level instanceof ServerLevel server)
+        {
+            tick = CalendarSystem.playerTicks(server);
+            playerClock = true;
+            setChanged();
+        }
+    }
     void lightAfterFill()
     {
         if (!(level instanceof ServerLevel) || invalid) return;
@@ -49,11 +57,17 @@ final class MetalLampData extends BlockEntity
     }
     void consume()
     {
-        if (!(level instanceof ServerLevel) || !getBlockState().getValue(MetalLamp.LIT) || invalid) return;
+        if (!(level instanceof ServerLevel server) || !getBlockState().getValue(MetalLamp.LIT) || invalid) return;
         var fuel = fuel();
         if (fuel == null || tank.amount == 0) { reset(); level.setBlockAndUpdate(worldPosition, getBlockState().setValue(MetalLamp.LIT, false)); return; }
         if (fuel.burnRate() <= 0) { reset(); return; }
-        final long current = now();
+        final long current = CalendarSystem.playerTicks(server);
+        if (!playerClock && tick != Long.MIN_VALUE)
+        {
+            tick = CalendarSystem.importCalendarTimer(server, tick, 0, ((tank.amount + PER_MB - 1) / PER_MB) * fuel.burnRate());
+            playerClock = true;
+            setChanged();
+        }
         if (tick == Long.MIN_VALUE || tick > current) { reset(); return; }
         long mb = (current - tick) / fuel.burnRate();
         if (mb <= 0) return;
@@ -96,12 +110,14 @@ final class MetalLampData extends BlockEntity
         raw = envelope.getCompoundOrEmpty("Fluid").copy();
         if (raw.isEmpty() && envelope.contains("FluidName")) { raw.putString("id", envelope.getStringOr("FluidName", "")); raw.putInt("amount", envelope.getIntOr("Amount", 0)); }
         readFluid(in.lookup()); tick = in.getLongOr("tick", Long.MIN_VALUE);
+        playerClock = in.getBooleanOr("playerClock", false);
     }
     @Override protected void saveAdditional(ValueOutput out)
     {
         super.saveAdditional(out); CompoundTag saved = envelope.copy(); saved.remove("FluidName"); saved.remove("Amount");
         if (!raw.isEmpty()) saved.put("Fluid", raw.copy()); else saved.remove("Fluid");
         out.store("tank", CompoundTag.CODEC, saved); out.putLong("tick", tick);
+        out.putBoolean("playerClock", playerClock);
     }
     void copyToItem(ItemStack stack) { CompoundTag itemFluid = raw.copy(); itemFluid.remove("fabric_droplets"); MetalLampItem.setRaw(stack, itemFluid, invalid ? 0 : tank.amount); }
     void readItem(ItemStack stack)
