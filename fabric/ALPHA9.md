@@ -4,6 +4,8 @@
 
 Use Java 25, Minecraft 26.4.1, Fabric Loader 0.20.1 and Fabric API 0.170.1+26.4.1. Install only one mod with the ID `tfc`. Use a fresh world. Keep original saves separate.
 
+**Keep filled or named shulker boxes out of barrel dye and bleach recipes.** These recipes can discard the contents and custom name. Empty the box first.
+
 ## Gameplay changes
 
 - Heating a stack in a small vessel now gives each potential output its own chance to succeed. Bloomeries start each pickup pass with the catalyst.

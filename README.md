@@ -15,6 +15,8 @@ A survival mod in beta for Minecraft Java Edition 26.4.1. Start with loose rocks
 3. Use one TFC build at a time. This port keeps the original `tfc` namespace. The Field Guide works without Patchouli.
 4. For singleplayer, create a fresh world. For a dedicated server, set `level-type=tfc:overworld` before first launch and join through Multiplayer. [Server setup and upgrade instructions](fabric/BETA1.md) cover both paths.
 
+**Known item loss** · Empty shulker boxes before dyeing or bleaching them in a barrel. Beta 1 can lose their contents and names.
+
 Pick up two loose rocks of the same kind. Use the stack in the air to knap a tool head, then craft it with a stick. Cut grass with a knife for straw. Shape pottery from five clay balls.
 
 For recipes, use JEI with Mezz Config or [EMI – Port Forward](https://modrinth.com/mod/pf-emi). Jade and The One Probe can show details about animals, crops and devices. See the [optional performance and recipe mods](fabric/BETA1.md#optional-mods).

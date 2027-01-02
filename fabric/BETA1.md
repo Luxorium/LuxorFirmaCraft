@@ -4,6 +4,8 @@
 
 Use **Minecraft Java 26.4.1**, **Java 25**, **Fabric Loader 0.20.1** and **Fabric API 0.170.1+26.4.1** on every computer. Put the API and `LuxorFirmaCraft-Fabric-26.4.1-0.1.0-beta.1.jar` in `mods/`. Keep one copy of each. Remove other builds with the ID `tfc` from this instance. The source ZIP and checksums belong outside `mods/`.
 
+**Keep filled or named shulker boxes out of barrel dye and bleach recipes.** These recipes can discard the contents and custom name. Empty the box first.
+
 ## Start a world
 
 For singleplayer, use a separate instance and create a fresh TFC world. For multiplayer, one dedicated server owns the world. Everyone joins through Multiplayer with the same build. Players do not need their own copy of the save.
@@ -27,6 +29,8 @@ server-port=25565
 The first multiplayer setup uses [Remarkably Optimized 1.15.77](https://modrinth.com/modpack/remarkably/version/r3DkanCi) with Fabric API updated to 0.170.1. Add Distant Horizons 3.5.0, Jade 26.4.3, JEI 32.5.0.18 and Mezz Config 0.7.6 separately. Install JEI and Mezz Config on the server for recipe transfers. The server uses C2ME, Lithium, FerriteCore, ModernFix and Quick Pack. Keep rendering, shader and UI mods on the clients.
 
 In `config/c2me.toml`, set `gcFreeChunkSerializer = false` in the existing `[ioSystem]` section on both sides. Its replacement writer skips the TFC chunk version marker.
+
+Distant Horizons warns about the custom terrain generator. If distant generation fails, back up the server and set `chunkGeneratorMode = "PRE_EXISTING_ONLY"` under `[common.worldGenerator]` in `config/DistantHorizons.toml`. Restart the server to limit distant terrain to existing chunks.
 
 ## Keep playing after an update
 
