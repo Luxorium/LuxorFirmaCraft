@@ -29,6 +29,7 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -50,6 +51,7 @@ final class BlastFurnaceData extends BlockEntity implements BellowsConsumer
     final SimpleContainer inventory=new SimpleContainer(1) { @Override public void setChanged() { super.setChanged(); BlastFurnaceData.this.setChanged(); } };
     final SimpleContainerData meters=new SimpleContainerData(7);
     final List<ItemStack> inputs=new ArrayList<>(), catalysts=new ArrayList<>(), fuels=new ArrayList<>();
+    private RecipeManager lastRecipes;
     private final Tag[] unresolvedQueues=new Tag[3]; private List<CompoundTag> unresolvedInventory=List.of();
     private CompoundTag inputRaw=new CompoundTag(),outputEnvelope=new CompoundTag(),outputRaw=new CompoundTag();
     private Tag invalidInputTag,invalidOutputEnvelope;
@@ -80,15 +82,27 @@ final class BlastFurnaceData extends BlockEntity implements BellowsConsumer
     static void tick(Level world,BlockPos pos,BlockState state,BlastFurnaceData data)
     {
         if(!(world instanceof ServerLevel level) || !data.ready()) return;
+        // Recheck saved inputs before heating them, including on the first tick after a pack reload.
+        boolean ejected = false;
+        if (data.lastRecipes != level.recipeAccess())
+        {
+            data.lastRecipes = level.recipeAccess();
+            if (!data.validCharge(level))
+            {
+                data.ejectCharge(level);
+                ejected = true;
+            }
+        }
         long now=CalendarSystem.playerTicks(level),elapsed=data.lastPlayerTick<0?1:Math.max(0,now-data.lastPlayerTick);
-        if(level.getGameTime()%20==0)
+        if(ejected || level.getGameTime()%20==0)
         {
             level.sendBlockUpdated(pos,state,state,Block.UPDATE_CLIENTS);
             data.capacity=(int)Math.min(Integer.MAX_VALUE,(long)BlastFurnace.chimney(level,pos)*BlastConfig.get().perLevel());
             boolean excess=data.inputs.size()>data.capacity || data.catalysts.size()>data.capacity || data.fuels.size()>data.capacity;
             data.trim(level,data.inputs,data.capacity); data.trim(level,data.catalysts,data.capacity); data.trim(level,data.fuels,data.capacity);
             if(excess && state.getValue(LIT)) { state=state.setValue(LIT,false); level.setBlockAndUpdate(pos,state); }
-            data.collect(level); data.molten(level,state.getValue(LIT));
+            if (!ejected) data.collect(level);
+            data.molten(level,state.getValue(LIT));
         }
         boolean lit=state.getValue(LIT); long missed=Math.max(0,elapsed-1);
         while(lit && missed>0)
@@ -133,10 +147,40 @@ final class BlastFurnaceData extends BlockEntity implements BellowsConsumer
     }
     private void trim(ServerLevel level,List<ItemStack> stacks,int max)
     { while(stacks.size()>max) Block.popResource(level,worldPosition,stacks.removeLast()); }
+    private boolean validCharge(ServerLevel level)
+    {
+        if (inputs.isEmpty()) return true;
+        final BlastRecipe recipe = BlastRecipe.forItem(level, inputs.getFirst()).orElse(null);
+        if (recipe == null) return false;
+        for (int i = 0; i < inputs.size(); i++)
+        {
+            if (!recipe.catalyst(catalysts.get(i), level)) return false;
+            if (i > 0 && BlastRecipe.forItem(level, inputs.get(i)).filter(recipe::equals).isEmpty()) return false;
+        }
+        return true;
+    }
+
+    private void ejectCharge(ServerLevel level)
+    {
+        final BlockPos top = worldPosition.above();
+        for (List<ItemStack> queue : List.of(inputs, catalysts, fuels))
+        {
+            for (ItemStack stack : queue)
+            {
+                final ItemEntity drop = new ItemEntity(level, top.getX() + 0.5, top.getY() + 0.5, top.getZ() + 0.5, stack);
+                drop.setDefaultPickUpDelay();
+                level.addFreshEntity(drop);
+            }
+            queue.clear();
+        }
+        setChanged();
+    }
+
     private void collect(ServerLevel level)
     {
         if(capacity<=0) return;
         BlastRecipe recipe=inputs.isEmpty()?null:BlastRecipe.forItem(level,inputs.getFirst()).orElse(null);
+        if (recipe == null && !inputs.isEmpty()) { ejectCharge(level); return; }
         AABB bounds=AABB.encapsulatingFullBlocks(worldPosition,worldPosition.offset(1,BlastFurnace.chimney(level,worldPosition)+2,1));
         List<ItemEntity> found=level.getEntitiesOfClass(ItemEntity.class,bounds,ItemEntity::isAlive);
         if(recipe==null) for(ItemEntity entity:found) { recipe=BlastRecipe.forItem(level,entity.getItem()).orElse(null); if(recipe!=null) break; }
@@ -251,6 +295,7 @@ final class BlastFurnaceData extends BlockEntity implements BellowsConsumer
     }
     @Override protected void loadAdditional(ValueInput in)
     {
+        lastRecipes = null;
         super.loadAdditional(in); inputs.clear(); catalysts.clear(); fuels.clear(); java.util.Arrays.fill(unresolvedQueues,null);
         invalidInputTag=null; invalidOutputEnvelope=null;
         readQueue(in,"inputStacks",inputs,0); readQueue(in,"catalystStacks",catalysts,1); readQueue(in,"fuelStacks",fuels,2);

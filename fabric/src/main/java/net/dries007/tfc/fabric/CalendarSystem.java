@@ -196,11 +196,11 @@ public final class CalendarSystem
 
     private static long pastTicks;
     /** Runs work that should have happened earlier, such as a barrel finishing while its chunk was unloaded. Server thread only. */
-    static void inPast(long ticks, Runnable action)
+    static <T> T inPast(long ticks, java.util.function.Supplier<T> action)
     {
         final long before = pastTicks;
         pastTicks = before + Math.max(0, ticks);
-        try { action.run(); }
+        try { return action.get(); }
         finally { pastTicks = before; }
     }
     /** Elapsed player time for decay and other timers, independent of calendar resizing. */

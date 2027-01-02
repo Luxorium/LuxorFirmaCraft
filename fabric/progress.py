@@ -101,8 +101,8 @@ def reports(items, history, evidence):
             for early, goal in EARLY.items():
                 matched = sum(number == early and state[key] == 'implemented' for key, (number, _) in evidence.items())
                 lines.append(f'- **Alpha {early}** · {matched} Alpha 8 findings finished early by {goal}.')
-    lines += ['- **Alpha 9** · Address the [32 follow-up items](alpha-9.csv).',
-              '- **Beta** · Test stability, migration, multiplayer, performance and graphics.',
+    lines += ['- **[Alpha 9](ALPHA9.md)** · Published with [32 follow-up items](alpha-9.csv) and their evidence.',
+              '- **[Beta 1](BETA1.md)** · Preserve saves through multiplayer, stability and compatibility fixes.',
               '- **Release candidate** · Verify the exact proposed build, fix blockers and repeat the affected checks.',
               '- **1.0.0** · Ship the complete Fabric port with verified behavior, attribution, source and checksums.',
               '', '## Work by area', '',

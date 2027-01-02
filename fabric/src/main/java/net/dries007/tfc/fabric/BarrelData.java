@@ -315,35 +315,65 @@ final class BarrelData extends BlockEntity implements MenuProvider
 
     private void treat(ServerLevel server)
     {
-        BarrelRecipes.Recipe recipe = BarrelRecipes.findById(activeRecipe);
-        if (recipe == null || (recipe.onSeal() == null && !recipe.matches(inventory.getItem(2), tank.variant, tank.amount, server)))
-        {
-            recipe = findSealed(server);
-            if (recipe == null) return;
-            if (activeRecipe != null && !activeRecipe.equals(recipe.id())) recipeTick = CalendarSystem.playerTicks(server);
-            activeRecipe = recipe.id();
-        }
-        if (recipe.duration() <= 0) return;
+        if (!excess.isEmpty()) return;
         final long now = CalendarSystem.playerTicks(server);
-        if (recipeTick < 0) { recipeTick = now; setChanged(); return; }
-        if (now - recipeTick <= recipe.duration()) return;
-        final long completed = recipeTick + recipe.duration();
-        final BarrelRecipes.Recipe finished = recipe;
-        // A recipe that ended while the barrel was unloaded dates its food to that moment.
-        CalendarSystem.inPast(now - completed <= 1 ? 0 : now - completed, () -> finish(finished, completed, server));
+        BarrelRecipes.Recipe recipe = BarrelRecipes.findById(activeRecipe);
+        if (recipe == null && activeRecipe == null && recipeTick >= 0 && recipeTick < now)
+        {
+            // Older sealed barrels have a start time but no saved recipe ID.
+            recipe = CalendarSystem.inPast(now - recipeTick, () -> findSealed(server));
+            if (recipe != null) activeRecipe = recipe.id();
+        }
+        if (recipe == null || recipe.instant() || recipeTick < 0)
+        {
+            final BarrelRecipes.Recipe next = findSealed(server);
+            if (next == null)
+            {
+                if (activeRecipe != null || recipeTick != -1)
+                {
+                    activeRecipe = null;
+                    recipeTick = -1;
+                    setChanged();
+                }
+                return;
+            }
+            activeRecipe = next.id();
+            recipeTick = now;
+            if (next.onSeal() != null) applyModifier(next.onSeal(), server);
+            setChanged();
+            return;
+        }
+
+        // A long absence can span several treatments. Date both the freshness
+        // check and its result at completion. Limit cyclic pack recipes per tick.
+        for (int step = 0; step < 32 && recipe != null && recipe.duration() > 0; step++)
+        {
+            if (now - recipeTick <= recipe.duration()) return;
+            final long completed = recipeTick + recipe.duration();
+            final long offset = now - completed;
+            final BarrelRecipes.Recipe finished = recipe;
+            if (!CalendarSystem.inPast(offset == 1 ? 0 : offset, () -> finish(finished, completed, server))) return;
+            if (step == 0) playRecipeSound(server, finished, false);
+            recipe = BarrelRecipes.findById(activeRecipe);
+        }
     }
 
-    private void finish(BarrelRecipes.Recipe recipe, long completed, ServerLevel server)
+    private boolean finish(BarrelRecipes.Recipe recipe, long completed, ServerLevel server)
     {
-        if (recipe.matches(inventory.getItem(2), tank.variant, tank.amount, server) && applyRecipe(recipe, server))
+        if (!recipe.matches(inventory.getItem(2), tank.variant, tank.amount, server))
         {
-            playRecipeSound(server, recipe, false);
-            final BarrelRecipes.Recipe next = findSealed(server);
-            recipeTick = next == null ? -1 : completed;
-            activeRecipe = next == null ? null : next.id();
-            if (next != null && next.onSeal() != null) applyModifier(next.onSeal(), server);
+            activeRecipe = null;
+            recipeTick = -1;
             setChanged();
+            return false;
         }
+        if (!applyRecipe(recipe, server)) return false;
+        final BarrelRecipes.Recipe next = findSealed(server);
+        recipeTick = next == null ? -1 : completed;
+        activeRecipe = next == null ? null : next.id();
+        if (next != null && next.onSeal() != null) applyModifier(next.onSeal(), server);
+        setChanged();
+        return true;
     }
 
     void playRecipeSound(ServerLevel server, BarrelRecipes.Recipe recipe, boolean cooldown)

@@ -1,29 +1,29 @@
 # LuxorFirmaCraft
 
-An independent Fabric port of [TerraFirmaCraft 1.21.x](https://github.com/TerraFirmaCraft/TerraFirmaCraft/tree/897b733a49557e79d99cbbf6b262ed8112af3ba6), modified by Luxorium on December 30, 2026 through January 1, 2027.
+An independent Fabric port of [TerraFirmaCraft 1.21.x](https://github.com/TerraFirmaCraft/TerraFirmaCraft/tree/897b733a49557e79d99cbbf6b262ed8112af3ba6), modified by Luxorium on December 30, 2026 through January 2, 2027.
 
-**[Download Alpha 8](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.8)** · [What changed](CHANGELOG.md) · [Known issues and save compatibility](fabric/ALPHA8.md)
+**[Download Beta 1](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-beta.1)** · [Multiplayer and saves](fabric/BETA1.md) · [Changelog](CHANGELOG.md) · [Alpha 9](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.9)
 
-An experimental survival mod for Minecraft Java Edition 26.4.1. Start with loose rocks and sticks, fire pottery in a pit kiln, grow food through the seasons and work your way up to steel.
+A survival mod in beta for Minecraft Java Edition 26.4.1. Start with loose rocks and sticks, fire pottery in a pit kiln, grow food through the seasons and work your way up to steel.
 
-**Alpha 9** is the local playtest build for Fabric 26.4.1. [Playtest notes](fabric/ALPHA9.md) cover save compatibility, changes and the optional performance pack. Alpha 8 remains the public download.
+**Beta 1** starts the multiplayer and save compatibility phase. Start a new world once and back it up before each update. Our goal is to let you keep playing that world through the beta series. Save compatibility and exact parity with TerraFirmaCraft remain unverified.
 
 ## Play
 
 1. Create a separate Minecraft 26.4.1 instance with Java 25 and Fabric Loader 0.20.1.
 2. Install Fabric API 0.170.1+26.4.1 and the LuxorFirmaCraft JAR from the release. Use matching builds on the server. Do not put the source ZIP in the mods folder.
 3. Use one TFC build at a time. This port keeps the original `tfc` namespace. The Field Guide works without Patchouli.
-4. Start a fresh world. For the experimental 1.21.1 importer, use only a disposable copy and keep the original in its original instance.
+4. For singleplayer, create a fresh world. For a dedicated server, set `level-type=tfc:overworld` before first launch and join through Multiplayer. [Server setup and upgrade instructions](fabric/BETA1.md) cover both paths.
 
 Pick up two loose rocks of the same kind. Use the stack in the air to knap a tool head, then craft it with a stick. Cut grass with a knife for straw. Shape pottery from five clay balls.
 
-For recipes, use JEI with Mezz Config or [EMI – Port Forward](https://modrinth.com/mod/pf-emi). Jade and The One Probe can show details about animals, crops and devices. See [tested versions](fabric/ALPHA8.md).
+For recipes, use JEI with Mezz Config or [EMI – Port Forward](https://modrinth.com/mod/pf-emi). Jade and The One Probe can show details about animals, crops and devices. See the [optional performance and recipe mods](fabric/BETA1.md#optional-mods).
 
 ## Development
 
-Build with JDK 25 and Python 3.10 or newer. From `fabric/`, run `./gradlew check jar`. Find the JAR in `fabric/build/libs/`. The NeoForge source at the root is the reference. The port reuses its Java, data and assets. See [port notes](fabric/PORT.md).
+Build with JDK 25 and Python 3.10 or newer. From `fabric/`, run `./gradlew jar`. The separate `check` task runs the automated suites. Find the JAR in `fabric/build/libs/`. The NeoForge source at the root is the reference. The port reuses its Java, data and assets. See [port notes](fabric/PORT.md).
 
-Alpha 8 closed all [617 implementation findings](fabric/PROGRESS.md). The [Alpha 9 work list](fabric/alpha-9.csv) separates changes from remaining verification. Beta follows the parity work. A release candidate precedes 1.0.
+Alpha 8 closed all [617 implementation findings](fabric/PROGRESS.md). The [Alpha 9 work list](fabric/alpha-9.csv) separates changes from remaining verification. Beta updates focus on real play reports, stability and keeping existing saves. A release candidate precedes 1.0.
 
 Report port problems to Luxorium. Include versions, reproduction steps and relevant log excerpts with personal information removed. Keep the license, credit, dated modification notes and corresponding source with distributions. Review separately licensed legacy material before release.
 

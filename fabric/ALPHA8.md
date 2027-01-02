@@ -1,6 +1,6 @@
 # Alpha 8 test notes
 
-[Download Alpha 8](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.8) · [Installation](../README.md) · [Changes](../CHANGELOG.md) · [Alpha 9 work list](alpha-9.csv)
+[Download Alpha 8](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.8) · [Current Beta 1 setup](BETA1.md) · [Changes](../CHANGELOG.md) · [Alpha 9 work list](alpha-9.csv)
 
 ## What can I play?
 

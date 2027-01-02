@@ -12,8 +12,8 @@ Each implemented finding earns one point and a partial finding earns half. Findi
 - **Alpha 7.4** · 227 Alpha 8 findings finished early by matching devices, survival, the world and animals to TFC.
 - **Alpha 7.5** · 12 Alpha 8 findings finished early by opening world generation to add-ons.
 - **Alpha 8** · 410/410 · implement the remaining Alpha 6 findings.
-- **Alpha 9** · Address the [32 follow-up items](alpha-9.csv).
-- **Beta** · Test stability, migration, multiplayer, performance and graphics.
+- **[Alpha 9](ALPHA9.md)** · Published with [32 follow-up items](alpha-9.csv) and their evidence.
+- **[Beta 1](BETA1.md)** · Preserve saves through multiplayer, stability and compatibility fixes.
 - **Release candidate** · Verify the exact proposed build, fix blockers and repeat the affected checks.
 - **1.0.0** · Ship the complete Fabric port with verified behavior, attribution, source and checksums.
 

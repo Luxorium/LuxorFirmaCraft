@@ -11,7 +11,12 @@ Keep the `tfc` namespace. Never install both mods together. The build reuses sel
 - Add-ons can use TFC's world generation types. Use the [Alpha 9 notes](ALPHA9.md) for pack conversion, event hooks and limits.
 - Use fresh worlds. Import 1.21.1 saves only on disposable copies.
 
-[Alpha 8 downloads](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.8) · [Test results and migration](ALPHA8.md) · [Alpha 9 parity plan](alpha-9.csv)
+[Beta 1 downloads](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-beta.1) · [Dedicated servers and backups](BETA1.md) · [Alpha 9 work list](alpha-9.csv)
+
+## Beta 1 changes
+
+- Sealed barrels evaluate each recipe at completion, including while catching up after a chunk reload. Each tick can complete up to 32 steps.
+- Blast furnaces check stored inputs and catalysts against the loaded recipes before heating. Invalid charges return their queued items above the furnace.
 
 ## Alpha 9 changes
 
@@ -22,12 +27,7 @@ Keep the `tfc` namespace. Never install both mods together. The build reuses sel
 
 ## Alpha 8 changes
 
-- Completed the final 170 findings on January 1, 2027. All 617 entries in the [checklist](https://github.com/Luxorium/LuxorFirmaCraft/blob/fabric-26.4.x/fabric/checklist.csv) now have implementation evidence.
-- Configure world generation when creating a world. The calendar, climate and nutrition screens, HUD, controls and debug details now follow the server settings.
-- Use the anvil plan picker, see placement previews and follow the Field Guide’s recipe diagrams. Casting channels show flowing metal and molds show the fill level as the metal cools.
-- Connected the remaining survival, animal, combat, crop, weather, water and rendering hooks. Configurable capacities and component-sensitive recipes now work across devices.
-- Added support for [EMI – Port Forward](https://modrinth.com/mod/pf-emi) on Fabric 26.4.1, expanded Jade and The One Probe details and updated JEI transfers.
-- Improved data synchronization after reloads, dimension changes, death and reconnecting. The experimental 1.21.1 importer reads old calendars and food data. Only test migration on a disposable copy.
+Alpha 8 finished the original 617 findings. See the [changelog](../CHANGELOG.md) and [test results](ALPHA8.md) for the historical scope.
 
 ## Known differences
 
@@ -38,11 +38,11 @@ Keep the `tfc` namespace. Never install both mods together. The build reuses sel
 
 ## Release stages
 
-Alpha 9 is experimental. Alpha 8 remains the public release. Beta focuses on stability, multiplayer, performance and compatibility. Before 1.0.0, verify the release candidate on fresh and saved worlds, dedicated servers and supported graphics configurations. Give each alpha a unique version in `build.gradle` and an `## Alpha N changes` section here. A push to `fabric-26.4.x` starts the [publication workflow](../.github/workflows/fabric-alpha.yml). Only new alpha versions publish automatically.
+Beta 1 is the first save baseline. Prioritize compatible fixes, multiplayer stability and performance. Document any migration and rollback requirements before release. Before 1.0.0, verify the release candidate on fresh and saved worlds, dedicated servers and supported graphics configurations. Give each alpha a unique version in `build.gradle` and an `## Alpha N changes` section here. A push to `fabric-26.4.x` starts the [publication workflow](../.github/workflows/fabric-alpha.yml). Only new alpha versions publish automatically. Publish betas manually as prereleases with a matching annotated tag, mod JAR, source ZIP and SHA-256 checksums.
 
 ## Verification
 
-From `fabric/`, run `./gradlew check jar` with JDK 25. The build adapts the portable upstream JUnit suites and runs server GameTests in an isolated directory under `build/run`. Test classes stay out of the mod JAR. Run `python3 progress.py` after recording review evidence in `milestones.csv`.
+Use `./gradlew jar` to package the mod. Run `./gradlew check` separately for automated verification. The build adapts the portable upstream JUnit suites and runs server GameTests in an isolated directory under `build/run`. Test classes stay out of the mod JAR. Run `python3 progress.py` after recording review evidence in `milestones.csv`.
 
 ## Review
 

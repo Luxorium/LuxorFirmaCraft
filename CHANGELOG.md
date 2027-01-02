@@ -1,8 +1,16 @@
 # LuxorFirmaCraft for Fabric
 
-## Alpha 9 · January 1, 2027 · Local playtest
+## [Beta 1](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-beta.1) · January 2, 2027
 
-[Playtest notes](fabric/ALPHA9.md) · [Full work list](fabric/alpha-9.csv)
+[Install or host a world](fabric/BETA1.md) · [Save and update guidance](fabric/BETA1.md#keep-playing-after-an-update)
+
+- Sealed barrels now check food freshness when each treatment finished. Returning to an unloaded barrel can complete several treatments in order. A limit of 32 steps per tick protects against cyclic recipes.
+- Blast furnaces recheck saved ore and catalyst pairs before heating on load or after a data pack reload. When a recipe no longer applies, the furnace returns the queued items and unspent fuel above the block.
+- Beta 1 begins the multiplayer compatibility phase. Start fresh once and keep a complete backup before each update. A dedicated server started with this build. Long-term play and future save upgrades remain unverified.
+
+## [Alpha 9](https://github.com/Luxorium/LuxorFirmaCraft/releases/tag/v0.1.0-alpha.9) · January 2, 2027
+
+[Release notes](fabric/ALPHA9.md) · [Full work list](fabric/alpha-9.csv)
 
 - Small vessels now roll heating results per item. Shift-clicking a mold with the output occupied leaves it in your inventory. Casting channels stop safely when crucible automation is off.
 - Molds, vessels, lamps, compost and hot glass now track elapsed player time. Restored blowpipe sounds and the support requirement for glass on pouring tables.
